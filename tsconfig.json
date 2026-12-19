@@ -1,16 +1,18 @@
 {
-  "files": [],
   "compilerOptions": {
-    "jsx": "react-jsx",
-    "ignoreDeprecations": "6.0",
-    "allowImportingTsExtensions": true
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
+    "moduleResolution": "bundler",
+    "module": "esnext",
+    "target": "es2022",
+    "lib": ["ES2022"],
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"]
   },
-  "references": [
-    {
-      "path": "./tsconfig.app.json"
-    },
-    {
-      "path": "./tsconfig.node.json"
-    }
-  ]
+  "include": ["src", "tests", "tsdown.config.ts", "vitest.config.ts"]
 }
