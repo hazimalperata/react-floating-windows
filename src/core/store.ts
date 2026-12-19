@@ -1,63 +1,51 @@
 import { clampRect, normalizeLimits } from "./geometry/clamp";
-import { cascadePosition } from "./geometry/arrange";
-import { resolveLength, resolvePosition } from "./geometry/resolve";
-import { entryFromWindow, initialWindow, readLayout, usableRect } from "./layout";
-import type {
-  ManagerOptions,
-  ManagerState,
-  WindowConfig,
-  WindowManager,
-  WindowState,
-} from "./manager-types";
+import { createGestures, effectiveSnap, otherRects } from "./gesture";
+import {
+  buildLayout,
+  entryFromWindow,
+  entryPatch,
+  initialWindow,
+  parseLayout,
+  readLayout,
+  readOrder,
+  usableRect,
+} from "./layout";
+import type { ManagerOptions, ManagerState, WindowManager, WindowState } from "./manager-types";
 import {
   activateWindow,
+  applyOrder,
+  cascadeAll,
+  cycle,
   type Fit,
   fitRect,
   getWindow,
   maximizePatch,
   minimizePatch,
   patchWindow,
+  placeByLayout,
   raise,
+  removeWindow,
   restorePatch,
+  sameRect,
   settleActive,
   snapPatch,
+  tileAll,
 } from "./transitions";
+import {
+  copySize,
+  copySnap,
+  finite,
+  initialRect,
+  makeMeta,
+  type Meta,
+  measured,
+  validMax,
+  validMin,
+  validRatio,
+} from "./meta";
 import { DEFAULT_CASCADE_OFFSET, DEFAULT_GRAB_AREA, DEFAULT_SNAP } from "./types";
 import type { LayoutEntry } from "./layout";
-import type { Rect, Size, SnapOptions } from "./types";
-
-/** What the store remembers about a window besides its state: how to place it and its limits. */
-type Meta = {
-  size: WindowConfig["size"];
-  position: WindowConfig["position"];
-  minSize: Size | undefined;
-  maxSize: Size | undefined;
-  aspectRatio: number | undefined;
-  /** Not read until gestures arrive: `undefined` inherits the manager's snapping. */
-  snap: SnapOptions | false | undefined;
-  /** A remembered rectangle waiting for the first measurement; replaces size and position. */
-  entryRect: Rect | null;
-};
-
-const measured = ({ width, height }: Size) =>
-  Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0;
-
-const finite = (...numbers: number[]) => numbers.every(Number.isFinite);
-
-// A limit that holds NaN, a negative number or an impossible ratio would turn into NaN
-// rectangles, so such a value is ignored and the previous one stays. `undefined` clears a limit.
-const validMin = (size: Size | undefined) =>
-  size === undefined || (finite(size.width, size.height) && size.width >= 0 && size.height >= 0);
-const validMax = (size: Size | undefined) =>
-  size === undefined ||
-  (!Number.isNaN(size.width) && !Number.isNaN(size.height) && size.width >= 0 && size.height >= 0);
-const validRatio = (ratio: number | undefined) =>
-  ratio === undefined || (Number.isFinite(ratio) && ratio > 0);
-const copySize = (size: Size | undefined): Size | undefined =>
-  size === undefined ? undefined : { width: size.width, height: size.height };
-
-const mergeSnap = (snap: WindowConfig["snap"]): SnapOptions | false | undefined =>
-  snap === false || snap === undefined ? snap : { ...DEFAULT_SNAP, ...snap };
+import type { Rect } from "./types";
 
 export function createWindowManager(options: ManagerOptions = {}): WindowManager {
   let state: ManagerState = {
@@ -78,35 +66,48 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
 
   const listeners = new Set<() => void>();
   const rectListeners = new Map<string, Set<(rect: Rect) => void>>();
-  /** The rectangle a DOM layer draws; it equals the committed one until gestures exist. */
+  /** The rectangle a DOM layer draws; it equals the committed one except during a gesture. */
   const live = new Map<string, Rect>();
   const metas = new Map<string, Meta>();
   /** Last known state of windows that are not registered right now, by id. */
   const pending = new Map<string, LayoutEntry>();
-  for (const [id, entry] of readLayout(options.layout, options.layoutVersion ?? 1)) {
-    pending.set(id, entry);
+  const layoutVersion = options.layoutVersion ?? 1;
+  for (const [id, entry] of readLayout(options.layout, layoutVersion)) pending.set(id, entry);
+  /** The stacking order a layout remembered, bottom first; windows that register from it follow it. */
+  let layoutOrder = readOrder(options.layout, layoutVersion);
+
+  /** True when `state` was replaced without telling anyone yet (a gesture cancelled on the way). */
+  let unpublished = false;
+
+  /** Returns whether the live rectangle changed. */
+  function setLive(id: string, rect: Rect): boolean {
+    const current = live.get(id);
+    if (current !== undefined && sameRect(current, rect)) return false;
+    live.set(id, rect);
+    return true;
+  }
+
+  function notifyRect(id: string, rect: Rect): void {
+    for (const listener of [...(rectListeners.get(id) ?? [])]) listener(rect);
   }
 
   function commit(next: ManagerState): void {
-    if (next === state) return;
-    const previous = state;
+    if (next === state && !unpublished) return;
+    unpublished = false;
     state = next;
     const moved: [string, Rect][] = [];
     for (const id of next.ids) {
+      // A window under a gesture is drawn from its live rectangle; the snapshot catches up when it lands.
+      if (id === next.gesture?.id) continue;
       const rect = getWindow(next, id)?.rect;
-      if (rect !== undefined && rect !== getWindow(previous, id)?.rect) {
-        live.set(id, rect);
-        moved.push([id, rect]);
-      }
+      if (rect !== undefined && setLive(id, rect)) moved.push([id, rect]);
     }
     // Rectangle listeners first: they write to the DOM, and subscribers of the state
     // may read the result. A listener that calls an action runs it to completion, with its
     // own notifications, before the remaining listeners of this round are called, so a later
     // listener can see a newer snapshot than the one that triggered it; `getSnapshot()` is
     // always current.
-    for (const [id, rect] of moved) {
-      for (const listener of [...(rectListeners.get(id) ?? [])]) listener(rect);
-    }
+    for (const [id, rect] of moved) notifyRect(id, rect);
     for (const listener of [...listeners]) listener();
   }
 
@@ -121,25 +122,36 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
     }),
   });
 
-  /** The first rectangle of a window: remembered, or resolved from its config. */
-  function initialRect(s: ManagerState, win: WindowState, meta: Meta): Rect {
-    const fit = fitFor(s, win.id);
-    if (meta.entryRect !== null) return fitRect({ ...win, rect: meta.entryRect }, fit);
-    const { bounds } = s;
-    const wanted = {
-      width: resolveLength(meta.size.width, bounds.width),
-      height: resolveLength(meta.size.height, bounds.height),
-    };
-    // Limits first so that "center" and "50%" are resolved against the real size.
-    const size = clampRect({ x: 0, y: 0, ...wanted }, bounds, "full", fit.limits);
-    const point =
-      meta.position === undefined
-        ? cascadePosition(cascaded++, size, bounds, settings.cascadeOffset)
-        : {
-            x: resolvePosition(meta.position.x, bounds.width, size.width),
-            y: resolvePosition(meta.position.y, bounds.height, size.height),
-          };
-    return fitRect({ ...win, rect: { ...point, width: size.width, height: size.height } }, fit);
+  const gestures = createGestures({
+    state: () => state,
+    commit,
+    setLive(id, rect) {
+      if (setLive(id, rect)) notifyRect(id, rect);
+    },
+    fit: (id) => fitFor(state, id),
+    env: (id) => ({
+      ...fitFor(state, id),
+      snap: effectiveSnap(settings.snap, metas.get(id)?.snap),
+      others: otherRects(state, id),
+    }),
+  });
+
+  /**
+   * Ends a running gesture (that of `id`, or any) as a cancel without telling anyone yet: the
+   * caller's own change follows, and the two reach subscribers as one notification.
+   */
+  function quietCancel(id?: string): void {
+    const next = gestures.cancel(state, id);
+    if (next === state) return;
+    state = next;
+    unpublished = true;
+  }
+
+  /** Stage changes and closing take a window out of its own gesture first. */
+  function cancelThen(id: string, run: () => void): void {
+    quietCancel(id);
+    run();
+    commit(state);
   }
 
   /** Places windows that are waiting for bounds and re-fits the others. */
@@ -149,11 +161,18 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
     for (const id of s.ids) {
       const win = getWindow(next, id);
       const meta = metas.get(id);
-      if (win === undefined || meta === undefined) continue;
+      if (win === undefined || meta === undefined || gestures.running(id)) continue;
       if (win.placed) {
         next = patchWindow(next, id, { rect: fitRect(win, fitFor(next, id)) });
       } else {
-        next = patchWindow(next, id, { placed: true, rect: initialRect(next, win, meta) });
+        const rect = initialRect(
+          win,
+          meta,
+          fitFor(next, id),
+          () => cascaded++,
+          settings.cascadeOffset,
+        );
+        next = patchWindow(next, id, { placed: true, rect });
         meta.entryRect = null;
       }
     }
@@ -169,6 +188,11 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
   /** Geometry and stage actions mean nothing before the first placement. */
   function updatePlaced(id: string, recipe: (win: WindowState) => ManagerState): void {
     update(id, (win) => (win.placed ? recipe(win) : state));
+  }
+
+  /** Direct geometry changes would fight the pointer, so they wait until the gesture is over. */
+  function updateFree(id: string, recipe: (win: WindowState) => ManagerState): void {
+    if (!gestures.running(id)) updatePlaced(id, recipe);
   }
 
   const withPatch = (id: string, patch: Partial<WindowState> | null) =>
@@ -222,16 +246,8 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
       }
       const entry = pending.get(id);
       pending.delete(id);
-      const meta: Meta = {
-        size: config.size,
-        position: config.position,
-        minSize: validMin(config.minSize) ? copySize(config.minSize) : undefined,
-        maxSize: validMax(config.maxSize) ? copySize(config.maxSize) : undefined,
-        aspectRatio: validRatio(config.aspectRatio) ? config.aspectRatio : undefined,
-        snap: mergeSnap(config.snap),
-        // An entry saved before the window was ever placed carries no usable rectangle.
-        entryRect: usableRect(entry),
-      };
+      // An entry saved before the window was ever placed carries no usable rectangle.
+      const meta = makeMeta(config, usableRect(entry));
       metas.set(id, meta);
       const win = initialWindow(config, entry);
       const added: ManagerState = {
@@ -240,27 +256,29 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
         ids: [...state.ids, id],
         order: [...state.order, id],
       };
-      // A window that registers open takes focus, as it would if it were opened.
-      commit(activateWindow(refit(raise(added, id)), id));
+      commit(
+        entry === undefined
+          ? // A window that registers open takes focus, as it would if it were opened.
+            activateWindow(refit(raise(added, id)), id)
+          : // One restored from a layout keeps the place the layout gave it and does not steal focus.
+            settleActive({ ...refit(placeByLayout(added, id, layoutOrder)), activeId: null }),
+      );
 
       return () => {
         // After a second registration of the same id this function belongs to a window that is gone.
         if (metas.get(id) !== meta) return;
+        quietCancel(id);
         const current = getWindow(state, id);
         if (current === undefined) return;
         pending.set(id, entryFromWindow(current, meta.entryRect));
+        // So that the window finds its place in the stack again if it registers later.
+        layoutOrder = [
+          ...layoutOrder.filter((other) => !state.order.includes(other)),
+          ...state.order,
+        ];
         metas.delete(id);
         live.delete(id);
-        commit(
-          settleActive({
-            ...state,
-            windows: Object.fromEntries(
-              Object.entries(state.windows).filter(([key]) => key !== id),
-            ),
-            ids: state.ids.filter((other) => other !== id),
-            order: state.order.filter((other) => other !== id),
-          }),
-        );
+        commit(settleActive(removeWindow(state, id)));
       };
     },
 
@@ -269,7 +287,7 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
       if (meta === undefined || getWindow(state, id) === undefined) return;
       let next = state;
       if ("title" in patch) next = patchWindow(next, id, { title: patch.title });
-      if ("snap" in patch) meta.snap = mergeSnap(patch.snap);
+      if ("snap" in patch) meta.snap = copySnap(patch.snap);
       if ("minSize" in patch || "maxSize" in patch || "aspectRatio" in patch) {
         if ("minSize" in patch && validMin(patch.minSize)) meta.minSize = copySize(patch.minSize);
         if ("maxSize" in patch && validMax(patch.maxSize)) meta.maxSize = copySize(patch.maxSize);
@@ -287,6 +305,7 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
         next = pinned === next ? next : raise(pinned, id);
       }
       commit(next);
+      gestures.refresh();
     },
 
     setOptions(patch) {
@@ -297,6 +316,7 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
         cascadeOffset: patch.cascadeOffset ?? settings.cascadeOffset,
       };
       commit(refit(state));
+      gestures.refresh();
     },
 
     setBounds(bounds) {
@@ -305,6 +325,7 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
       commit(
         refit(same ? state : { ...state, bounds: { width: bounds.width, height: bounds.height } }),
       );
+      gestures.refresh();
     },
 
     open: (id) =>
@@ -313,7 +334,8 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
         return activateWindow(opened, id);
       }),
 
-    close: (id) => update(id, () => settleActive(patchWindow(state, id, { open: false }))),
+    close: (id) =>
+      cancelThen(id, () => update(id, () => settleActive(patchWindow(state, id, { open: false })))),
 
     toggle(id) {
       if (getWindow(state, id)?.open === true) manager.close(id);
@@ -322,47 +344,58 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
 
     activate: (id) => update(id, () => activateWindow(state, id)),
 
-    minimize: (id) => updatePlaced(id, (win) => settleActive(withPatch(id, minimizePatch(win)))),
+    minimize: (id) =>
+      cancelThen(id, () =>
+        updatePlaced(id, (win) => settleActive(withPatch(id, minimizePatch(win)))),
+      ),
 
-    maximize: (id) => updatePlaced(id, (win) => withPatch(id, maximizePatch(win, state.bounds))),
+    maximize: (id) =>
+      cancelThen(id, () =>
+        updatePlaced(id, (win) => withPatch(id, maximizePatch(win, state.bounds))),
+      ),
 
-    toggleMaximize(id) {
-      if (getWindow(state, id)?.stage === "maximized") manager.restore(id);
-      else manager.maximize(id);
-    },
+    toggleMaximize: (id) =>
+      cancelThen(id, () => {
+        if (getWindow(state, id)?.stage === "maximized") manager.restore(id);
+        else manager.maximize(id);
+      }),
 
     snap: (id, zone) =>
-      updatePlaced(id, (win) =>
-        win.stage === "minimized" ? state : withPatch(id, snapPatch(win, zone, state.bounds)),
+      cancelThen(id, () =>
+        updatePlaced(id, (win) =>
+          win.stage === "minimized" ? state : withPatch(id, snapPatch(win, zone, state.bounds)),
+        ),
       ),
 
     restore: (id) =>
-      updatePlaced(id, (win) => {
-        const restored = withPatch(id, restorePatch(win, fitFor(state, id)));
-        return win.stage === "minimized" ? activateWindow(restored, id) : restored;
-      }),
+      cancelThen(id, () =>
+        updatePlaced(id, (win) => {
+          const restored = withPatch(id, restorePatch(win, fitFor(state, id)));
+          return win.stage === "minimized" ? activateWindow(restored, id) : restored;
+        }),
+      ),
 
     moveTo: (id, point) =>
-      updatePlaced(id, (win) =>
+      updateFree(id, (win) =>
         finite(point.x, point.y) ? applyRect(win, { ...win.rect, x: point.x, y: point.y }) : state,
       ),
 
     moveBy: (id, delta) =>
-      updatePlaced(id, (win) =>
+      updateFree(id, (win) =>
         finite(delta.x, delta.y)
           ? applyRect(win, { ...win.rect, x: win.rect.x + delta.x, y: win.rect.y + delta.y })
           : state,
       ),
 
     resizeTo: (id, size) =>
-      updatePlaced(id, (win) =>
+      updateFree(id, (win) =>
         finite(size.width, size.height) && size.width >= 0 && size.height >= 0
           ? applyRect(win, { ...win.rect, width: size.width, height: size.height })
           : state,
       ),
 
     resizeBy: (id, delta) =>
-      updatePlaced(id, (win) =>
+      updateFree(id, (win) =>
         finite(delta.width, delta.height)
           ? applyRect(win, {
               ...win.rect,
@@ -373,11 +406,60 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
       ),
 
     setRect: (id, rect) =>
-      updatePlaced(id, (win) =>
+      updateFree(id, (win) =>
         finite(rect.x, rect.y, rect.width, rect.height) && rect.width >= 0 && rect.height >= 0
           ? applyRect(win, rect)
           : state,
       ),
+
+    beginGesture: gestures.begin,
+
+    tile(gap = 0) {
+      quietCancel();
+      const spacing = Number.isFinite(gap) && gap >= 0 ? gap : 0;
+      commit(measured(state.bounds) ? tileAll(state, spacing) : state);
+    },
+
+    cascade() {
+      quietCancel();
+      commit(
+        measured(state.bounds)
+          ? cascadeAll(state, (id) => fitFor(state, id), settings.cascadeOffset)
+          : state,
+      );
+    },
+
+    activateNext: () => commit(cycle(state, 1)),
+
+    activatePrevious: () => commit(cycle(state, -1)),
+
+    getLayout: () =>
+      buildLayout(state, pending, layoutVersion, (id) => metas.get(id)?.entryRect ?? null),
+
+    setLayout(layout) {
+      const parsed = parseLayout(layout, layoutVersion);
+      if (parsed === null) return;
+      quietCancel();
+      layoutOrder = parsed.order;
+      let next = state;
+      for (const [id, entry] of Object.entries(parsed.windows)) {
+        const win = getWindow(next, id);
+        const meta = metas.get(id);
+        if (win === undefined || meta === undefined) {
+          pending.set(id, entry);
+          continue;
+        }
+        const fields = entryPatch(entry);
+        if (win.placed) {
+          const wanted = { ...win, ...fields, rect: usableRect(entry) ?? win.rect };
+          next = patchWindow(next, id, { ...fields, rect: fitRect(wanted, fitFor(next, id)) });
+        } else {
+          next = patchWindow(next, id, fields);
+          meta.entryRect = usableRect(entry);
+        }
+      }
+      commit(settleActive({ ...applyOrder(next, parsed.order), activeId: null }));
+    },
   };
   return manager;
 }

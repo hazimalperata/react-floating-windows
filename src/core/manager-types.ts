@@ -116,4 +116,24 @@ export type WindowManager = {
   resizeTo(id: string, size: Size): void;
   resizeBy(id: string, delta: Size): void;
   setRect(id: string, rect: Rect): void;
+  /**
+   * Starts a drag or a resize; `pointer` is the start point in surface coordinates. Returns
+   * `null` for a window that is unknown, closed, minimized, not placed yet, or while another
+   * gesture runs (and for a resize of a maximized window).
+   */
+  beginGesture(
+    id: string,
+    kind: "move" | { resize: ResizeDirection },
+    pointer: Point,
+  ): Gesture | null;
+  /** Staircases the open windows, bottom first. */
+  cascade(): void;
+  /** Splits the surface between the open windows, bottom first. */
+  tile(gap?: number): void;
+  /** Cycles through open windows in registration order. */
+  activateNext(): void;
+  activatePrevious(): void;
+  getLayout(): Layout;
+  /** An invalid layout is ignored. */
+  setLayout(layout: Layout): void;
 };

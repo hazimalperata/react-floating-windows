@@ -16,4 +16,5 @@ export type {
   WindowManager,
   WindowState,
 } from "./manager-types";
+export { parseLayout } from "./layout";
 export type { Layout, LayoutEntry } from "./layout";

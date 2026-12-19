@@ -678,3 +678,32 @@ describe("resolutions without a test so far", () => {
     expect(listener).not.toHaveBeenCalled();
   });
 });
+
+describe("limits that are not numbers", () => {
+  it("ignores a maxSize that is null or holds strings, without throwing", () => {
+    const m = setup([at("a")]);
+    const before = m.getSnapshot();
+    expect(() => {
+      m.configure("a", { maxSize: null as never });
+      m.configure("a", { maxSize: { width: "5" as never, height: 80 } });
+      m.configure("a", { minSize: null as never });
+      m.configure("a", { minSize: { width: "5" as never, height: 80 } });
+      m.configure("a", { aspectRatio: "2" as never });
+    }).not.toThrow();
+    expect(m.getSnapshot()).toBe(before);
+  });
+
+  it("ignores such limits at registration too", () => {
+    const m = setup([]);
+    expect(() =>
+      m.register({
+        id: "a",
+        open: true,
+        size: { width: 300, height: 200 },
+        minSize: null as never,
+        maxSize: { width: "5" as never, height: 80 },
+      }),
+    ).not.toThrow();
+    expect(m.getSnapshot().windows.a?.rect).toMatchObject({ width: 300, height: 200 });
+  });
+});

@@ -1,4 +1,5 @@
-import type { Layout, LayoutEntry, WindowConfig, WindowState } from "./manager-types";
+import type { Layout, LayoutEntry, ManagerState, WindowConfig, WindowState } from "./manager-types";
+import { getWindow } from "./transitions";
 import type { Rect, RestingStage, SnapZone, Stage } from "./types";
 
 export type { Layout, LayoutEntry };
@@ -106,5 +107,83 @@ export function initialWindow(config: WindowConfig, entry: LayoutEntry | undefin
     restoreRect: entry?.restoreRect ?? null,
     prevStage: entry?.prevStage ?? null,
     alwaysOnTop: config.alwaysOnTop ?? false,
+  };
+}
+
+/**
+ * A whole layout from outside, or `null`. Unlike the store's own lenient reading of its option,
+ * one bad entry rejects everything: a layout someone saved is applied as it was or not at all.
+ */
+export function parseLayout(value: unknown, version: number): Layout | null {
+  if (!isRecord(value) || value.version !== version || !isPlainObject(value.windows)) return null;
+  if (!Array.isArray(value.order)) return null;
+
+  const entries: [string, LayoutEntry][] = [];
+  for (const [id, raw] of Object.entries(value.windows)) {
+    const entry = parseLayoutEntry(raw);
+    if (entry === null) return null;
+    entries.push([id, entry]);
+  }
+  const order: string[] = [];
+  for (const id of value.order as unknown[]) {
+    if (typeof id !== "string") return null;
+    if (entries.some(([known]) => known === id) && !order.includes(id)) order.push(id);
+  }
+  // `fromEntries` defines own properties, so an id such as "__proto__" stays plain data.
+  return { version, windows: Object.fromEntries(entries), order };
+}
+
+/** The stacking order of a layout option, leniently: anything that is not a list of ids is empty. */
+export function readOrder(layout: unknown, version: number): string[] {
+  if (!isRecord(layout) || layout.version !== version || !Array.isArray(layout.order)) return [];
+  return (layout.order as unknown[]).filter((id): id is string => typeof id === "string");
+}
+
+/** The fields of an entry that are plain state; the rectangle needs the surface and is fitted apart. */
+export function entryPatch(entry: LayoutEntry): Partial<WindowState> {
+  return {
+    open: entry.open,
+    stage: entry.stage,
+    zone: entry.zone,
+    restoreRect: entry.restoreRect,
+    prevStage: entry.prevStage,
+  };
+}
+
+const copyRect = (rect: Rect): Rect => ({
+  x: rect.x,
+  y: rect.y,
+  width: rect.width,
+  height: rect.height,
+});
+
+const copyEntry = (entry: LayoutEntry): LayoutEntry => ({
+  ...entry,
+  rect: copyRect(entry.rect),
+  restoreRect: entry.restoreRect === null ? null : copyRect(entry.restoreRect),
+});
+
+/**
+ * What to save. Windows that are registered but unmounted at this moment keep their entry, so
+ * saving never loses a window's place; `waiting` gives the rectangle of a window not placed yet.
+ */
+export function buildLayout(
+  state: ManagerState,
+  pending: ReadonlyMap<string, LayoutEntry>,
+  version: number,
+  waiting: (id: string) => Rect | null,
+): Layout {
+  const entries: [string, LayoutEntry][] = [...pending].map(([id, entry]) => [
+    id,
+    copyEntry(entry),
+  ]);
+  for (const id of state.ids) {
+    const win = getWindow(state, id);
+    if (win !== undefined) entries.push([id, copyEntry(entryFromWindow(win, waiting(id)))]);
+  }
+  return {
+    version,
+    windows: Object.fromEntries(entries),
+    order: state.order.filter((id) => getWindow(state, id)?.placed === true),
   };
 }
