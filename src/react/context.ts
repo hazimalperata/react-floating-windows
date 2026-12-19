@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext } from "react";
+import { createContext, useCallback, useContext, type Dispatch, type SetStateAction } from "react";
 import type { ManagerState, SnapZone, Stage, WindowManager } from "../core";
 import type { Labels } from "./labels";
 import { useStoreSelector } from "./useStoreSelector";
@@ -43,7 +43,8 @@ export type WindowContextValue = {
   keepMounted: boolean;
   /** Set by `Window.Title`; the frame uses it as `aria-labelledby`. */
   titleId: string | undefined;
-  setTitleId: (id: string | undefined) => void;
+  /** A state setter: a title clears the id only while the id is still its own. */
+  setTitleId: Dispatch<SetStateAction<string | undefined>>;
   /** Controlled: only calls `onOpenChange`. Uncontrolled: changes the store. */
   requestOpen: (open: boolean) => void;
 };

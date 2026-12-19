@@ -1,3 +1,4 @@
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import type { WindowPartState } from "../context";
 
 /** The state attributes every window part carries; the frame adds `data-window` itself. */
@@ -11,4 +12,23 @@ export function stateAttributes(state: WindowPartState) {
     "data-stage": state.stage,
     "data-zone": state.zone ?? undefined,
   };
+}
+
+/**
+ * `type="button"` belongs on a button. A `render` element of another type (an anchor) must not
+ * get it; a `render` function gets it in its props and decides.
+ */
+export function buttonType(render: unknown): "button" | undefined {
+  return isValidElement(render) && render.type !== "button" ? undefined : "button";
+}
+
+/** Text anywhere in what can be seen without rendering: strings, numbers, arrays, fragments, element children. */
+export function containsText(node: ReactNode): boolean {
+  if (typeof node === "string") return node.trim() !== "";
+  if (typeof node === "number") return true;
+  if (Array.isArray(node)) return node.some((child: ReactNode) => containsText(child));
+  if (isValidElement(node)) {
+    return containsText((node as ReactElement<{ children?: ReactNode }>).props.children);
+  }
+  return false;
 }

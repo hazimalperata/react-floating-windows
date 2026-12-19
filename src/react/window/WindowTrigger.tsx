@@ -10,6 +10,7 @@ import {
 } from "../context";
 import { useRenderElement, type PartProps } from "../render";
 import { useStoreSelector } from "../useStoreSelector";
+import { buttonType } from "./attributes";
 
 export type WindowTriggerProps = PartProps<WindowPartState, "button"> & {
   /** Needed outside a `Window.Root`; inside one the default is that window. */
@@ -53,12 +54,11 @@ export const Trigger = forwardRef<HTMLElement, WindowTriggerProps>(function Trig
 
   return useRenderElement("button", { ...props, ref }, state, {
     props: {
-      type: "button",
+      type: buttonType(props.render),
       // Only what is true: nothing for a window that does not exist, and a reference only
       // while the frame is in the document.
       "aria-expanded": registered ? (state.open ? "true" : "false") : undefined,
-      "aria-controls":
-        registered && state.open && surface !== null ? frameDomId(idPrefix, targetId) : undefined,
+      "aria-controls": state.open && surface !== null ? frameDomId(idPrefix, targetId) : undefined,
       onClick,
     },
     dataAttributes: { "data-open": state.open, "data-active": state.active },

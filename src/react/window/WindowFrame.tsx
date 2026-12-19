@@ -14,7 +14,8 @@ import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
 import { useStoreSelector } from "../useStoreSelector";
 import { stateAttributes } from "./attributes";
 
-export type WindowFrameProps = PartProps<WindowPartState> & {
+/** The frame's `id` attribute belongs to the library: triggers point `aria-controls` at it. */
+export type WindowFrameProps = Omit<PartProps<WindowPartState>, "id"> & {
   /** Default true: a minimized window is taken out of the layout. */
   hideWhenMinimized?: boolean;
 };
@@ -63,6 +64,8 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
 
   // These are the properties a consumer's stylesheet or style prop must not change: a class
   // with `display: flex` would show a minimized window, `position: relative` would unplace it.
+  // `!important` in a consumer's stylesheet is the one thing inline styles cannot beat, which
+  // is why a hidden frame is also `aria-hidden`.
   const lockedStyle = {
     position: "absolute",
     top: 0,
@@ -80,6 +83,7 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
     ref: element,
     props: {
       id: frameDomId(idPrefix, id),
+      "aria-hidden": hidden ? "true" : undefined,
       role: "dialog",
       "aria-modal": "false",
       "aria-labelledby": titleId,
@@ -99,9 +103,12 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
  * window is registered and the surface exists, so the server output has no frames.
  */
 export const Frame = forwardRef<HTMLElement, WindowFrameProps>(function Frame(
-  { hideWhenMinimized = true, ...props },
+  { hideWhenMinimized = true, ...rest },
   ref,
 ) {
+  // A consumer `id` is dropped at runtime too (plain JS, or a spread of props).
+  const props = { ...rest } as typeof rest & { id?: string };
+  delete props.id;
   const { store, surface } = useManagerContext("Window.Frame");
   const { id, keepMounted } = useWindowContext("Window.Frame");
   const state = useWindowPartState(id);

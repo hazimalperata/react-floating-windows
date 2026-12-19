@@ -3,7 +3,7 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { page, userEvent } from "vitest/browser";
 import { describe, expect, test, vi } from "vitest";
-import { Window, useWindow, useWindows } from "../../src";
+import { Window, createWindowManager, useWindow, useWindows } from "../../src";
 import type { Stage } from "../../src";
 import { useManagerContext } from "../../src/react/context";
 import { DesktopTree } from "../fixtures/desktopTree";
@@ -808,6 +808,319 @@ describe("hydration", () => {
     } finally {
       root.unmount();
       container.remove();
+    }
+  });
+});
+
+describe("fix round 1", () => {
+  test("limits, pin and title are in place at registration, and nothing is configured at mount", async () => {
+    const store = createWindowManager();
+    const configure = vi.spyOn(store, "configure");
+    const onRectChangeEnd = vi.fn();
+    await renderDesktop(
+      <Notes
+        defaultSize={{ width: 200, height: 200 }}
+        minSize={{ width: 300, height: 300 }}
+        onRectChangeEnd={onRectChangeEnd}
+      />,
+      { root: { manager: store } },
+    );
+    expect(store.getSnapshot().windows.a?.rect).toMatchObject({ width: 300, height: 300 });
+    expect(onRectChangeEnd).not.toHaveBeenCalled();
+    expect(configure).not.toHaveBeenCalled();
+  });
+
+  test("a maxSize at mount caps the first rectangle", async () => {
+    const { store } = await renderDesktop(
+      <Notes defaultSize={{ width: 600, height: 400 }} maxSize={{ width: 300, height: 200 }} />,
+    );
+    expect(store.getSnapshot().windows.a?.rect).toMatchObject({ width: 300, height: 200 });
+  });
+
+  test("alwaysOnTop at mount is above a window activated later", async () => {
+    const { store } = await renderDesktop(
+      <>
+        <Notes id="a" alwaysOnTop />
+        <Notes id="b" />
+      </>,
+    );
+    expect(store.getSnapshot().order).toEqual(["b", "a"]);
+    store.activate("b");
+    expect(store.getSnapshot().order).toEqual(["b", "a"]);
+  });
+
+  test("the title is in useWindows in the first commit that lists the window", async () => {
+    const seen: (string | undefined)[][] = [];
+    function List() {
+      const list = useWindows();
+      seen.push(list.map((info) => info.title));
+      return null;
+    }
+    await renderDesktop(
+      <>
+        <List />
+        <Notes title="Notes" />
+      </>,
+      { strict: false },
+    );
+    const first = seen.find((titles) => titles.length > 0);
+    expect(first).toEqual(["Notes"]);
+  });
+
+  test("changing the id of a mounted root registers the new id with the current props", async () => {
+    const tree = (id: string, min: number) => (
+      <Notes
+        id={id}
+        defaultSize={{ width: 200, height: 200 }}
+        minSize={{ width: min, height: min }}
+      />
+    );
+    const { store, rerender } = await renderDesktop(tree("a", 150));
+    expect(store.getSnapshot().windows.a?.rect.width).toBe(200);
+    await rerender(tree("b", 350));
+    await vi.waitFor(() => expect(store.getSnapshot().ids).toEqual(["b"]));
+    expect(store.getSnapshot().windows.b?.rect.width).toBe(350);
+  });
+
+  describe("default button labels", () => {
+    const icon = <svg width="10" height="10" aria-hidden="true" />;
+    const nameOf = async (node: ReactNode, testId = "b") => {
+      await renderDesktop(<Notes>{node}</Notes>);
+      return page.getByTestId(testId).element().getAttribute("aria-label");
+    };
+
+    test("an icon-only button gets the label", async () => {
+      expect(await nameOf(<Window.Close data-testid="b">{icon}</Window.Close>)).toBe("Close");
+      await expect.element(page.getByRole("button", { name: "Close" })).toBeVisible();
+    });
+
+    test("text children, nested text and numbers keep the button unlabelled", async () => {
+      await renderDesktop(
+        <Notes>
+          <Window.Close data-testid="t1">Kapat</Window.Close>
+          <Window.Minimize data-testid="t2">
+            <span>
+              <b>Küçült</b>
+            </span>
+          </Window.Minimize>
+          <Window.Maximize data-testid="t3">{[icon, 7]}</Window.Maximize>
+        </Notes>,
+      );
+      for (const id of ["t1", "t2", "t3"]) {
+        expect(page.getByTestId(id).element().hasAttribute("aria-label")).toBe(false);
+      }
+      await expect.element(page.getByRole("button", { name: "Kapat" })).toBeVisible();
+    });
+
+    test("an empty or whitespace-only string is no text", async () => {
+      expect(await nameOf(<Window.Close data-testid="b">{"  "}</Window.Close>)).toBe("Close");
+    });
+
+    test("the consumer's aria-label or aria-labelledby wins", async () => {
+      await renderDesktop(
+        <Notes>
+          <Window.Close data-testid="l1" aria-label="Dismiss">
+            {icon}
+          </Window.Close>
+          <span id="lbl">Named</span>
+          <Window.Minimize data-testid="l2" aria-labelledby="lbl">
+            {icon}
+          </Window.Minimize>
+        </Notes>,
+      );
+      expect(page.getByTestId("l1").element().getAttribute("aria-label")).toBe("Dismiss");
+      expect(page.getByTestId("l2").element().hasAttribute("aria-label")).toBe(false);
+    });
+
+    test("a render function receives the default label, a render element with text does not get it", async () => {
+      await renderDesktop(
+        <Notes>
+          <Window.Close
+            data-testid="f1"
+            render={(props) => <button {...(props as object)}>{icon}</button>}
+          />
+          <Window.Minimize data-testid="f2" render={<button>Shrink</button>} />
+        </Notes>,
+      );
+      expect(page.getByTestId("f1").element().getAttribute("aria-label")).toBe("Close");
+      expect(page.getByTestId("f2").element().hasAttribute("aria-label")).toBe(false);
+    });
+  });
+
+  describe("aria-controls and the frame id", () => {
+    const danglingControls = () =>
+      [...document.querySelectorAll("[aria-controls]")].filter(
+        (element) => document.getElementById(element.getAttribute("aria-controls") ?? "") === null,
+      );
+
+    test("every aria-controls resolves while the window is closed, open, minimized and kept mounted", async () => {
+      const { store } = await renderDesktop(
+        <>
+          <Window.Trigger windowId="a">Open a</Window.Trigger>
+          <Window.Trigger windowId="k">Open k</Window.Trigger>
+          <Window.Root id="a">
+            <Window.Frame />
+          </Window.Root>
+          <Window.Root id="k" keepMounted>
+            <Window.Frame />
+          </Window.Root>
+        </>,
+      );
+      expect(document.querySelectorAll("[aria-controls]")).toHaveLength(0);
+      store.open("a");
+      store.open("k");
+      await vi.waitFor(() => expect(document.querySelectorAll("[aria-controls]")).toHaveLength(2));
+      expect(danglingControls()).toEqual([]);
+      store.minimize("a");
+      await vi.waitFor(() => expect(requireFrame("a").dataset.stage).toBe("minimized"));
+      expect(danglingControls()).toEqual([]);
+      store.close("k");
+      await vi.waitFor(() => expect(document.querySelectorAll("[aria-controls]")).toHaveLength(1));
+      expect(requireFrame("k").style.display).toBe("none");
+      expect(danglingControls()).toEqual([]);
+      store.close("a");
+      await vi.waitFor(() => expect(document.querySelectorAll("[aria-controls]")).toHaveLength(0));
+    });
+
+    test("a consumer id on the frame is not applied; data-window is the hook", async () => {
+      await renderDesktop(
+        <>
+          <Window.Trigger windowId="a">Open a</Window.Trigger>
+          <Window.Root id="a" defaultOpen>
+            {/* @ts-expect-error the frame's id belongs to the library */}
+            <Window.Frame id="mine" />
+          </Window.Root>
+        </>,
+      );
+      expect(document.getElementById("mine")).toBeNull();
+      expect(danglingControls()).toEqual([]);
+      const controls = page
+        .getByRole("button", { name: "Open a" })
+        .element()
+        .getAttribute("aria-controls");
+      expect(document.getElementById(controls ?? "")).toBe(requireFrame("a"));
+    });
+  });
+
+  test("a title that is swapped by key leaves the frame labelled by the new one", async () => {
+    const tree = (key: string) => (
+      <Window.Root id="a" defaultOpen>
+        <Window.Frame>
+          <Window.Title key={key}>{key}</Window.Title>
+        </Window.Frame>
+      </Window.Root>
+    );
+    const { rerender } = await renderDesktop(tree("one"));
+    await expect.element(page.getByRole("dialog", { name: "one" })).toBeVisible();
+    await rerender(tree("two"));
+    await expect.element(page.getByRole("dialog", { name: "two" })).toBeVisible();
+    const labelled = requireFrame("a").getAttribute("aria-labelledby");
+    expect(document.getElementById(labelled ?? "")?.textContent).toBe("two");
+  });
+
+  test("with two titles, removing one keeps the frame labelled by the other", async () => {
+    const tree = (both: boolean) => (
+      <Window.Root id="a" defaultOpen>
+        <Window.Frame>
+          {both ? <Window.Title key="x">first</Window.Title> : null}
+          <Window.Title key="y">second</Window.Title>
+        </Window.Frame>
+      </Window.Root>
+    );
+    const { rerender } = await renderDesktop(tree(true));
+    await rerender(tree(false));
+    const labelled = requireFrame("a").getAttribute("aria-labelledby");
+    expect(document.getElementById(labelled ?? "")?.textContent).toBe("second");
+  });
+
+  test("after a controlled revert the callbacks see the state as it is after it", async () => {
+    const onStageChange = vi.fn<(stage: Stage) => void>();
+    const onOpenChange = vi.fn();
+    const { store } = await renderDesktop(
+      <Window.Root id="a" open onOpenChange={onOpenChange} onStageChange={onStageChange}>
+        <Window.Frame />
+      </Window.Root>,
+    );
+    const layout = store.getLayout();
+    const entry = layout.windows.a;
+    if (entry === undefined) throw new Error("no entry");
+    // One commit that closes and minimizes; putting the store back opens and restores it.
+    store.setLayout({
+      ...layout,
+      windows: { a: { ...entry, open: false, stage: "minimized", prevStage: "normal" } },
+    });
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+    expect(onStageChange.mock.calls).toEqual([["minimized"], ["normal"]]);
+    expect(store.getSnapshot().windows.a).toMatchObject({ open: true, stage: "normal" });
+  });
+
+  test("a refit that leaves the rectangle as it was does not fire onRectChangeEnd", async () => {
+    const onRectChangeEnd = vi.fn();
+    const { store } = await renderDesktop(<Notes onRectChangeEnd={onRectChangeEnd} />);
+    store.setBounds({ width: 900, height: 700 });
+    expect(store.getSnapshot().bounds.width).toBe(900);
+    expect(onRectChangeEnd).not.toHaveBeenCalled();
+  });
+
+  describe("type=button follows the element that renders", () => {
+    test("a render element of another type gets no type, a button and the default do", async () => {
+      await renderDesktop(
+        <>
+          <Notes id="a">
+            <Window.Close data-testid="c1" render={<a href="#x">Close it</a>} />
+            <Window.Minimize data-testid="c2">Min</Window.Minimize>
+            <Window.Maximize data-testid="c3" render={<button>Max</button>} />
+          </Notes>
+          <Window.Trigger windowId="a" data-testid="t1" render={<a href="#y">Link trigger</a>} />
+        </>,
+      );
+      expect(page.getByTestId("c1").element().hasAttribute("type")).toBe(false);
+      expect(page.getByTestId("c2").element().getAttribute("type")).toBe("button");
+      expect(page.getByTestId("c3").element().getAttribute("type")).toBe("button");
+      expect(page.getByTestId("t1").element().hasAttribute("type")).toBe(false);
+    });
+
+    test("a render function receives the type and decides", async () => {
+      let received: string | undefined;
+      await renderDesktop(
+        <Notes>
+          <Window.Close
+            data-testid="fn"
+            render={(props) => {
+              received = props.type;
+              return <button {...(props as object)}>x</button>;
+            }}
+          />
+        </Notes>,
+      );
+      expect(received).toBe("button");
+    });
+  });
+
+  test("a hidden frame is aria-hidden, so a forced-visible one exposes no second dialog", async () => {
+    const style = document.createElement("style");
+    style.textContent = ".forced { display: block !important; }";
+    document.head.append(style);
+    try {
+      const { store } = await renderDesktop(
+        <>
+          <Notes id="a">
+            <span>one</span>
+          </Notes>
+          <Window.Root id="k" keepMounted>
+            <Window.Frame className="forced" aria-label="Kept" />
+          </Window.Root>
+        </>,
+      );
+      expect(requireFrame("a").hasAttribute("aria-hidden")).toBe(false);
+      expect(requireFrame("k").getAttribute("aria-hidden")).toBe("true");
+      store.minimize("a");
+      await vi.waitFor(() => expect(requireFrame("a").getAttribute("aria-hidden")).toBe("true"));
+      expect(page.getByRole("dialog", { name: "Kept" }).elements()).toHaveLength(0);
+      store.restore("a");
+      await vi.waitFor(() => expect(requireFrame("a").hasAttribute("aria-hidden")).toBe(false));
+    } finally {
+      style.remove();
     }
   });
 });

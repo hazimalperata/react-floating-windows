@@ -1,4 +1,4 @@
-import { forwardRef, isValidElement, type Ref } from "react";
+import { forwardRef, isValidElement, type ReactNode, type Ref } from "react";
 import type { SnapZone } from "../../core";
 import {
   useManagerContext,
@@ -7,17 +7,23 @@ import {
   type WindowPartState,
 } from "../context";
 import { useRenderElement, type PartProps } from "../render";
-import { stateAttributes } from "./attributes";
+import { buttonType, containsText, stateAttributes } from "./attributes";
 
 export type WindowButtonProps = PartProps<WindowPartState, "button">;
 export type WindowSnapProps = WindowButtonProps & { zone: SnapZone };
 
-function hasContent(props: WindowButtonProps): boolean {
-  const { children, render } = props;
-  if (children !== undefined && children !== null && typeof children !== "boolean") return true;
-  // A `render` element may bring its own content; a function we cannot see into.
-  if (typeof render === "function") return true;
-  return isValidElement<{ children?: unknown }>(render) && render.props.children !== undefined;
+/**
+ * Whether the default label applies. It does not when the consumer named the button, or when
+ * visible text is there (a default English label over text in another language would be
+ * wrong). An icon is not text, so an icon-only button gets the label.
+ */
+function needsLabel(props: WindowButtonProps): boolean {
+  if (props["aria-label"] !== undefined || props["aria-labelledby"] !== undefined) return false;
+  if (containsText(props.children)) return false;
+  return !(
+    isValidElement<{ children?: ReactNode }>(props.render) &&
+    containsText(props.render.props.children)
+  );
 }
 
 /**
@@ -36,8 +42,8 @@ function useWindowButton(
   const state = useWindowPartState(id);
   return useRenderElement("button", { ...props, ref }, state, {
     props: {
-      type: "button",
-      "aria-label": hasContent(props) ? undefined : label(state),
+      type: buttonType(props.render),
+      "aria-label": needsLabel(props) ? label(state) : undefined,
       onClick: () => run(id),
     },
     dataAttributes: { ...stateAttributes(state), "data-no-drag": true },

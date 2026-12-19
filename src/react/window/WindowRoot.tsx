@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type {
-  Length,
-  PositionValue,
-  Rect,
-  Size,
-  SnapOptions,
-  Stage,
-  WindowConfig,
-} from "../../core";
+import type { Length, PositionValue, Rect, Size, SnapOptions, Stage } from "../../core";
 import { findWindow, useManagerContext, WindowContext, type WindowContextValue } from "../context";
 import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
 import { useStableValue } from "../useStableValue";
@@ -42,6 +34,9 @@ export type WindowRootProps = {
 const DEFAULT_SIZE = { width: 480, height: 320 };
 
 /** What the store last reported for this window, to tell what changed. `null`: not registered. */
+const sameRect = (a: Rect, b: Rect) =>
+  a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
 type Seen = { open: boolean; stage: Stage; rect: Rect; placed: boolean };
 
 /**
@@ -72,19 +67,40 @@ export function WindowRoot({
 }: WindowRootProps) {
   const { store } = useManagerContext("Window.Root");
 
-  // What the window starts with. Later changes of these props do nothing, so they are read once.
-  const [initial] = useState((): Omit<WindowConfig, "id"> => ({
-    open: open ?? defaultOpen ?? false,
+  // Limits, pin, title and snap: configured by value after registration, and given to
+  // `register` as they are at that moment so the first rectangle already respects them.
+  const settings = useStableValue({ title, minSize, maxSize, aspectRatio, alwaysOnTop, snap });
+
+  // Callbacks, the controlled value and the registration config are read through this, so an
+  // inline function never re-subscribes anything and a re-registration (new id or store) uses
+  // the props of that moment. Updated before any other effect of the commit.
+  const latest = useRef({
+    open,
+    onOpenChange,
+    onRectChange,
+    onRectChangeEnd,
+    onStageChange,
+    initialOpen: open ?? defaultOpen ?? false,
     position: defaultPosition,
     size: defaultSize ?? DEFAULT_SIZE,
-  }));
-
-  // Callbacks and the controlled value are read through this, so an inline function never
-  // re-subscribes anything. Updated before any other effect of the commit.
-  const latest = useRef({ open, onOpenChange, onRectChange, onRectChangeEnd, onStageChange });
-  useIsomorphicLayoutEffect(() => {
-    latest.current = { open, onOpenChange, onRectChange, onRectChangeEnd, onStageChange };
+    settings,
   });
+  useIsomorphicLayoutEffect(() => {
+    latest.current = {
+      open,
+      onOpenChange,
+      onRectChange,
+      onRectChangeEnd,
+      onStageChange,
+      initialOpen: open ?? defaultOpen ?? false,
+      position: defaultPosition,
+      size: defaultSize ?? DEFAULT_SIZE,
+      settings,
+    };
+  });
+
+  /** The settings the store has, so that nothing is configured when nothing differs. */
+  const applied = useRef(settings);
 
   const seen = useRef<Seen | null>(null);
 
@@ -96,17 +112,26 @@ export function WindowRoot({
         `Two <Window.Root> components use the id "${id}". Window ids must be unique within one manager.`,
       );
     }
-    const unregister = store.register({ id, ...initial });
+    const current = latest.current;
+    applied.current = current.settings;
+    const unregister = store.register({
+      id,
+      open: current.initialOpen,
+      position: current.position,
+      size: current.size,
+      ...current.settings,
+    });
     return () => {
       unregister();
       seen.current = null;
     };
-  }, [store, id, initial]);
+  }, [store, id]);
 
   // Later prop changes reach the store through `configure`, compared by value so an inline
   // object does not reconfigure on every render.
-  const settings = useStableValue({ title, minSize, maxSize, aspectRatio, alwaysOnTop, snap });
   useEffect(() => {
+    if (applied.current === settings) return;
+    applied.current = settings;
     store.configure(id, { ...settings, alwaysOnTop: settings.alwaysOnTop ?? false });
   }, [store, id, settings]);
 
@@ -138,6 +163,13 @@ export function WindowRoot({
       if (now === null || before === null) return;
       const callbacks = latest.current;
 
+      if (before.stage !== now.stage) callbacks.onStageChange?.(now.stage);
+      // By value: a refit that leaves the numbers as they were is not a change.
+      if (before.placed && now.placed && !sameRect(before.rect, now.rect)) {
+        callbacks.onRectChangeEnd?.(now.rect);
+      }
+      // Last, because putting the store back runs this listener again with the state as it is
+      // after the revert; what is reported above belongs to the state before it.
       if (before.open !== now.open) {
         if (callbacks.open === undefined) {
           callbacks.onOpenChange?.(now.open);
@@ -148,10 +180,6 @@ export function WindowRoot({
           if (callbacks.open) store.open(id);
           else store.close(id);
         }
-      }
-      if (before.stage !== now.stage) callbacks.onStageChange?.(now.stage);
-      if (before.placed && now.placed && before.rect !== now.rect) {
-        callbacks.onRectChangeEnd?.(now.rect);
       }
     });
 

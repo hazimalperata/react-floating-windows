@@ -15,7 +15,8 @@ export const Title = forwardRef<HTMLElement, WindowTitleProps>(function Title(pr
 
   useIsomorphicLayoutEffect(() => {
     setTitleId(titleId);
-    return () => setTitleId(undefined);
+    // Only while it is still ours: when another title took over, the frame keeps that one.
+    return () => setTitleId((current) => (current === titleId ? undefined : current));
   }, [setTitleId, titleId]);
 
   return useRenderElement("div", { ...props, ref }, state, {
