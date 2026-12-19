@@ -1,13 +1,15 @@
 import type { Point, Rect, Size } from "../types";
 
 export function cascadePosition(index: number, size: Size, bounds: Size, offset: number): Point {
-  const roomX = bounds.width - size.width;
-  const roomY = bounds.height - size.height;
-  if (roomX < 0 || roomY < 0) return { x: 0, y: 0 };
+  const room = Math.min(bounds.width - size.width, bounds.height - size.height);
+  const steps = Math.floor(room / offset);
+  // Without room for even one step the window would start outside the surface, so it sits at the origin.
+  if (!Number.isFinite(steps) || !Number.isFinite(index) || offset <= 0 || steps < 1) {
+    return { x: 0, y: 0 };
+  }
 
   // Once the staircase runs out of room it starts over instead of leaving the surface.
-  const steps = Math.max(1, Math.floor(Math.min(roomX / offset, roomY / offset)));
-  const step = (index % steps) + 1;
+  const step = (Math.max(0, Math.floor(index)) % steps) + 1;
   return { x: offset * step, y: offset * step };
 }
 

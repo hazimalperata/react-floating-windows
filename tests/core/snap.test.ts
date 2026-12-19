@@ -159,4 +159,30 @@ describe("snapResize", () => {
     const result = snapResize(rect, direction, { bounds: B, others, options: opts(options) });
     expect(result).toEqual(expected);
   });
+
+  const keptCases: [string, Partial<SnapOptions>, ResizeDirection, Rect][] = [
+    [
+      "a line past the fixed opposite edge",
+      { edges: true },
+      "left",
+      { x: 790, y: 100, width: 5, height: 200 },
+    ],
+    [
+      "a grid line that would collapse the width",
+      { grid: 20 },
+      "left",
+      { x: 95, y: 100, width: 5, height: 200 },
+    ],
+    [
+      "a trailing edge that would land before the start",
+      { edges: true },
+      "right",
+      { x: 5, y: 100, width: 4, height: 200 },
+    ],
+  ];
+
+  it.each(keptCases)("discards %s", (_name, options, direction, rect) => {
+    const result = snapResize(rect, direction, { bounds: B, others: [], options: opts(options) });
+    expect(result).toEqual(rect);
+  });
 });

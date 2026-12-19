@@ -12,10 +12,18 @@ describe("cascadePosition", () => {
     ["wraps after nine steps", 9, SIZE, { x: 32, y: 32 }],
     ["last step before the wrap", 8, SIZE, { x: 288, y: 288 }],
     ["size larger than the bounds", 0, { width: 900, height: 700 }, { x: 0, y: 0 }],
+    ["size equal to the bounds", 0, { width: 800, height: 600 }, { x: 0, y: 0 }],
+    ["less room than one step", 0, { width: 780, height: 300 }, { x: 0, y: 0 }],
+    ["exactly one step of room", 0, { width: 768, height: 300 }, { x: 32, y: 32 }],
+    ["a negative index counts as the first", -1, SIZE, { x: 32, y: 32 }],
   ];
 
   it.each(cases)("%s", (_name, index, size, expected) => {
     expect(cascadePosition(index, size, B, 32)).toEqual(expected);
+  });
+
+  it("returns the origin for an offset of 0", () => {
+    expect(cascadePosition(3, SIZE, B, 0)).toEqual({ x: 0, y: 0 });
   });
 });
 

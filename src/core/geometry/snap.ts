@@ -93,10 +93,14 @@ export function snapResize(rect: Rect, direction: ResizeDirection, ctx: SnapCont
     const finish = end(rect, axis);
     if (axis.leading.includes(direction)) {
       const next = start + snapDelta([start], lines, ctx.options);
-      snapped[axis.start] = next;
-      snapped[axis.extent] = finish - next;
+      // A snap onto or past the fixed edge would make the caller move that edge to recover.
+      if (next < finish) {
+        snapped[axis.start] = next;
+        snapped[axis.extent] = finish - next;
+      }
     } else if (axis.trailing.includes(direction)) {
-      snapped[axis.extent] = finish + snapDelta([finish], lines, ctx.options) - start;
+      const next = finish + snapDelta([finish], lines, ctx.options);
+      if (next > start) snapped[axis.extent] = next - start;
     }
   }
   return snapped;
