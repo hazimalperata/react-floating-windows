@@ -1,0 +1,199 @@
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import type { Point, ResizeDirection } from "../../core";
+import {
+  findWindow,
+  useManagerContext,
+  useWindowContext,
+  type ManagerContextValue,
+} from "../context";
+
+type Store = ManagerContextValue["store"];
+// Inferred rather than named: the handle's type is renamed in the core.
+type Handle = NonNullable<ReturnType<Store["beginGesture"]>>;
+type End = (how: "commit" | "cancel") => void;
+
+export type GestureOptions = {
+  kind: "move" | { resize: ResizeDirection };
+  enabled: boolean;
+  /** Client pixels the pointer must travel before the gesture starts. 0 starts on press. */
+  threshold: number;
+  /** A press on a control inside the handle belongs to the control, not to a drag. */
+  ignoreInteractive: boolean;
+};
+
+const INTERACTIVE =
+  'button, a[href], input, select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [data-no-drag]';
+
+/** The inline values the document element had, so that ending a gesture puts exactly those back. */
+function lockSelection(root: HTMLElement): () => void {
+  const properties = ["user-select", "-webkit-user-select"];
+  const saved = properties.map((name) => ({
+    name,
+    value: root.style.getPropertyValue(name),
+    priority: root.style.getPropertyPriority(name),
+  }));
+  for (const name of properties) root.style.setProperty(name, "none");
+  return () => {
+    for (const { name, value, priority } of saved) {
+      if (value === "") root.style.removeProperty(name);
+      else root.style.setProperty(name, value, priority);
+    }
+  };
+}
+
+/**
+ * Pointer handling for a part that drags or resizes its window. The store does the geometry;
+ * this turns pointer events into points in the surface's own coordinates, once per frame.
+ * Everything a session attaches to the document is removed by one `end`, which also runs when
+ * the part unmounts.
+ */
+export function useGesture({ kind, enabled, threshold, ignoreInteractive }: GestureOptions) {
+  const { store, surface } = useManagerContext("A window handle");
+  const { id } = useWindowContext("A window handle");
+  const active = useRef<End | null>(null);
+
+  useEffect(
+    () => () => {
+      active.current?.("cancel");
+    },
+    [],
+  );
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    if (!enabled || event.button !== 0 || !event.isPrimary) return;
+    const win = findWindow(store.getSnapshot(), id);
+    if (win === undefined || !win.open || win.stage === "minimized") return;
+    if (surface === null || active.current !== null) return;
+    const element = event.currentTarget;
+    if (ignoreInteractive && event.target instanceof Element) {
+      const control = event.target.closest(INTERACTIVE);
+      if (control !== null && element.contains(control)) return;
+    }
+    const doc = element.ownerDocument;
+    const defaultView = doc.defaultView;
+    if (defaultView === null) return;
+    // Declared after the check so the hoisted handlers below see it as non-null.
+    const view: Window = defaultView;
+
+    // Cached once: the surface does not move while a pointer is held on it, and measuring on
+    // every move would force a layout per event.
+    const box = surface.getBoundingClientRect();
+    const scaleX = surface.offsetWidth === 0 ? 1 : box.width / surface.offsetWidth;
+    const scaleY = surface.offsetHeight === 0 ? 1 : box.height / surface.offsetHeight;
+    const { clientLeft, clientTop, scrollLeft, scrollTop } = surface;
+    const toSurface = (clientX: number, clientY: number): Point => ({
+      x: (clientX - box.left) / scaleX - clientLeft + scrollLeft,
+      y: (clientY - box.top) / scaleY - clientTop + scrollTop,
+    });
+
+    const pointerId = event.pointerId;
+    const downX = event.clientX;
+    const downY = event.clientY;
+    const downPoint = toSurface(downX, downY);
+
+    let gesture: Handle | null = null;
+    let pending: Point | null = null;
+    let frame: number | null = null;
+    let unlock: (() => void) | null = null;
+    let unsubscribe: (() => void) | null = null;
+    let ended = false;
+
+    const cancelFrame = () => {
+      if (frame !== null) view.cancelAnimationFrame(frame);
+      frame = null;
+    };
+    const flush = () => {
+      cancelFrame();
+      const point = pending;
+      pending = null;
+      if (point !== null) gesture?.update(point);
+    };
+
+    const end: End = (how) => {
+      if (ended) return;
+      ended = true;
+      doc.removeEventListener("pointermove", onMove, true);
+      doc.removeEventListener("pointerup", onUp, true);
+      doc.removeEventListener("pointercancel", onCancel, true);
+      doc.removeEventListener("lostpointercapture", onLost, true);
+      doc.removeEventListener("keydown", onKey, true);
+      unsubscribe?.();
+      if (how === "commit") flush();
+      else {
+        cancelFrame();
+        pending = null;
+      }
+      if (how === "commit") gesture?.commit();
+      else gesture?.cancel();
+      unlock?.();
+      try {
+        if (element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
+      } catch {
+        // The element may already be detached, or the id may never have been capturable.
+      }
+      if (active.current === end) active.current = null;
+    };
+
+    /** Returns false when the store refused; the session is then over. */
+    const start = (): boolean => {
+      gesture = store.beginGesture(id, kind, downPoint);
+      if (gesture === null) {
+        end("cancel");
+        return false;
+      }
+      unlock = lockSelection(doc.documentElement);
+      // A window that closes, or a gesture the store ends by itself, ends this session too.
+      unsubscribe = store.subscribe(() => {
+        if (store.getSnapshot().gesture?.id !== id) end("cancel");
+      });
+      return true;
+    };
+
+    function onMove(e: PointerEvent) {
+      if (e.pointerId !== pointerId) return;
+      if (gesture === null) {
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) < threshold) return;
+        if (!start()) return;
+      }
+      pending = toSurface(e.clientX, e.clientY);
+      frame ??= view.requestAnimationFrame(() => {
+        frame = null;
+        flush();
+      });
+    }
+    function onUp(e: PointerEvent) {
+      if (e.pointerId === pointerId) end("commit");
+    }
+    function onCancel(e: PointerEvent) {
+      if (e.pointerId === pointerId) end("cancel");
+    }
+    function onLost(e: PointerEvent) {
+      if (e.pointerId === pointerId) end("commit");
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      // Before the threshold nothing is happening yet, so the key is not ours to swallow.
+      if (gesture !== null) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      end("cancel");
+    }
+
+    active.current = end;
+    // A synthesized pointer id cannot be captured; the document listeners still work.
+    try {
+      element.setPointerCapture(pointerId);
+    } catch {
+      // Not capturable.
+    }
+    doc.addEventListener("pointermove", onMove, true);
+    doc.addEventListener("pointerup", onUp, true);
+    doc.addEventListener("pointercancel", onCancel, true);
+    doc.addEventListener("lostpointercapture", onLost, true);
+    doc.addEventListener("keydown", onKey, true);
+    if (threshold <= 0) start();
+  };
+
+  return { onPointerDown };
+}

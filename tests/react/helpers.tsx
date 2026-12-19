@@ -83,6 +83,71 @@ export async function renderDesktop(
   };
 }
 
+type PointerInit = {
+  x: number;
+  y: number;
+  pointerType?: "mouse" | "touch" | "pen";
+  button?: number;
+  isPrimary?: boolean;
+};
+
+/**
+ * Dispatches real `PointerEvent`s on an element, as a captured pointer would deliver them (all
+ * on the element, bubbling to the document). Coordinates are client coordinates, plus the
+ * top-left of `origin` when one is given.
+ */
+export function pointer(element: Element, origin?: Element, pointerId = 1) {
+  let type: "mouse" | "touch" | "pen" = "mouse";
+  let primary = true;
+  let last = { x: 0, y: 0 };
+  const offset = () => {
+    const box = origin?.getBoundingClientRect();
+    return { x: box?.left ?? 0, y: box?.top ?? 0 };
+  };
+  const fire = (name: string, init: Partial<PointerEventInit>) => {
+    const event = new PointerEvent(name, {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      pointerId,
+      pointerType: type,
+      isPrimary: primary,
+      clientX: last.x,
+      clientY: last.y,
+      view: window,
+      ...init,
+    });
+    element.dispatchEvent(event);
+    return event;
+  };
+  return {
+    down({ x, y, pointerType = "mouse", button = 0, isPrimary = true }: PointerInit) {
+      type = pointerType;
+      primary = isPrimary;
+      last = { x: x + offset().x, y: y + offset().y };
+      return fire("pointerdown", { button, buttons: 1 });
+    },
+    move({ x, y }: { x: number; y: number }) {
+      last = { x: x + offset().x, y: y + offset().y };
+      return fire("pointermove", { button: -1, buttons: 1 });
+    },
+    up() {
+      return fire("pointerup", { button: 0, buttons: 0 });
+    },
+    cancel() {
+      return fire("pointercancel", { button: -1, buttons: 0 });
+    },
+    lostCapture() {
+      return fire("lostpointercapture", { button: -1, buttons: 0 });
+    },
+  };
+}
+
+/** Waits for the next animation frame. A frame requested earlier runs before this one. */
+export function flushFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
 /** Catches what a subtree throws while rendering or in its effects. */
 export { ErrorCatcher } from "./ErrorCatcher";
 export type { ReactNode };
