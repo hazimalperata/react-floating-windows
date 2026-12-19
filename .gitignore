@@ -9,3 +9,4 @@ coverage
 !.vscode/extensions.json
 *.local
 __screenshots__
+.vitest

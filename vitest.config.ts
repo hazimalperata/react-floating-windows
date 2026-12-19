@@ -1,4 +1,11 @@
+import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
+
+// BROWSERS=chromium,firefox limits the browser project to some engines. Default is all three.
+const browsers = (process.env.BROWSERS ?? "chromium,firefox,webkit")
+  .split(",")
+  .map((name) => name.trim())
+  .filter(Boolean);
 
 export default defineConfig({
   test: {
@@ -8,6 +15,27 @@ export default defineConfig({
           name: "core",
           environment: "node",
           include: ["tests/core/**/*.test.ts"],
+        },
+      },
+      {
+        test: {
+          name: "ssr",
+          environment: "node",
+          include: ["tests/ssr/**/*.test.{ts,tsx}"],
+        },
+      },
+      {
+        test: {
+          name: "browser",
+          include: ["tests/react/**/*.test.{ts,tsx}"],
+          browser: {
+            enabled: true,
+            provider: playwright(),
+            headless: true,
+            instances: browsers.map((browser) => ({ browser })) as {
+              browser: "chromium" | "firefox" | "webkit";
+            }[],
+          },
         },
       },
     ],

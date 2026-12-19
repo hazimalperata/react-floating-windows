@@ -1,0 +1,15 @@
+[
+  {
+    "name": "react entry (index)",
+    "path": "dist/index.js",
+    "ignore": ["react", "react-dom", "react/jsx-runtime"],
+    "gzip": true,
+    "limit": "3.6 kB"
+  },
+  {
+    "name": "core entry (core/index)",
+    "path": "dist/core/index.js",
+    "gzip": true,
+    "limit": "4.6 kB"
+  }
+]

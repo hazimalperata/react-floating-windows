@@ -1,9 +1,10 @@
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
+import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  { ignores: ["dist", "coverage", ".superpowers"] },
+  { ignores: ["dist", "coverage", ".superpowers", ".vitest"] },
   js.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
   tseslint.configs.stylisticTypeChecked,
@@ -21,8 +22,46 @@ export default defineConfig(
     },
   },
   {
-    // Plain JS files (this config) are outside the TypeScript project.
-    files: ["**/*.js"],
+    // The Rules of Hooks and the React Compiler rules apply wherever React code lives.
+    files: [
+      "src/react/**/*.{ts,tsx}",
+      "src/index.ts",
+      "tests/react/**/*.{ts,tsx}",
+      "tests/ssr/**/*.{ts,tsx}",
+      "dev/**/*.{ts,tsx}",
+    ],
+    extends: [reactHooks.configs.flat.recommended],
+  },
+  {
+    // The core is framework-free: no React, no React DOM, no importing the React layer.
+    files: ["src/core/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["/react", "/react/**", "/react-dom", "/react-dom/**"],
+              message: "src/core must stay free of React.",
+            },
+            {
+              regex: "^\\.{1,2}/(.*/)?react(/|$)",
+              message: "src/core must not import the React layer.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Plain JS files (this config, the build scripts) are outside the TypeScript project.
+    files: ["**/*.js", "**/*.mjs"],
     extends: [tseslint.configs.disableTypeChecked],
+  },
+  {
+    files: ["scripts/**/*.mjs"],
+    languageOptions: {
+      globals: { console: "readonly", process: "readonly" },
+    },
   },
 );
