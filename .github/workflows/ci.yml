@@ -16,6 +16,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     strategy:
+      # A failure on one Node version must not hide whether the other one passes.
+      fail-fast: false
       matrix:
         node: [22, 24]
     steps:
