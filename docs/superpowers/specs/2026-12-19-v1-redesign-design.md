@@ -204,7 +204,7 @@ Configured on the manager, overridable per window: `edges` (the surface's edges)
 
 ### Persistence
 
-`persist={{ key, storage?, version? }}` on the manager saves the layout after each commit and restores it on mount. The saved form is `{ version, windows, order }`. Rectangles are re-clamped against the current bounds when loaded. Unknown ids are ignored, and a version mismatch discards the saved layout. Storage defaults to `localStorage` and is read inside a layout effect, never during render.
+`persist={{ key, storage?, version? }}` on the manager saves the layout after each commit and restores it on mount. The saved form is `{ version, windows, order, activeId }`. Rectangles are re-clamped against the current bounds when loaded. A version mismatch discards the saved layout. The active window is saved so that restoring a layout puts focus back where it was instead of on whichever window is on top, and so that applying a layout that equals the current one changes nothing. The state of a window that is not mounted is kept, so that it returns to its place when it mounts again; because window ids can come from data, the store has `forget(id)` and a window can be told not to be remembered when it unmounts. Storage defaults to `localStorage` and is read inside a layout effect, never during render.
 
 ### Server rendering
 
