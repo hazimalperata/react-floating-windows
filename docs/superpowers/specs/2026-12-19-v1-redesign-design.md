@@ -299,7 +299,7 @@ Two later pieces of work get their own design: the public demo and docs site on 
 - The exact prop names of the snap configuration and the shape of `SnapZone`.
 - Default values where this document gives none (cascade offset, announcement debounce, snap threshold).
 - Whether `Window.DragHandle` and `Window.TitleBar` share one implementation.
-- The size budget: measure after the first full build and set the limit slightly above it, with 8 kB min+gzip for the React entry as the ceiling.
+- The size budget: measure after the first full build and set the limit slightly above it. 8 kB min+gzip for the React entry is the target, not a reason to cut a feature; a larger measured size is reported to the maintainer with what weighs most.
 - The Playwright browser set on pull requests versus `main`, if the full matrix turns out slow.
 
 ## Open decisions for the maintainer
