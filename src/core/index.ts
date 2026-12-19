@@ -6,3 +6,14 @@ export { snapMove, snapResize } from "./geometry/snap";
 export type { SnapContext } from "./geometry/snap";
 export { dropTargetAt, zoneRect } from "./geometry/zones";
 export { cascadePosition, tileRects } from "./geometry/arrange";
+export { createWindowManager } from "./store";
+export type {
+  Gesture,
+  GestureState,
+  ManagerOptions,
+  ManagerState,
+  WindowConfig,
+  WindowManager,
+  WindowState,
+} from "./store";
+export type { Layout, LayoutEntry } from "./layout";

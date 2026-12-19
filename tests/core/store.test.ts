@@ -1,0 +1,445 @@
+import { describe, expect, it, vi } from "vitest";
+import { createWindowManager, type WindowConfig } from "../../src/core/store";
+import type { ManagerOptions } from "../../src/core/store";
+import type { Rect, Size } from "../../src/core/types";
+
+const B: Size = { width: 800, height: 600 };
+const R: Rect = { x: 100, y: 100, width: 300, height: 200 };
+
+function setup(configs: WindowConfig[] = [], options?: ManagerOptions) {
+  const manager = createWindowManager(options);
+  manager.setBounds(B);
+  for (const config of configs) manager.register(config);
+  return manager;
+}
+
+/** A window of 300 x 200 at `R`, open. */
+const at = (id: string, rect: Rect = R): WindowConfig => ({
+  id,
+  open: true,
+  size: { width: rect.width, height: rect.height },
+  position: { x: rect.x, y: rect.y },
+});
+
+describe("registry and placement", () => {
+  it("places a centered window against the bounds", () => {
+    const m = setup([
+      {
+        id: "a",
+        size: { width: 400, height: 300 },
+        position: { x: "center", y: "center" },
+      },
+    ]);
+    expect(m.getSnapshot().windows.a).toMatchObject({
+      rect: { x: 200, y: 150, width: 400, height: 300 },
+      placed: true,
+      open: false,
+      stage: "normal",
+    });
+  });
+
+  it("resolves percentage sizes and positions", () => {
+    const m = setup([
+      {
+        id: "a",
+        size: { width: "50%", height: "50%" },
+        position: { x: "25%", y: 0 },
+      },
+    ]);
+    expect(m.getSnapshot().windows.a?.rect).toEqual({ x: 200, y: 0, width: 400, height: 300 });
+  });
+
+  it("cascades windows that have no position", () => {
+    const size = { width: 400, height: 300 };
+    const m = setup([
+      { id: "a", size },
+      { id: "b", size },
+    ]);
+    expect(m.getSnapshot().windows.a?.rect).toMatchObject({ x: 32, y: 32 });
+    expect(m.getSnapshot().windows.b?.rect).toMatchObject({ x: 64, y: 64 });
+  });
+
+  it("places a window registered before the bounds are known at the first measurement", () => {
+    const m = createWindowManager();
+    m.register({
+      id: "a",
+      size: { width: 400, height: 300 },
+      position: { x: "center", y: "center" },
+    });
+    expect(m.getSnapshot().windows.a).toMatchObject({
+      placed: false,
+      rect: { x: 0, y: 0, width: 0, height: 0 },
+    });
+    m.setBounds(B);
+    expect(m.getSnapshot().windows.a).toMatchObject({
+      placed: true,
+      rect: { x: 200, y: 150, width: 400, height: 300 },
+    });
+  });
+
+  it("ignores unmeasured bounds", () => {
+    const m = setup([at("a")]);
+    const before = m.getSnapshot();
+    const listener = vi.fn();
+    m.subscribe(listener);
+    m.setBounds({ width: 0, height: 0 });
+    expect(m.getSnapshot()).toBe(before);
+    expect(m.getSnapshot().windows.a?.rect).toEqual(R);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("throws when an id is registered twice", () => {
+    const m = setup([at("dup")]);
+    expect(() => m.register(at("dup"))).toThrow(/dup/);
+  });
+
+  it("removes a window on unregister and restores its state when it registers again", () => {
+    const m = setup([at("a"), at("b")]);
+    const unregister = m.register({ id: "c", size: { width: 200, height: 150 } });
+    m.open("c");
+    m.moveTo("c", { x: 300, y: 300 });
+    m.maximize("c");
+    unregister();
+    unregister();
+    const state = m.getSnapshot();
+    expect(state.windows.c).toBeUndefined();
+    expect(state.ids).toEqual(["a", "b"]);
+    expect(state.order).toEqual(["a", "b"]);
+
+    m.register({ id: "c", size: { width: 10, height: 10 }, position: { x: 0, y: 0 } });
+    expect(m.getSnapshot().windows.c).toMatchObject({
+      open: true,
+      stage: "maximized",
+      rect: { x: 0, y: 0, width: 800, height: 600 },
+      restoreRect: { x: 300, y: 300, width: 200, height: 150 },
+    });
+  });
+
+  it("applies the layout option as windows register", () => {
+    const entry = {
+      open: true,
+      rect: { x: 50, y: 60, width: 200, height: 150 },
+      stage: "normal" as const,
+      zone: null,
+      restoreRect: null,
+      prevStage: null,
+    };
+    const m = setup([{ id: "a", size: { width: 400, height: 300 } }], {
+      layout: { version: 1, windows: { a: entry }, order: ["a"] },
+    });
+    expect(m.getSnapshot().windows.a).toMatchObject({ open: true, rect: entry.rect });
+  });
+
+  it("does nothing for an unknown id", () => {
+    const m = setup([at("a")]);
+    const before = m.getSnapshot();
+    const listener = vi.fn();
+    m.subscribe(listener);
+    m.configure("x", { title: "t" });
+    m.open("x");
+    m.close("x");
+    m.toggle("x");
+    m.activate("x");
+    m.minimize("x");
+    m.maximize("x");
+    m.toggleMaximize("x");
+    m.snap("x", "left");
+    m.restore("x");
+    m.moveTo("x", { x: 1, y: 1 });
+    m.moveBy("x", { x: 1, y: 1 });
+    m.resizeTo("x", { width: 1, height: 1 });
+    m.resizeBy("x", { width: 1, height: 1 });
+    m.setRect("x", R);
+    expect(m.getRect("x")).toBeUndefined();
+    expect(m.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("order and focus", () => {
+  const three = () => setup([at("a"), at("b"), at("c")]);
+
+  it("keeps registration order and activates the last opened window", () => {
+    const m = setup(["a", "b", "c"].map((id) => ({ ...at(id), open: false })));
+    for (const id of ["a", "b", "c"]) m.open(id);
+    expect(m.getSnapshot().order).toEqual(["a", "b", "c"]);
+    expect(m.getSnapshot().activeId).toBe("c");
+  });
+
+  it("raises a window on activate and does nothing the second time", () => {
+    const m = three();
+    m.activate("a");
+    expect(m.getSnapshot().order).toEqual(["b", "c", "a"]);
+    expect(m.getSnapshot().activeId).toBe("a");
+    const before = m.getSnapshot();
+    const listener = vi.fn();
+    m.subscribe(listener);
+    m.activate("a");
+    expect(m.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("moves focus on when the active window closes", () => {
+    const m = three();
+    m.activate("a");
+    m.close("a");
+    expect(m.getSnapshot().activeId).toBe("c");
+    m.close("c");
+    m.close("b");
+    expect(m.getSnapshot().activeId).toBeNull();
+  });
+
+  it("does not activate a closed or minimized window", () => {
+    const m = setup([at("a"), { ...at("b"), open: false }]);
+    m.activate("b");
+    expect(m.getSnapshot().activeId).toBe("a");
+    m.open("b");
+    m.minimize("b");
+    m.activate("b");
+    expect(m.getSnapshot().activeId).toBe("a");
+  });
+
+  it("keeps always-on-top windows above the others", () => {
+    const m = setup([at("a"), { ...at("b"), alwaysOnTop: true }, at("c")]);
+    expect(m.getSnapshot().order).toEqual(["a", "c", "b"]);
+    m.activate("a");
+    expect(m.getSnapshot().order).toEqual(["c", "a", "b"]);
+    expect(m.getSnapshot().activeId).toBe("a");
+  });
+
+  it("moves a window into the top band when alwaysOnTop is configured", () => {
+    const m = three();
+    m.configure("a", { alwaysOnTop: true });
+    expect(m.getSnapshot().order).toEqual(["b", "c", "a"]);
+    expect(m.getSnapshot().windows.a?.alwaysOnTop).toBe(true);
+  });
+
+  it("toggles a window open and closed", () => {
+    const m = setup([{ ...at("a"), open: false }]);
+    m.toggle("a");
+    expect(m.getSnapshot().windows.a?.open).toBe(true);
+    m.toggle("a");
+    expect(m.getSnapshot().windows.a?.open).toBe(false);
+  });
+});
+
+describe("stages", () => {
+  const FULL: Rect = { x: 0, y: 0, width: 800, height: 600 };
+
+  it("maximizes and restores", () => {
+    const m = setup([at("a")]);
+    m.maximize("a");
+    expect(m.getSnapshot().windows.a).toMatchObject({
+      rect: FULL,
+      stage: "maximized",
+      restoreRect: R,
+    });
+    m.restore("a");
+    expect(m.getSnapshot().windows.a).toMatchObject({
+      rect: R,
+      stage: "normal",
+      restoreRect: null,
+    });
+  });
+
+  it("toggles maximize back to the original rectangle", () => {
+    const m = setup([at("a")]);
+    m.toggleMaximize("a");
+    m.toggleMaximize("a");
+    expect(m.getSnapshot().windows.a?.rect).toEqual(R);
+  });
+
+  it("snaps and keeps the first restore rectangle through further stage changes", () => {
+    const m = setup([at("a")]);
+    m.snap("a", "left");
+    expect(m.getSnapshot().windows.a).toMatchObject({
+      rect: { x: 0, y: 0, width: 400, height: 600 },
+      stage: "snapped",
+      zone: "left",
+      restoreRect: R,
+    });
+    m.snap("a", "right");
+    expect(m.getSnapshot().windows.a?.restoreRect).toEqual(R);
+    m.maximize("a");
+    expect(m.getSnapshot().windows.a?.restoreRect).toEqual(R);
+    m.restore("a");
+    expect(m.getSnapshot().windows.a).toMatchObject({ rect: R, stage: "normal", zone: null });
+  });
+
+  it("remembers the stage a window was minimized from", () => {
+    const m = setup([at("a")]);
+    m.maximize("a");
+    m.minimize("a");
+    expect(m.getSnapshot().windows.a).toMatchObject({ stage: "minimized", prevStage: "maximized" });
+    m.restore("a");
+    expect(m.getSnapshot().windows.a).toMatchObject({ stage: "maximized", rect: FULL });
+    m.restore("a");
+    expect(m.getSnapshot().windows.a?.rect).toEqual(R);
+  });
+
+  it("moves focus to the topmost other open window when the active one minimizes", () => {
+    const m = setup([at("a"), at("b"), at("c")]);
+    m.minimize("c");
+    expect(m.getSnapshot().activeId).toBe("b");
+    m.minimize("b");
+    m.minimize("a");
+    expect(m.getSnapshot().activeId).toBeNull();
+  });
+
+  it("restores a minimized window to its previous stage and activates it on open", () => {
+    const m = setup([at("a"), at("b")]);
+    m.maximize("a");
+    m.minimize("a");
+    m.open("a");
+    expect(m.getSnapshot().windows.a?.stage).toBe("maximized");
+    expect(m.getSnapshot().activeId).toBe("a");
+  });
+
+  it("ignores stage actions that change nothing", () => {
+    const m = setup([at("a")]);
+    m.restore("a");
+    m.maximize("a");
+    const before = m.getSnapshot();
+    const listener = vi.fn();
+    m.subscribe(listener);
+    m.maximize("a");
+    expect(m.getSnapshot()).toBe(before);
+    m.minimize("a");
+    const minimized = m.getSnapshot();
+    m.minimize("a");
+    expect(m.getSnapshot()).toBe(minimized);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-fits maximized and snapped windows when the bounds grow", () => {
+    const m = setup([at("a"), at("b")]);
+    m.maximize("a");
+    m.snap("b", "right");
+    m.setBounds({ width: 1000, height: 700 });
+    expect(m.getSnapshot().windows.a?.rect).toEqual({ x: 0, y: 0, width: 1000, height: 700 });
+    expect(m.getSnapshot().windows.b?.rect).toEqual({ x: 500, y: 0, width: 500, height: 700 });
+    expect(m.getSnapshot().windows.b?.restoreRect).toEqual(R);
+  });
+
+  it("pulls a normal window back inside shrinking bounds", () => {
+    const m = setup([at("a")]);
+    m.setBounds({ width: 300, height: 250 });
+    expect(m.getSnapshot().windows.a?.rect).toEqual({ x: 0, y: 50, width: 300, height: 200 });
+  });
+
+  it("only keeps the title bar reachable with keepInBounds titlebar", () => {
+    const m = setup([at("a")], { keepInBounds: "titlebar" });
+    m.setBounds({ width: 300, height: 250 });
+    expect(m.getSnapshot().windows.a?.rect).toEqual({ x: 100, y: 100, width: 300, height: 200 });
+  });
+
+  it("re-fits windows when keepInBounds changes", () => {
+    const m = setup([at("a")], { keepInBounds: "titlebar" });
+    m.setBounds({ width: 300, height: 250 });
+    m.setOptions({ keepInBounds: "full" });
+    expect(m.getSnapshot().windows.a?.rect).toEqual({ x: 0, y: 50, width: 300, height: 200 });
+  });
+});
+
+describe("programmatic geometry", () => {
+  it("clamps moveTo to the bounds", () => {
+    const m = setup([at("a")]);
+    m.moveTo("a", { x: 900, y: -50 });
+    expect(m.getSnapshot().windows.a?.rect).toMatchObject({ x: 500, y: 0 });
+  });
+
+  it("moves by a delta", () => {
+    const m = setup([at("a")]);
+    m.moveBy("a", { x: 10, y: -10 });
+    expect(m.getSnapshot().windows.a?.rect).toMatchObject({ x: 110, y: 90 });
+  });
+
+  it("respects the size limits when resizing", () => {
+    const m = setup([at("a")]);
+    m.resizeTo("a", { width: 50, height: 50 });
+    expect(m.getSnapshot().windows.a?.rect).toMatchObject({ width: 120, height: 80 });
+    m.setRect("a", R);
+    m.resizeBy("a", { width: 100, height: 0 });
+    expect(m.getSnapshot().windows.a?.rect).toMatchObject({ width: 400, height: 200 });
+  });
+
+  it("leaves a maximized stage when the rectangle is set", () => {
+    const m = setup([at("a")]);
+    m.maximize("a");
+    m.setRect("a", R);
+    expect(m.getSnapshot().windows.a).toMatchObject({
+      stage: "normal",
+      restoreRect: null,
+      zone: null,
+      rect: R,
+    });
+  });
+
+  it("changes the rectangle of a minimized window without leaving the stage", () => {
+    const m = setup([at("a")]);
+    m.minimize("a");
+    m.moveTo("a", { x: 10, y: 10 });
+    expect(m.getSnapshot().windows.a).toMatchObject({ stage: "minimized", rect: { x: 10, y: 10 } });
+  });
+
+  it("ignores non-finite numbers and negative sizes", () => {
+    const m = setup([at("a")]);
+    const before = m.getSnapshot();
+    const listener = vi.fn();
+    m.subscribe(listener);
+    m.moveTo("a", { x: NaN, y: 0 });
+    m.moveBy("a", { x: 0, y: Infinity });
+    m.resizeTo("a", { width: -10, height: 100 });
+    m.resizeBy("a", { width: NaN, height: 0 });
+    m.setRect("a", { x: 0, y: 0, width: Infinity, height: 100 });
+    m.setRect("a", { x: 0, y: 0, width: 100, height: -1 });
+    expect(m.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("grows a window to a newly configured minimum size", () => {
+    const m = setup([at("a")]);
+    m.configure("a", { minSize: { width: 350, height: 250 } });
+    expect(m.getSnapshot().windows.a?.rect).toMatchObject({ width: 350, height: 250 });
+  });
+
+  it("calls rectangle listeners for their own window only, until unsubscribed", () => {
+    const m = setup([at("a"), at("b")]);
+    const onA = vi.fn();
+    const onB = vi.fn();
+    const stop = m.subscribeRect("a", onA);
+    m.subscribeRect("b", onB);
+    m.moveTo("a", { x: 10, y: 20 });
+    expect(onA).toHaveBeenCalledWith({ x: 10, y: 20, width: 300, height: 200 });
+    expect(onB).not.toHaveBeenCalled();
+    expect(m.getRect("a")).toEqual({ x: 10, y: 20, width: 300, height: 200 });
+    stop();
+    m.moveTo("a", { x: 30, y: 30 });
+    expect(onA).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls the rectangle listener before the state listener", () => {
+    const m = setup([at("a")]);
+    const calls: string[] = [];
+    m.subscribe(() => calls.push("state"));
+    m.subscribeRect("a", () => calls.push("rect"));
+    m.moveTo("a", { x: 10, y: 20 });
+    expect(calls).toEqual(["rect", "state"]);
+  });
+
+  it("notifies once per changing action and keeps untouched windows identical", () => {
+    const m = setup([at("a"), at("b")]);
+    const listener = vi.fn();
+    m.subscribe(listener);
+    const before = m.getSnapshot();
+    m.moveTo("a", { x: 10, y: 10 });
+    const after = m.getSnapshot();
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(after).not.toBe(before);
+    expect(after.windows.b).toBe(before.windows.b);
+    expect(after.windows.a).not.toBe(before.windows.a);
+    m.moveTo("a", { x: 10, y: 10 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(m.getSnapshot()).toBe(after);
+  });
+});
