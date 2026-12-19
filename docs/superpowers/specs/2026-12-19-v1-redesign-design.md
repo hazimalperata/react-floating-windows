@@ -208,7 +208,8 @@ Configured on the manager, overridable per window: `edges` (the surface's edges)
 
 ### Server rendering
 
-- The React entry starts with `"use client"` and the `core` entry does not. Bundlers tend to drop the directive, so it is added per entry in the build and CI checks both files.
+- The React entry file itself carries no `"use client"` directive. It only re-exports: each namespace of parts (`export * as WindowManager from …`) and the hooks come from client modules that do start with the directive. Measured on 2026-12-20 with Next.js 16.5 (Turbopack and webpack) and Next.js 14.2: when the whole entry is one `"use client"` file, `<WindowManager.Root>` in a Server Component fails, because the server cannot read a member off a client reference; with a directive-free entry over client modules each part is its own client reference and it works, in Server and Client Components alike. `createWindowManager` and `parseLayout` are pure and stay importable on the server. The `core` entry has no directive at all.
+- Bundlers tend to drop or misplace the directive, so the build is checked after every build (which files start with it and which must not), and a small Next.js app that uses the parts from a Server Component is built in CI from the packed tarball.
 - Layout effects go through an isomorphic helper so React 18 does not warn on the server.
 - No access to `window`, `document` or storage during render.
 - Hooks read the store through `useSyncExternalStore` with a server snapshot.

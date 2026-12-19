@@ -399,8 +399,28 @@ The pointer helper dispatches real `PointerEvent`s on an element: `pointer(el).d
 
 ---
 
+### Task 7: The client boundary, proven in a Next.js app
+
+Added on 2026-12-20 after an experiment (`.superpowers/sdd/2026-12-20-v1-plan-2-react-layer/rsc-spike-report.md`, summarized in the spec under Server rendering): with the whole React entry as one `"use client"` file, `<WindowManager.Root>` written in a Server Component fails in Next.js 16 and 14. A directive-free entry that re-exports namespaces from client modules works.
+
+**Files:** modify `tsdown.config.ts`, `src/index.ts`, `scripts/check-dist.mjs`, `.size-limit.json`, `.github/workflows/ci.yml`, `package.json`, `eslint.config.js`, `.prettierignore`, `.gitignore`; create `src/react/client.ts` if the build needs one module to hang the directive on, `tests/next/` (the fixture app) and `scripts/check-next.mjs`.
+
+- [ ] **Step 1: The entry shape.** `dist/index.js` has no directive and contains only re-exports: `WindowManager` and `Window` as namespaces, the hooks, `createWindowManager`, `parseLayout`. Every file it re-exports a part or a hook from starts with `"use client";`. All React code shares one module instance of the context (a part imported through the namespace and a hook imported by name must see the same context). `dist/core/index.js` and what it imports contain neither the directive nor `react`. How this is achieved with the installed tsdown (extra entries, a chunk naming rule, a banner per chunk, or unbundled output) is yours to find out from its documentation; the source should stay as close as possible to what it is.
+- [ ] **Step 2: `scripts/check-dist.mjs`** asserts the shape: the entry has no directive; starting from the entry, every module that the entry re-exports a part or hook from starts with the directive; no file reachable from `dist/core/index.js` has the directive or imports `react`; the declaration files exist and `import { WindowManager, Window, useWindow } from` the package type-checks in a scratch consumer file (`moduleResolution: "bundler"` and `"nodenext"`). Prove it can fail: put the directive on the entry in a copy of `dist` and see the check fail; remove it from a client module in a copy and see it fail.
+- [ ] **Step 3: The fixture.** `tests/next/` is a minimal Next.js App Router app with its own `package.json` (not part of the root install, not a workspace member): the current stable Next.js and React, TypeScript, nothing else. It installs this package from a tarball made by `pnpm pack`. Routes:
+  - `/server`: a Server Component page (no directive) that renders a boundary with one open window (title bar, title, close button, a resize handle) and a trigger, using `<WindowManager.Root>` and `<Window.Root>` directly.
+  - `/client`: the same tree inside a `"use client"` component.
+  - `/layout-on-server`: a Server Component that calls `parseLayout` on a literal and passes the result as `defaultLayout`.
+- [ ] **Step 4: `scripts/check-next.mjs`** (Node standard library only): builds the package, packs it into a temporary directory, installs the fixture's dependencies with the tarball, runs `next build` with telemetry off, starts `next start` on a free port, requests the three routes, and fails unless each answers 200 and its HTML contains the trigger button and the boundary element. It then stops the server it started (by the child process it holds, never by name) and removes the temporary directory, also on failure. Build warnings that mention the package fail the check. `pnpm check:next` runs it; it is not part of `pnpm check` (it needs the network and takes minutes).
+- [ ] **Step 5: In a real browser.** One Playwright test (plain `playwright` from the root dev dependencies, run by `check-next.mjs` after the requests succeed) opens `/server`, waits for the window to appear after hydration, drags it by its title bar and asserts it moved, and asserts the page logged no error and no hydration warning.
+- [ ] **Step 6: CI.** A third job, `next`, on Node 24: install, Playwright Chromium with system dependencies, `pnpm check:next`. Actions pinned by SHA.
+- [ ] **Step 7: Verify.** `pnpm check` and `pnpm check:next` pass. Report the Next.js and React versions, the build's output files and which carry the directive, the sizes before and after the change of shape, and anything about tsdown that differed from what this task assumes.
+
+---
+
 ## Self-review
 
+- The client boundary (T7): the entry shape that makes compound parts usable from Server Components, with a real Next.js build as the proof.
 - Spec coverage: surfaces and the single-surface rule (T2), portaled frames, CSS variables and the fast path (T3, T4), pointer handling, scale, threshold, Escape (T4), keyboard, single-pointer alternatives, F6, announcements, focus (T3, T5), state attributes and the `render` prop (T2, T3), open, closed and minimized rendering (T3), controlled and uncontrolled props and precedence (T3, T6), snapping and the preview (T6), persistence (T6), server rendering and hydration (T2, T3), React 18 and 19 (T1).
 - Not in this plan, by design: the repository files, the release workflow and the rename (plan 3); the public demo and docs site and the README (their own designs).
 - Auto-sizing a window to its content (the old `updateSizeWithContent`) is not in v1. The migration guide in plan 3 says so.
