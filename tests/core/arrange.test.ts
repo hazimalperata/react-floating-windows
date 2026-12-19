@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { cascadePosition, tileRects } from "../../src/core/geometry/arrange";
+import type { Rect, Size } from "../../src/core/types";
+
+const B: Size = { width: 800, height: 600 };
+const SIZE: Size = { width: 400, height: 300 };
+
+describe("cascadePosition", () => {
+  const cases: [string, number, Size, { x: number; y: number }][] = [
+    ["first window", 0, SIZE, { x: 32, y: 32 }],
+    ["second window", 1, SIZE, { x: 64, y: 64 }],
+    ["wraps after nine steps", 9, SIZE, { x: 32, y: 32 }],
+    ["last step before the wrap", 8, SIZE, { x: 288, y: 288 }],
+    ["size larger than the bounds", 0, { width: 900, height: 700 }, { x: 0, y: 0 }],
+  ];
+
+  it.each(cases)("%s", (_name, index, size, expected) => {
+    expect(cascadePosition(index, size, B, 32)).toEqual(expected);
+  });
+});
+
+describe("tileRects", () => {
+  const cases: [string, number, number | undefined, Rect[]][] = [
+    ["no windows", 0, undefined, []],
+    ["one window fills the bounds", 1, undefined, [{ x: 0, y: 0, width: 800, height: 600 }]],
+    [
+      "two windows side by side",
+      2,
+      undefined,
+      [
+        { x: 0, y: 0, width: 400, height: 600 },
+        { x: 400, y: 0, width: 400, height: 600 },
+      ],
+    ],
+    [
+      "three windows, the last row stretches",
+      3,
+      undefined,
+      [
+        { x: 0, y: 0, width: 400, height: 300 },
+        { x: 400, y: 0, width: 400, height: 300 },
+        { x: 0, y: 300, width: 800, height: 300 },
+      ],
+    ],
+    [
+      "four windows in a grid",
+      4,
+      undefined,
+      [
+        { x: 0, y: 0, width: 400, height: 300 },
+        { x: 400, y: 0, width: 400, height: 300 },
+        { x: 0, y: 300, width: 400, height: 300 },
+        { x: 400, y: 300, width: 400, height: 300 },
+      ],
+    ],
+    [
+      "a gap goes between cells only",
+      2,
+      10,
+      [
+        { x: 0, y: 0, width: 395, height: 600 },
+        { x: 405, y: 0, width: 395, height: 600 },
+      ],
+    ],
+  ];
+
+  it.each(cases)("%s", (_name, count, gap, expected) => {
+    expect(tileRects(count, B, gap)).toEqual(expected);
+  });
+});
