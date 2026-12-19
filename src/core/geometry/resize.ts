@@ -67,8 +67,9 @@ export function resizeRect(
   let width: number;
   let height: number;
   if (limits.aspectRatio === undefined) {
-    width = clampNumber(wantedWidth, rangeX);
-    height = clampNumber(wantedHeight, rangeY);
+    // An axis whose edge is not dragged keeps its size, even if it starts outside the bounds.
+    width = sideX === "none" ? start.width : clampNumber(wantedWidth, rangeX);
+    height = sideY === "none" ? start.height : clampNumber(wantedHeight, rangeY);
   } else if (sideX === "none") {
     height = fitDriver(wantedHeight, rangeY, rangeX, limits.aspectRatio);
     width = height * limits.aspectRatio;

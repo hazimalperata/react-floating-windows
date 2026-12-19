@@ -39,12 +39,17 @@ export function normalizeLimits(limits: Partial<SizeLimits> = {}): SizeLimits {
   };
 }
 
+/** Width drives; the height follows from the ratio and both ranges are respected. */
+function sizeForRatio(width: number, widthRange: Range, heightRange: Range, ratio: number): Size {
+  const fitted = fitDriver(width, widthRange, heightRange, 1 / ratio);
+  return { width: fitted, height: fitted / ratio };
+}
+
 export function clampSize(size: Size, limits: SizeLimits): Size {
   const widthRange = { lo: limits.minSize.width, hi: limits.maxSize.width };
   const heightRange = { lo: limits.minSize.height, hi: limits.maxSize.height };
   if (limits.aspectRatio !== undefined) {
-    const width = fitDriver(size.width, widthRange, heightRange, 1 / limits.aspectRatio);
-    return { width, height: width / limits.aspectRatio };
+    return sizeForRatio(size.width, widthRange, heightRange, limits.aspectRatio);
   }
   return {
     width: clampNumber(size.width, widthRange),
@@ -71,10 +76,23 @@ export function clampRect(
   }
 
   if (mode === "full") {
-    const size = {
-      width: Math.max(Math.min(limited.width, bounds.width), limits.minSize.width),
-      height: Math.max(Math.min(limited.height, bounds.height), limits.minSize.height),
+    // The bounds act as a tighter maximum, but never below the minimum.
+    const widthRange = {
+      lo: limits.minSize.width,
+      hi: Math.max(Math.min(limits.maxSize.width, bounds.width), limits.minSize.width),
     };
+    const heightRange = {
+      lo: limits.minSize.height,
+      hi: Math.max(Math.min(limits.maxSize.height, bounds.height), limits.minSize.height),
+    };
+    // Shrinking each axis on its own would break a locked aspect ratio.
+    const size =
+      limits.aspectRatio === undefined
+        ? {
+            width: clampNumber(limited.width, widthRange),
+            height: clampNumber(limited.height, heightRange),
+          }
+        : sizeForRatio(limited.width, widthRange, heightRange, limits.aspectRatio);
     return {
       x: place(rect.x, 0, bounds.width - size.width),
       y: place(rect.y, 0, bounds.height - size.height),

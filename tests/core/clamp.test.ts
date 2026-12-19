@@ -109,6 +109,34 @@ describe("clampRect", () => {
     expect(clampRect(rect, bounds, mode, L)).toEqual(expected);
   });
 
+  const ratioCases: [string, Rect, number, Rect][] = [
+    [
+      "ratio 2, width-bound",
+      { x: 0, y: 0, width: 1000, height: 500 },
+      2,
+      { x: 0, y: 0, width: 800, height: 400 },
+    ],
+    [
+      "ratio 2, larger than both bounds",
+      { x: 0, y: 0, width: 1400, height: 700 },
+      2,
+      { x: 0, y: 0, width: 800, height: 400 },
+    ],
+    [
+      "ratio 1, height-bound",
+      { x: 0, y: 0, width: 700, height: 700 },
+      1,
+      { x: 0, y: 0, width: 600, height: 600 },
+    ],
+  ];
+
+  it.each(ratioCases)(
+    "keeps the aspect ratio when shrinking to the bounds: %s",
+    (_n, rect, ratio, expected) => {
+      expect(clampRect(rect, B, "full", normalizeLimits({ aspectRatio: ratio }))).toEqual(expected);
+    },
+  );
+
   it("does not mutate the rectangle it is given", () => {
     const rect = { x: -20, y: 10, width: 200, height: 100 };
     clampRect(rect, B, "full", L);
