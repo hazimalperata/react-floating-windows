@@ -15,5 +15,5 @@ export type {
   WindowConfig,
   WindowManager,
   WindowState,
-} from "./store";
+} from "./manager-types";
 export type { Layout, LayoutEntry } from "./layout";

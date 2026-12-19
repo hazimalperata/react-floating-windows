@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { createWindowManager, type WindowConfig } from "../../src/core/store";
-import type { ManagerOptions } from "../../src/core/store";
+import { createWindowManager } from "../../src/core/store";
+import type { ManagerOptions, WindowConfig } from "../../src/core/manager-types";
 import type { Rect, Size } from "../../src/core/types";
 
 const B: Size = { width: 800, height: 600 };
@@ -441,5 +441,240 @@ describe("programmatic geometry", () => {
     m.moveTo("a", { x: 10, y: 10 });
     expect(listener).toHaveBeenCalledTimes(1);
     expect(m.getSnapshot()).toBe(after);
+  });
+});
+
+/** Every number found anywhere in a value. */
+function numbersIn(value: unknown): number[] {
+  if (typeof value === "number") return [value];
+  if (typeof value !== "object" || value === null) return [];
+  return Object.values(value).flatMap(numbersIn);
+}
+
+describe("layout entries from options", () => {
+  const entry = {
+    open: true,
+    rect: { x: 50, y: 60, width: 200, height: 150 },
+    stage: "normal" as const,
+    zone: null,
+    restoreRect: null,
+    prevStage: null,
+  };
+  const size = { width: 400, height: 300 };
+
+  it("drops invalid entries and places those windows from their config", () => {
+    const m = setup([], {
+      layout: { version: 1, windows: { a: {} as never, b: entry }, order: [] },
+    });
+    expect(() => {
+      m.register({ id: "a", size, position: { x: 10, y: 10 } });
+      m.register({ id: "b", size });
+    }).not.toThrow();
+    const { windows } = m.getSnapshot();
+    expect(windows.a).toMatchObject({
+      open: false,
+      rect: { x: 10, y: 10, width: 400, height: 300 },
+    });
+    expect(windows.b).toMatchObject({ open: true, rect: entry.rect });
+    expect(numbersIn(m.getSnapshot()).some(Number.isNaN)).toBe(false);
+  });
+
+  it("never stores the consumer's objects in a snapshot", () => {
+    const m = setup([{ id: "b", size }], {
+      layout: { version: 1, windows: { b: entry }, order: [] },
+    });
+    expect(m.getSnapshot().windows.b?.rect).not.toBe(entry.rect);
+  });
+
+  it("ignores a layout that is not an object or has no plain windows object", () => {
+    for (const layout of [
+      null,
+      "x",
+      3,
+      { version: 1, windows: null },
+      { version: 1, windows: [] },
+    ]) {
+      const m = setup([{ id: "a", size }], { layout: layout as never });
+      expect(m.getSnapshot().windows.a?.open).toBe(false);
+    }
+  });
+
+  it("ignores a layout of another version", () => {
+    const m = setup([{ id: "b", size }], {
+      layout: { version: 2, windows: { b: entry }, order: [] },
+    });
+    expect(m.getSnapshot().windows.b?.open).toBe(false);
+  });
+
+  it("applies a layout entry to one registration only", () => {
+    const m = setup([], { layout: { version: 1, windows: { b: entry }, order: [] } });
+    const unregister = m.register({ id: "b", size });
+    m.moveTo("b", { x: 300, y: 300 });
+    unregister();
+    m.register({ id: "b", size });
+    // The second registration reads what the first left behind, not the layout again.
+    expect(m.getSnapshot().windows.b?.rect).toMatchObject({ x: 300, y: 300 });
+  });
+});
+
+describe("pending entries", () => {
+  const size = { width: 300, height: 200 };
+
+  it("is consumed by one registration and replaced by the next unregister", () => {
+    const m = setup([]);
+    const first = m.register({ id: "a", size, position: { x: 100, y: 100 }, open: true });
+    m.moveTo("a", { x: 200, y: 200 });
+    first();
+    const second = m.register({ id: "a", size, position: { x: 0, y: 0 } });
+    expect(m.getSnapshot().windows.a?.rect).toMatchObject({ x: 200, y: 200 });
+    m.moveTo("a", { x: 250, y: 250 });
+    second();
+    // A stale first entry would put the window back at 200.
+    m.register({ id: "a", size, position: { x: 0, y: 0 } });
+    expect(m.getSnapshot().windows.a).toMatchObject({ open: true, rect: { x: 250, y: 250 } });
+  });
+});
+
+describe("guards", () => {
+  const size = { width: 300, height: 200 };
+
+  it("rejects bounds that are not finite and positive", () => {
+    const m = setup([at("a")]);
+    const before = m.getSnapshot();
+    const listener = vi.fn();
+    m.subscribe(listener);
+    m.setBounds({ width: Infinity, height: 100 });
+    m.setBounds({ width: NaN, height: 100 });
+    m.setBounds({ width: 0, height: 0 });
+    expect(m.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("ignores invalid limits in configure", () => {
+    const m = setup([at("a")]);
+    const before = m.getSnapshot();
+    const listener = vi.fn();
+    m.subscribe(listener);
+    m.configure("a", { minSize: { width: NaN, height: 80 } });
+    m.configure("a", { maxSize: { width: -5, height: 80 } });
+    m.configure("a", { aspectRatio: -1 });
+    m.configure("a", { aspectRatio: 0 });
+    expect(m.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("accepts an infinite maximum", () => {
+    const m = setup([at("a")]);
+    m.configure("a", { maxSize: { width: Infinity, height: Infinity } });
+    expect(m.getSnapshot().windows.a?.rect).toEqual(R);
+  });
+
+  it("ignores invalid limits in the register config", () => {
+    const m = setup([
+      {
+        id: "a",
+        size,
+        position: { x: 0, y: 0 },
+        minSize: { width: NaN, height: 10 },
+        aspectRatio: -2,
+      },
+    ]);
+    expect(m.getSnapshot().windows.a?.rect).toEqual({ x: 0, y: 0, width: 300, height: 200 });
+  });
+
+  it("does not hand out a mutable empty rectangle", () => {
+    const m = createWindowManager();
+    m.register({ id: "a", size });
+    expect(Object.isFrozen(m.getSnapshot().windows.a?.rect)).toBe(true);
+  });
+});
+
+describe("rectangle listeners and unregister", () => {
+  it("keeps a rectangle listener across unregister and register", () => {
+    const m = setup([]);
+    const listener = vi.fn();
+    const size = { width: 300, height: 200 };
+    m.subscribeRect("a", listener);
+    const stop = m.register({ id: "a", size, position: { x: 0, y: 0 } });
+    stop();
+    m.register({ id: "a", size, position: { x: 0, y: 0 } });
+    listener.mockClear();
+    m.moveTo("a", { x: 50, y: 50 });
+    expect(listener).toHaveBeenCalledWith({ x: 50, y: 50, width: 300, height: 200 });
+  });
+
+  it("accepts a listener for an id that is not registered yet", () => {
+    const m = setup([]);
+    const listener = vi.fn();
+    m.subscribeRect("late", listener);
+    m.register({ id: "late", size: { width: 300, height: 200 }, position: { x: 5, y: 5 } });
+    expect(listener).toHaveBeenCalledWith({ x: 5, y: 5, width: 300, height: 200 });
+  });
+});
+
+describe("resolutions without a test so far", () => {
+  const size = { width: 300, height: 200 };
+
+  it("ignores geometry and stage actions on an unplaced window", () => {
+    const m = createWindowManager();
+    m.register({ id: "a", size, open: true });
+    const before = m.getSnapshot();
+    const listener = vi.fn();
+    m.subscribe(listener);
+    m.moveTo("a", { x: 1, y: 1 });
+    m.moveBy("a", { x: 1, y: 1 });
+    m.resizeTo("a", { width: 200, height: 200 });
+    m.resizeBy("a", { width: 1, height: 1 });
+    m.setRect("a", R);
+    m.maximize("a");
+    m.toggleMaximize("a");
+    m.snap("a", "left");
+    m.minimize("a");
+    m.restore("a");
+    expect(m.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("makes a window that registers open the active one", () => {
+    const m = setup([at("a"), at("b")]);
+    expect(m.getSnapshot().activeId).toBe("b");
+  });
+
+  it("activates a window restored from minimized", () => {
+    const m = setup([at("a"), at("b")]);
+    m.minimize("a");
+    m.restore("a");
+    expect(m.getSnapshot().activeId).toBe("a");
+    expect(m.getSnapshot().order).toEqual(["b", "a"]);
+  });
+
+  it("notifies once for title and snap changes", () => {
+    const m = setup([at("a")]);
+    const listener = vi.fn();
+    m.subscribe(listener);
+    m.configure("a", { title: "Notes", snap: false });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(m.getSnapshot().windows.a?.title).toBe("Notes");
+    m.configure("a", { snap: { grid: 8 } });
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the minimized stage when a minimized window is closed", () => {
+    const m = setup([at("a")]);
+    m.minimize("a");
+    m.close("a");
+    expect(m.getSnapshot().windows.a).toMatchObject({ open: false, stage: "minimized" });
+    m.open("a");
+    expect(m.getSnapshot().windows.a?.stage).toBe("normal");
+  });
+
+  it("keeps the snapshot and stays quiet when unmeasured bounds arrive after measured ones", () => {
+    const m = setup([at("a")]);
+    const before = m.getSnapshot();
+    const listener = vi.fn();
+    m.subscribe(listener);
+    m.setBounds({ width: 0, height: 0 });
+    expect(m.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
   });
 });

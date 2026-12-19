@@ -1,7 +1,14 @@
 import { clampRect, normalizeLimits } from "./geometry/clamp";
 import { cascadePosition } from "./geometry/arrange";
 import { resolveLength, resolvePosition } from "./geometry/resolve";
-import type { Layout, LayoutEntry } from "./layout";
+import { entryFromWindow, initialWindow, readLayout, usableRect } from "./layout";
+import type {
+  ManagerOptions,
+  ManagerState,
+  WindowConfig,
+  WindowManager,
+  WindowState,
+} from "./manager-types";
 import {
   activateWindow,
   type Fit,
@@ -15,116 +22,9 @@ import {
   settleActive,
   snapPatch,
 } from "./transitions";
-import {
-  DEFAULT_CASCADE_OFFSET,
-  DEFAULT_GRAB_AREA,
-  DEFAULT_SNAP,
-  type DropTarget,
-  type KeepInBounds,
-  type Length,
-  type Point,
-  type PositionValue,
-  type Rect,
-  type ResizeDirection,
-  type RestingStage,
-  type Size,
-  type SnapOptions,
-  type SnapZone,
-  type Stage,
-} from "./types";
-
-export type WindowConfig = {
-  id: string;
-  title?: string;
-  /** Default false. */
-  open?: boolean;
-  /** Omitted: the window is cascaded. */
-  position?: { x: PositionValue; y: PositionValue };
-  size: { width: Length; height: Length };
-  minSize?: Size;
-  maxSize?: Size;
-  aspectRatio?: number;
-  alwaysOnTop?: boolean;
-  /** Per-window override; `false` turns snapping off. */
-  snap?: Partial<SnapOptions> | false;
-};
-
-export type WindowState = {
-  id: string;
-  title: string | undefined;
-  open: boolean;
-  /** False until the bounds are known and the first position is resolved. */
-  placed: boolean;
-  /** The committed rectangle; during a gesture the live one comes from `getRect`. */
-  rect: Rect;
-  stage: Stage;
-  zone: SnapZone | null;
-  restoreRect: Rect | null;
-  prevStage: RestingStage | null;
-  alwaysOnTop: boolean;
-};
-
-export type GestureState = {
-  id: string;
-  kind: "move" | "resize";
-  direction: ResizeDirection | null;
-  dropTarget: DropTarget | null;
-};
-
-export type ManagerState = {
-  windows: Readonly<Record<string, WindowState>>;
-  /** Registration order, used for cycling. */
-  ids: readonly string[];
-  /** Back to front; always-on-top windows come after all others. */
-  order: readonly string[];
-  activeId: string | null;
-  bounds: Size;
-  gesture: GestureState | null;
-};
-
-export type ManagerOptions = {
-  /** Default "full". */
-  keepInBounds?: KeepInBounds;
-  grabArea?: Size;
-  snap?: Partial<SnapOptions>;
-  cascadeOffset?: number;
-  /** Applied to windows as they register. */
-  layout?: Layout;
-  /** Default 1. A layout of another version is ignored. */
-  layoutVersion?: number;
-};
-
-export type Gesture = { update(pointer: Point): void; commit(): void; cancel(): void };
-
-export type WindowManager = {
-  getSnapshot(): ManagerState;
-  subscribe(listener: () => void): () => void;
-  getRect(id: string): Rect | undefined;
-  subscribeRect(id: string, listener: (rect: Rect) => void): () => void;
-  register(config: WindowConfig): () => void;
-  configure(
-    id: string,
-    patch: Partial<
-      Pick<WindowConfig, "title" | "minSize" | "maxSize" | "aspectRatio" | "alwaysOnTop" | "snap">
-    >,
-  ): void;
-  setOptions(patch: Omit<ManagerOptions, "layout" | "layoutVersion">): void;
-  setBounds(bounds: Size): void;
-  open(id: string): void;
-  close(id: string): void;
-  toggle(id: string): void;
-  activate(id: string): void;
-  minimize(id: string): void;
-  maximize(id: string): void;
-  toggleMaximize(id: string): void;
-  snap(id: string, zone: SnapZone): void;
-  restore(id: string): void;
-  moveTo(id: string, point: Point): void;
-  moveBy(id: string, delta: Point): void;
-  resizeTo(id: string, size: Size): void;
-  resizeBy(id: string, delta: Size): void;
-  setRect(id: string, rect: Rect): void;
-};
+import { DEFAULT_CASCADE_OFFSET, DEFAULT_GRAB_AREA, DEFAULT_SNAP } from "./types";
+import type { LayoutEntry } from "./layout";
+import type { Rect, Size, SnapOptions } from "./types";
 
 /** What the store remembers about a window besides its state: how to place it and its limits. */
 type Meta = {
@@ -139,11 +39,22 @@ type Meta = {
   entryRect: Rect | null;
 };
 
-const EMPTY_RECT: Rect = { x: 0, y: 0, width: 0, height: 0 };
-
-const measured = (bounds: Size) => bounds.width > 0 && bounds.height > 0;
+const measured = ({ width, height }: Size) =>
+  Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0;
 
 const finite = (...numbers: number[]) => numbers.every(Number.isFinite);
+
+// A limit that holds NaN, a negative number or an impossible ratio would turn into NaN
+// rectangles, so such a value is ignored and the previous one stays. `undefined` clears a limit.
+const validMin = (size: Size | undefined) =>
+  size === undefined || (finite(size.width, size.height) && size.width >= 0 && size.height >= 0);
+const validMax = (size: Size | undefined) =>
+  size === undefined ||
+  (!Number.isNaN(size.width) && !Number.isNaN(size.height) && size.width >= 0 && size.height >= 0);
+const validRatio = (ratio: number | undefined) =>
+  ratio === undefined || (Number.isFinite(ratio) && ratio > 0);
+const copySize = (size: Size | undefined): Size | undefined =>
+  size === undefined ? undefined : { width: size.width, height: size.height };
 
 const mergeSnap = (snap: WindowConfig["snap"]): SnapOptions | false | undefined =>
   snap === false || snap === undefined ? snap : { ...DEFAULT_SNAP, ...snap };
@@ -172,8 +83,8 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
   const metas = new Map<string, Meta>();
   /** Last known state of windows that are not registered right now, by id. */
   const pending = new Map<string, LayoutEntry>();
-  if (options.layout?.version === (options.layoutVersion ?? 1)) {
-    for (const [id, entry] of Object.entries(options.layout.windows)) pending.set(id, entry);
+  for (const [id, entry] of readLayout(options.layout, options.layoutVersion ?? 1)) {
+    pending.set(id, entry);
   }
 
   function commit(next: ManagerState): void {
@@ -189,7 +100,10 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
       }
     }
     // Rectangle listeners first: they write to the DOM, and subscribers of the state
-    // may read the result.
+    // may read the result. A listener that calls an action runs it to completion, with its
+    // own notifications, before the remaining listeners of this round are called, so a later
+    // listener can see a newer snapshot than the one that triggered it; `getSnapshot()` is
+    // always current.
     for (const [id, rect] of moved) {
       for (const listener of [...(rectListeners.get(id) ?? [])]) listener(rect);
     }
@@ -295,7 +209,10 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
       const set = rectListeners.get(id) ?? new Set();
       set.add(listener);
       rectListeners.set(id, set);
-      return () => void set.delete(listener);
+      return () => {
+        set.delete(listener);
+        if (set.size === 0 && rectListeners.get(id) === set) rectListeners.delete(id);
+      };
     },
 
     register(config) {
@@ -308,27 +225,15 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
       const meta: Meta = {
         size: config.size,
         position: config.position,
-        minSize: config.minSize,
-        maxSize: config.maxSize,
-        aspectRatio: config.aspectRatio,
+        minSize: validMin(config.minSize) ? copySize(config.minSize) : undefined,
+        maxSize: validMax(config.maxSize) ? copySize(config.maxSize) : undefined,
+        aspectRatio: validRatio(config.aspectRatio) ? config.aspectRatio : undefined,
         snap: mergeSnap(config.snap),
         // An entry saved before the window was ever placed carries no usable rectangle.
-        entryRect:
-          entry !== undefined && entry.rect.width > 0 && entry.rect.height > 0 ? entry.rect : null,
+        entryRect: usableRect(entry),
       };
       metas.set(id, meta);
-      const win: WindowState = {
-        id,
-        title: config.title,
-        open: entry?.open ?? config.open ?? false,
-        placed: false,
-        rect: EMPTY_RECT,
-        stage: entry?.stage ?? "normal",
-        zone: entry?.zone ?? null,
-        restoreRect: entry?.restoreRect ?? null,
-        prevStage: entry?.prevStage ?? null,
-        alwaysOnTop: config.alwaysOnTop ?? false,
-      };
+      const win = initialWindow(config, entry);
       const added: ManagerState = {
         ...state,
         windows: { ...state.windows, [id]: win },
@@ -343,16 +248,8 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
         if (metas.get(id) !== meta) return;
         const current = getWindow(state, id);
         if (current === undefined) return;
-        pending.set(id, {
-          open: current.open,
-          rect: current.placed ? current.rect : (meta.entryRect ?? EMPTY_RECT),
-          stage: current.stage,
-          zone: current.zone,
-          restoreRect: current.restoreRect,
-          prevStage: current.prevStage,
-        });
+        pending.set(id, entryFromWindow(current, meta.entryRect));
         metas.delete(id);
-        rectListeners.delete(id);
         live.delete(id);
         commit(
           settleActive({
@@ -374,9 +271,11 @@ export function createWindowManager(options: ManagerOptions = {}): WindowManager
       if ("title" in patch) next = patchWindow(next, id, { title: patch.title });
       if ("snap" in patch) meta.snap = mergeSnap(patch.snap);
       if ("minSize" in patch || "maxSize" in patch || "aspectRatio" in patch) {
-        if ("minSize" in patch) meta.minSize = patch.minSize;
-        if ("maxSize" in patch) meta.maxSize = patch.maxSize;
-        if ("aspectRatio" in patch) meta.aspectRatio = patch.aspectRatio;
+        if ("minSize" in patch && validMin(patch.minSize)) meta.minSize = copySize(patch.minSize);
+        if ("maxSize" in patch && validMax(patch.maxSize)) meta.maxSize = copySize(patch.maxSize);
+        if ("aspectRatio" in patch && validRatio(patch.aspectRatio)) {
+          meta.aspectRatio = patch.aspectRatio;
+        }
         const win = getWindow(next, id);
         if (win?.placed === true) {
           next = patchWindow(next, id, { rect: fitRect(win, fitFor(next, id)) });

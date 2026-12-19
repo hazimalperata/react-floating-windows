@@ -1,6 +1,6 @@
 import { clampRect } from "./geometry/clamp";
 import { zoneRect } from "./geometry/zones";
-import type { ManagerState, WindowState } from "./store";
+import type { ManagerState, WindowState } from "./manager-types";
 import type { KeepInBounds, Rect, Size, SizeLimits, SnapZone } from "./types";
 
 /** Everything needed to decide where a window may sit. */
