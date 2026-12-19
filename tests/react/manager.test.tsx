@@ -1,7 +1,9 @@
-import { useEffect, type ReactNode } from "react";
-import { describe, expect, test, vi } from "vitest";
+import { StrictMode, memo, useEffect, useLayoutEffect, type ReactNode } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { describe, expect, test, vi, type MockInstance } from "vitest";
 import { createWindowManager, useWindowManager, useWindows, WindowManager } from "../../src";
-import type { WindowInfo, WindowManagerStore as Store } from "../../src";
+import type { Labels, WindowInfo, WindowManagerStore as Store } from "../../src";
+import { useManagerContext } from "../../src/react/context";
 import { useStoreSelector } from "../../src/react/useStoreSelector";
 import { ErrorCatcher, failOnConsoleError, renderApp } from "./helpers";
 
@@ -310,3 +312,217 @@ describe("useStoreSelector", () => {
 function Frame({ children }: { children: ReactNode }) {
   return <div>{children}</div>;
 }
+
+describe("fix round 1", () => {
+  test("a plain mount does not call setOptions", async () => {
+    const spies: MockInstance[] = [];
+    function Installer() {
+      const store = useWindowManager();
+      // A layout effect runs before the root's own passive effect, so the spy sees every call.
+      useLayoutEffect(() => {
+        spies.push(vi.spyOn(store, "setOptions"));
+      }, [store]);
+      return null;
+    }
+    await renderApp(
+      <WindowManager.Root keepInBounds="titlebar" snap={{ zones: true }} cascadeOffset={20}>
+        <Installer />
+      </WindowManager.Root>,
+    );
+    expect(spies.length).toBeGreaterThan(0);
+    expect(spies.every((spy) => spy.mock.calls.length === 0)).toBe(true);
+  });
+
+  test("the manager prop may change identity: the hook follows it, the owned store is kept", async () => {
+    const first = createWindowManager();
+    const second = createWindowManager();
+    const seen: Store[] = [];
+    const tree = (manager?: Store) => (
+      <WindowManager.Root manager={manager}>
+        <StoreSpy seen={seen} />
+      </WindowManager.Root>
+    );
+    const screen = await renderApp(tree());
+    const owned = seen[seen.length - 1];
+    expect(owned).toBeDefined();
+    await screen.rerender(tree(first));
+    expect(seen[seen.length - 1]).toBe(first);
+    await screen.rerender(tree(second));
+    expect(seen[seen.length - 1]).toBe(second);
+    await screen.rerender(tree(first));
+    expect(seen[seen.length - 1]).toBe(first);
+    await screen.rerender(tree());
+    expect(seen[seen.length - 1]).toBe(owned);
+  });
+
+  describe("labels", () => {
+    // Memoized and prop-less: it re-renders only when the context value changes.
+    const renders = vi.fn();
+    const latest: { labels?: Labels } = {};
+    const Consumer = memo(function Consumer() {
+      const { labels } = useManagerContext("Consumer");
+      useEffect(() => {
+        renders();
+        latest.labels = labels;
+      });
+      return null;
+    });
+    const tree = (labels: Partial<Labels>) => (
+      <WindowManager.Root labels={labels}>
+        <Consumer />
+      </WindowManager.Root>
+    );
+    const rect = { x: 1, y: 2, width: 3, height: 4 };
+
+    test("an inline function label neither changes the context nor goes stale", async () => {
+      renders.mockClear();
+      const screen = await renderApp(
+        tree({
+          moved: () => "one",
+        }),
+        { strict: false },
+      );
+      expect(renders).toHaveBeenCalledTimes(1);
+      const before = latest.labels;
+      expect(before?.moved(rect)).toBe("one");
+      await screen.rerender(tree({ moved: () => "two" }));
+      await screen.rerender(tree({ moved: () => "three" }));
+      expect(renders).toHaveBeenCalledTimes(1);
+      expect(latest.labels).toBe(before);
+      expect(before?.moved(rect)).toBe("three");
+      expect(before?.resized(rect)).toBe("Resized to 3 by 4");
+    });
+
+    test("a changed string label re-renders the consumer", async () => {
+      renders.mockClear();
+      const screen = await renderApp(tree({ close: "Shut" }), { strict: false });
+      expect(renders).toHaveBeenCalledTimes(1);
+      await screen.rerender(tree({ close: "Shut" }));
+      expect(renders).toHaveBeenCalledTimes(1);
+      await screen.rerender(tree({ close: "Dismiss" }));
+      expect(renders).toHaveBeenCalledTimes(2);
+      expect(latest.labels?.close).toBe("Dismiss");
+    });
+  });
+
+  describe("surfaces", () => {
+    test("the viewport re-measures on a visualViewport resize", async () => {
+      const store = createWindowManager();
+      const spy = vi.spyOn(store, "setBounds");
+      await renderApp(
+        <WindowManager.Root manager={store}>
+          <WindowManager.Viewport data-testid="v" />
+        </WindowManager.Root>,
+        { strict: false },
+      );
+      await expect.poll(() => store.getSnapshot().bounds.width).toBeGreaterThan(0);
+      const element = document.querySelector<HTMLElement>("[data-testid=v]")!;
+      expect(window.visualViewport).not.toBeNull();
+      // The listener path is asserted directly: a pinch zoom cannot be driven from a test,
+      // so the event is dispatched and the surface must report its current size again.
+      spy.mockClear();
+      window.visualViewport!.dispatchEvent(new Event("resize"));
+      expect(spy).toHaveBeenCalledWith({
+        width: element.clientWidth,
+        height: element.clientHeight,
+      });
+    });
+
+    test("unmounting a viewport removes its visualViewport listener and observer", async () => {
+      const store = createWindowManager();
+      const spy = vi.spyOn(store, "setBounds");
+      const screen = await renderApp(
+        <WindowManager.Root manager={store}>
+          <WindowManager.Viewport data-testid="v" />
+        </WindowManager.Root>,
+        { strict: false },
+      );
+      await expect.poll(() => store.getSnapshot().bounds.width).toBeGreaterThan(0);
+      await screen.unmount();
+      spy.mockClear();
+      window.visualViewport!.dispatchEvent(new Event("resize"));
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    test("unmounting a boundary disconnects its observer", async () => {
+      const store = createWindowManager();
+      const spy = vi.spyOn(store, "setBounds");
+      const element: { current: HTMLElement | null } = { current: null };
+      const screen = await renderApp(
+        <WindowManager.Root manager={store}>
+          <WindowManager.Boundary ref={element} style={{ width: 300, height: 200 }} />
+        </WindowManager.Root>,
+        { strict: false },
+      );
+      await expect.poll(() => store.getSnapshot().bounds.width).toBe(300);
+      const node = element.current!;
+      // Keep the element alive and attached through the unmount, then change its size:
+      // a live observer would report it.
+      const holder = document.createElement("div");
+      document.body.appendChild(holder);
+      await screen.unmount();
+      holder.appendChild(node);
+      spy.mockClear();
+      node.style.width = "100px";
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(spy).not.toHaveBeenCalled();
+      holder.remove();
+    });
+
+    test("after a second surface throws, the first is still registered and measuring", async () => {
+      errors.allow();
+      const store = createWindowManager();
+      const tree = (width: number) => (
+        <WindowManager.Root manager={store}>
+          <WindowManager.Boundary data-testid="first" style={{ width, height: 200 }} />
+          <ErrorCatcher onError={() => undefined}>
+            <WindowManager.Boundary data-testid="second" />
+          </ErrorCatcher>
+        </WindowManager.Root>
+      );
+      const screen = await renderApp(tree(300), { expectErrors: true });
+      expect(document.querySelectorAll("[data-window-surface]")).toHaveLength(1);
+      expect(document.querySelector("[data-testid=first]")).not.toBeNull();
+      expect(document.querySelector("[data-testid=second]")).toBeNull();
+      await expect.poll(() => store.getSnapshot().bounds.width).toBe(300);
+      await screen.rerender(tree(450));
+      await expect.poll(() => store.getSnapshot().bounds.width).toBe(450);
+    });
+
+    test("a viewport outside a root throws the same error as the other parts", async () => {
+      errors.allow();
+      const caught: Error[] = [];
+      await renderApp(
+        <ErrorCatcher onError={(error) => caught.push(error)}>
+          <WindowManager.Viewport />
+        </ErrorCatcher>,
+        { expectErrors: true },
+      );
+      expect(caught.length).toBeGreaterThan(0);
+      expect(caught[0]?.message).toContain("must be used inside <WindowManager.Root>");
+    });
+
+    test("hydrating server markup that holds a viewport logs nothing and the surface appears", async () => {
+      // The server project asserts that the server renders exactly this markup.
+      const container = document.createElement("div");
+      container.innerHTML = '<div data-testid="app"></div>';
+      document.body.appendChild(container);
+      const recoverable = vi.fn();
+      const root = hydrateRoot(
+        container,
+        <StrictMode>
+          <WindowManager.Root>
+            <div data-testid="app">
+              <WindowManager.Viewport data-testid="hydrated" />
+            </div>
+          </WindowManager.Root>
+        </StrictMode>,
+        { onRecoverableError: recoverable },
+      );
+      await expect.poll(() => document.querySelector("[data-testid=hydrated]")).not.toBeNull();
+      expect(recoverable).not.toHaveBeenCalled();
+      root.unmount();
+      container.remove();
+    });
+  });
+});

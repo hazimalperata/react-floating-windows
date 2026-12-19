@@ -1,4 +1,4 @@
-import { forwardRef, useRef, useSyncExternalStore, type Ref } from "react";
+import { forwardRef, useRef, useSyncExternalStore, type CSSProperties, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { useManagerContext } from "../context";
 import { useRenderElement, type PartProps } from "../render";
@@ -39,7 +39,7 @@ function useSurface(part: string, kind: Kind, props: SurfaceProps, forwardedRef:
     };
   }, [store, setSurface, kind]);
 
-  const style =
+  const style: CSSProperties =
     kind === "boundary"
       ? { position: "relative", isolation: "isolate" }
       : { position: "fixed", inset: 0, isolation: "isolate", pointerEvents: "none" };
@@ -50,7 +50,7 @@ function useSurface(part: string, kind: Kind, props: SurfaceProps, forwardedRef:
     { dragging, resizing },
     {
       ref: element,
-      props: { style } as never,
+      props: { style },
       dataAttributes: {
         "data-window-surface": true,
         "data-dragging": dragging,
@@ -65,8 +65,9 @@ export const Boundary = forwardRef<HTMLElement, SurfaceProps>(function Boundary(
   return useSurface("WindowManager.Boundary", "boundary", props, ref);
 });
 
-// The server and the first client render see no container; the client then sees the body.
-// A snapshot function, not a read during render, keeps the portal out of hydration.
+// The server and the hydration pass use the server snapshot (no container); only after
+// that does React call the client snapshot. So `document.body` is read neither on the
+// server nor during hydration, and the portal appears right after, as if it had mounted.
 const subscribeNothing = () => () => undefined;
 const readBody = () => document.body;
 const readNothing = () => null;
@@ -78,6 +79,8 @@ function ViewportSurface(props: SurfaceProps & { forwardedRef: Ref<HTMLElement> 
 
 /** The whole viewport, rendered into `document.body` once mounted. */
 export const Viewport = forwardRef<HTMLElement, SurfaceProps>(function Viewport(props, ref) {
+  // Outside a root this must fail on the server as well, not render nothing silently.
+  useManagerContext("WindowManager.Viewport");
   const container = useSyncExternalStore(subscribeNothing, readBody, readNothing);
   if (container === null) return null;
   return createPortal(<ViewportSurface {...props} forwardedRef={ref} />, container);

@@ -146,3 +146,142 @@ describe("useRenderElement", () => {
     expect(element.getAttribute("data-stage")).toBe("normal");
   });
 });
+
+describe("ref merging", () => {
+  // Counting tests: StrictMode's extra ref calls would change the numbers.
+  const options = { strict: false };
+
+  test("a cleanup-style ref has its cleanup run on unmount and is not called with null", async () => {
+    const attach = vi.fn();
+    const cleanup = vi.fn();
+    const screen = await renderApp(
+      <TestPart
+        data-testid="p"
+        ref={(node: HTMLElement | null) => {
+          attach(node);
+          return cleanup;
+        }}
+      />,
+      options,
+    );
+    const element = screen.getByTestId("p").element();
+    expect(attach).toHaveBeenCalledTimes(1);
+    expect(attach).toHaveBeenCalledWith(element);
+    expect(cleanup).not.toHaveBeenCalled();
+    await screen.unmount();
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(attach).toHaveBeenCalledTimes(1);
+  });
+
+  test("a plain function ref gets the element, then null, once", async () => {
+    const calls: (HTMLElement | null)[] = [];
+    const screen = await renderApp(
+      <TestPart
+        data-testid="p"
+        ref={(node: HTMLElement | null) => {
+          calls.push(node);
+        }}
+      />,
+      options,
+    );
+    const element = screen.getByTestId("p").element();
+    await screen.unmount();
+    expect(calls).toEqual([element, null]);
+  });
+
+  test("an object ref is set, then set to null", async () => {
+    const ref: { current: HTMLElement | null } = { current: null };
+    const screen = await renderApp(<TestPart data-testid="p" ref={ref} />, options);
+    expect(ref.current).toBe(screen.getByTestId("p").element());
+    await screen.unmount();
+    expect(ref.current).toBeNull();
+  });
+
+  test("the part's own ref, the consumer's ref and the render element's ref are all merged", async () => {
+    const ownCleanup = vi.fn();
+    const ownAttach = vi.fn();
+    const consumerCalls: (HTMLElement | null)[] = [];
+    const elementRef: { current: HTMLElement | null } = { current: null };
+    const Wrapped = forwardRef<HTMLElement, PartProps<State>>(function Wrapped(props, ref) {
+      return useRenderElement(
+        "div",
+        { ...props, ref },
+        { open: false },
+        {
+          ref: (node: HTMLElement | null) => {
+            ownAttach(node);
+            return ownCleanup;
+          },
+          props: {},
+          dataAttributes: {},
+        },
+      );
+    });
+    const screen = await renderApp(
+      <Wrapped
+        data-testid="p"
+        ref={(node: HTMLElement | null) => {
+          consumerCalls.push(node);
+        }}
+        render={<section ref={elementRef} />}
+      />,
+      options,
+    );
+    const element = screen.getByTestId("p").element();
+    expect(ownAttach).toHaveBeenCalledWith(element);
+    expect(consumerCalls).toEqual([element]);
+    expect(elementRef.current).toBe(element);
+    await screen.unmount();
+    expect(ownCleanup).toHaveBeenCalledTimes(1);
+    expect(ownAttach).toHaveBeenCalledTimes(1);
+    expect(consumerCalls).toEqual([element, null]);
+    expect(elementRef.current).toBeNull();
+  });
+});
+
+describe("merging with the consumer", () => {
+  test("the part's own data attributes win over a consumer data-* prop", async () => {
+    const screen = await renderApp(
+      <TestPart data-testid="p" open data-open="no" data-hidden="yes" data-stage="custom" />,
+    );
+    const element = screen.getByTestId("p").element();
+    expect(element.getAttribute("data-open")).toBe("");
+    expect(element.hasAttribute("data-hidden")).toBe(false);
+    expect(element.getAttribute("data-stage")).toBe("normal");
+  });
+
+  test("a render element's className and the part's className are both kept", async () => {
+    const screen = await renderApp(
+      <TestPart data-testid="p" className="part" render={<section className="element" />} />,
+    );
+    expect(screen.getByTestId("p").element().className).toBe("element part");
+  });
+
+  test("styles merge: the part's over the element's, the locked ones last", async () => {
+    const Locked = forwardRef<HTMLElement, PartProps<State>>(function Locked(props, ref) {
+      return useRenderElement(
+        "div",
+        { ...props, ref },
+        { open: false },
+        {
+          props: { style: { color: "red", margin: 1 } },
+          dataAttributes: {},
+          lockedStyle: { position: "absolute" },
+        },
+      );
+    });
+    const screen = await renderApp(
+      <Locked
+        data-testid="p"
+        style={{ padding: 2, position: "fixed", margin: 3 }}
+        render={<section style={{ padding: 9, top: 4 }} />}
+      />,
+    );
+    const element = screen.getByTestId("p").element() as HTMLElement;
+    expect(element.style.padding).toBe("2px");
+    expect(element.style.top).toBe("4px");
+    expect(element.style.color).toBe("red");
+    expect(element.style.margin).toBe("3px");
+    expect(element.style.position).toBe("absolute");
+  });
+});

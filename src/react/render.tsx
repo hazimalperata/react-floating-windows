@@ -2,7 +2,7 @@ import {
   cloneElement,
   createElement,
   isValidElement,
-  useCallback,
+  useMemo,
   version,
   type ComponentPropsWithoutRef,
   type CSSProperties,
@@ -40,14 +40,47 @@ type Own = {
 
 type AnyProps = Record<string, unknown>;
 
-function setRef<T>(ref: Ref<T> | undefined, value: T | null): void {
-  if (typeof ref === "function") ref(value);
-  else if (ref !== null && ref !== undefined) (ref as { current: T | null }).current = value;
-}
+const isReact19 = Number.parseInt(version, 10) >= 19;
 
-function mergeRefs(refs: (Ref<HTMLElement> | undefined)[]) {
-  return (node: HTMLElement | null) => {
-    for (const ref of refs) setRef(ref, node);
+type RefCallback = (node: HTMLElement | null) => void | (() => void);
+
+/**
+ * One callback ref for several. React 19 runs a cleanup a ref callback returned and then
+ * does not call the ref with `null`; React 18 ignores the returned function and calls the
+ * ref with `null` and warns in development if a ref returns a function. The merged ref serves
+ * both: on 19 it returns a cleanup, on 18 it returns nothing, and it also detaches when
+ * called with `null`. Whichever comes first does the work and clears the
+ * state, so nothing runs twice, and a ref that returned a cleanup never sees `null`.
+ */
+function createMergedRef(refs: (Ref<HTMLElement> | null | undefined)[]): RefCallback {
+  let detach: (() => void) | null = null;
+  const run = () => {
+    const current = detach;
+    detach = null;
+    current?.();
+  };
+  return (node) => {
+    if (node === null) {
+      run();
+      return;
+    }
+    run();
+    const undoers: (() => void)[] = [];
+    for (const ref of refs) {
+      if (typeof ref === "function") {
+        const cleanup = ref(node);
+        undoers.push(typeof cleanup === "function" ? cleanup : () => ref(null));
+      } else if (ref !== null && ref !== undefined) {
+        (ref as { current: HTMLElement | null }).current = node;
+        undoers.push(() => {
+          (ref as { current: HTMLElement | null }).current = null;
+        });
+      }
+    }
+    detach = () => {
+      for (const undo of undoers) undo();
+    };
+    return isReact19 ? run : undefined;
   };
 }
 
@@ -76,11 +109,10 @@ function mergeProps(base: AnyProps, override: AnyProps): AnyProps {
 }
 
 function elementRef(element: ReactElement): Ref<HTMLElement> | undefined {
-  const props = element.props as AnyProps;
-  if ("ref" in props) return props.ref as Ref<HTMLElement>;
-  // React 19 warns on reading `element.ref`, and it moved to props there.
-  if (Number.parseInt(version, 10) < 19) return (element as { ref?: Ref<HTMLElement> }).ref;
-  return undefined;
+  // React 18 keeps the ref on the element; in development its props even carry a getter
+  // named `ref` that warns when read. React 19 moved it to props and warns on `element.ref`.
+  if (!isReact19) return (element as { ref?: Ref<HTMLElement> }).ref;
+  return (element.props as { ref?: Ref<HTMLElement> }).ref;
 }
 
 export function useRenderElement<State, Tag extends "div" | "button" = "div">(
@@ -101,9 +133,8 @@ export function useRenderElement<State, Tag extends "div" | "button" = "div">(
   const replacement = isValidElement(render) ? render : null;
   const replacementRef = replacement === null ? undefined : elementRef(replacement);
   const ownRef = own.ref;
-  const mergedRef = useCallback(
-    (node: HTMLElement | null) =>
-      mergeRefs([ownRef, consumerRef ?? undefined, replacementRef])(node),
+  const mergedRef = useMemo(
+    () => createMergedRef([ownRef, consumerRef, replacementRef]),
     [ownRef, consumerRef, replacementRef],
   );
 
@@ -118,20 +149,30 @@ export function useRenderElement<State, Tag extends "div" | "button" = "div">(
   const resolvedStyle = typeof style === "function" ? style(state) : style;
 
   let merged = mergeProps({ ...ownProps, ...attributes }, rest);
-  if (resolvedClassName !== undefined) merged.className = resolvedClassName;
+  let classNames = resolvedClassName;
   if (replacement !== null) {
-    // Its ref is merged above and its style below.
+    // Its ref is merged above; its style and className are combined below.
     const replacementProps: AnyProps = { ...(replacement.props as AnyProps) };
     delete replacementProps.ref;
     delete replacementProps.style;
+    delete replacementProps.className;
     merged = mergeProps(merged, replacementProps);
+    const elementClass = (replacement.props as { className?: string }).className;
+    classNames = [elementClass, resolvedClassName].filter(Boolean).join(" ") || undefined;
+  }
+  if (classNames !== undefined) merged.className = classNames;
+  // The state attributes are the library's contract: a consumer's data-* of the same name
+  // loses, also when the library leaves the attribute out.
+  for (const name of Object.keys(own.dataAttributes)) {
+    if (name in attributes) merged[name] = attributes[name];
+    else delete merged[name];
   }
 
-  // The part's style, then the consumer's prop, then the render element's, then the locked ones.
+  // The part's style, then the render element's, then the consumer's prop, then the locked ones.
   const finalStyle = {
     ...(ownStyle as CSSProperties | undefined),
-    ...resolvedStyle,
     ...(replacement === null ? undefined : (replacement.props as { style?: CSSProperties }).style),
+    ...resolvedStyle,
     ...own.lockedStyle,
   };
   if (Object.keys(finalStyle).length > 0) merged.style = finalStyle;

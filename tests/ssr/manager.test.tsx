@@ -36,3 +36,20 @@ test("a viewport renders nothing on the server", () => {
   );
   expect(html).not.toContain("viewport");
 });
+
+test("a viewport outside a root throws the same error as the other parts", () => {
+  expect(() => renderToString(<WindowManager.Viewport />)).toThrow(
+    "must be used inside <WindowManager.Root>",
+  );
+});
+
+test("the markup the browser hydration test starts from is what the server renders", () => {
+  const html = renderToString(
+    <WindowManager.Root>
+      <div data-testid="app">
+        <WindowManager.Viewport data-testid="hydrated" />
+      </div>
+    </WindowManager.Root>,
+  );
+  expect(html).toBe('<div data-testid="app"></div>');
+});

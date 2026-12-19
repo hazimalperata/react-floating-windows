@@ -11,6 +11,7 @@ import {
 } from "../../core";
 import { ManagerContext, type ManagerContextValue } from "../context";
 import { DEFAULT_LABELS, type Labels } from "../labels";
+import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
 
 export type WindowManagerRootProps = {
   /** A store created outside; the option props below are then ignored. */
@@ -60,6 +61,27 @@ function useStableObject<T extends object>(value: T | undefined): T | undefined 
 
 const announceNothing = () => undefined;
 
+/**
+ * Function labels as stable wrappers that call the latest function the consumer passed, so an
+ * inline `moved: (rect) => ...` changes neither the labels object nor the context. The latest
+ * overrides are kept here and updated from an effect, and read only when a label is used,
+ * never during render.
+ */
+function createLabelWrappers() {
+  let latest: Partial<Labels> | undefined;
+  const wrappers: Pick<Labels, "snap" | "moved" | "resized"> = {
+    snap: (zone) => (latest?.snap ?? DEFAULT_LABELS.snap)(zone),
+    moved: (rect) => (latest?.moved ?? DEFAULT_LABELS.moved)(rect),
+    resized: (rect) => (latest?.resized ?? DEFAULT_LABELS.resized)(rect),
+  };
+  return {
+    wrappers,
+    update(next: Partial<Labels> | undefined) {
+      latest = next;
+    },
+  };
+}
+
 export function WindowManagerRoot({
   manager,
   keepInBounds,
@@ -72,7 +94,6 @@ export function WindowManagerRoot({
 }: WindowManagerRootProps) {
   const grabArea = useStableObject(grabAreaProp);
   const snap = useStableObject(snapProp);
-  const labelOverrides = useStableObject(labelsProp);
 
   // Creating a store is pure, so this is safe on the server. One is always made so that
   // `manager` can come and go without a conditional hook.
@@ -82,16 +103,24 @@ export function WindowManagerRoot({
   const store = manager ?? owned;
   const ownsStore = manager === undefined;
 
-  useEffect(() => {
-    if (!ownsStore) return;
-    // Full values, so that dropping a prop puts the default back.
-    owned.setOptions({
+  // Full values, so that dropping a prop puts the default back.
+  const options = useMemo(
+    () => ({
       keepInBounds: keepInBounds ?? "full",
       grabArea: grabArea ?? DEFAULT_GRAB_AREA,
       snap: { ...DEFAULT_SNAP, ...snap },
       cascadeOffset: cascadeOffset ?? DEFAULT_CASCADE_OFFSET,
-    });
-  }, [owned, ownsStore, keepInBounds, grabArea, snap, cascadeOffset]);
+    }),
+    [keepInBounds, grabArea, snap, cascadeOffset],
+  );
+  // What the owned store has now. It starts as what the store was created with, so a plain
+  // mount calls nothing; it moves only while the store is ours.
+  const applied = useRef(options);
+  useEffect(() => {
+    if (!ownsStore || applied.current === options) return;
+    applied.current = options;
+    owned.setOptions(options);
+  }, [owned, ownsStore, options]);
 
   const [surface, setSurfaceState] = useState<HTMLElement | null>(null);
   // Synchronous, unlike state: the second surface of a StrictMode double effect or of a
@@ -117,7 +146,20 @@ export function WindowManagerRoot({
   }, []);
 
   const [frames] = useState(() => new Map<string, HTMLElement>());
-  const labels = useMemo(() => ({ ...DEFAULT_LABELS, ...labelOverrides }), [labelOverrides]);
+  const [labelWrappers] = useState(createLabelWrappers);
+  const { wrappers } = labelWrappers;
+  useIsomorphicLayoutEffect(() => {
+    labelWrappers.update(labelsProp);
+  });
+  const close = labelsProp?.close ?? DEFAULT_LABELS.close;
+  const minimize = labelsProp?.minimize ?? DEFAULT_LABELS.minimize;
+  const maximize = labelsProp?.maximize ?? DEFAULT_LABELS.maximize;
+  const restore = labelsProp?.restore ?? DEFAULT_LABELS.restore;
+  const titleBarHelp = labelsProp?.titleBarHelp ?? DEFAULT_LABELS.titleBarHelp;
+  const labels = useMemo<Labels>(
+    () => ({ close, minimize, maximize, restore, titleBarHelp, ...wrappers }),
+    [close, minimize, maximize, restore, titleBarHelp, wrappers],
+  );
 
   const value = useMemo<ManagerContextValue>(
     () => ({ store, labels, cycleKey, surface, setSurface, frames, announce: announceNothing }),
