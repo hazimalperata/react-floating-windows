@@ -3,7 +3,7 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { page, userEvent } from "vitest/browser";
 import { describe, expect, test, vi } from "vitest";
-import { Window, createWindowManager, useWindow, useWindows } from "../../src";
+import { Window, WindowManager, createWindowManager, useWindow, useWindows } from "../../src";
 import type { Stage } from "../../src";
 import { useManagerContext } from "../../src/react/context";
 import { DesktopTree } from "../fixtures/desktopTree";
@@ -837,34 +837,42 @@ describe("fix round 1", () => {
     expect(store.getSnapshot().windows.a?.rect).toMatchObject({ width: 300, height: 200 });
   });
 
-  test("alwaysOnTop at mount is above a window activated later", async () => {
-    const { store } = await renderDesktop(
+  test("alwaysOnTop is in the store from the first notification that lists the window", async () => {
+    const store = createWindowManager();
+    // Subscribed before anything mounts: what registration itself produced, not a later configure.
+    const first: Record<string, { pinned: boolean; order: readonly string[] }> = {};
+    store.subscribe(() => {
+      const state = store.getSnapshot();
+      for (const [id, win] of Object.entries(state.windows)) {
+        first[id] ??= { pinned: win.alwaysOnTop, order: state.order };
+      }
+    });
+    await renderDesktop(
       <>
         <Notes id="a" alwaysOnTop />
         <Notes id="b" />
       </>,
+      { root: { manager: store } },
     );
-    expect(store.getSnapshot().order).toEqual(["b", "a"]);
+    expect(first.a?.pinned).toBe(true);
+    expect(first.b?.order).toEqual(["b", "a"]);
     store.activate("b");
     expect(store.getSnapshot().order).toEqual(["b", "a"]);
   });
 
-  test("the title is in useWindows in the first commit that lists the window", async () => {
-    const seen: (string | undefined)[][] = [];
-    function List() {
-      const list = useWindows();
-      seen.push(list.map((info) => info.title));
-      return null;
-    }
-    await renderDesktop(
-      <>
-        <List />
-        <Notes title="Notes" />
-      </>,
-      { strict: false },
-    );
-    const first = seen.find((titles) => titles.length > 0);
-    expect(first).toEqual(["Notes"]);
+  test("the title is in the store from the first notification that lists the window", async () => {
+    const store = createWindowManager();
+    const titles: (string | undefined)[] = [];
+    let seen = false;
+    store.subscribe(() => {
+      const win = store.getSnapshot().windows.a;
+      if (win !== undefined && !seen) {
+        seen = true;
+        titles.push(win.title);
+      }
+    });
+    await renderDesktop(<Notes title="Notes" />, { root: { manager: store }, strict: false });
+    expect(titles).toEqual(["Notes"]);
   });
 
   test("changing the id of a mounted root registers the new id with the current props", async () => {
@@ -1122,5 +1130,34 @@ describe("fix round 1", () => {
     } finally {
       style.remove();
     }
+  });
+
+  describe("a component render element inside a form", () => {
+    function DesignButton(props: React.ComponentProps<"button">) {
+      return <button {...props} />;
+    }
+    test("Window.Trigger and Window.Close do not submit the form", async () => {
+      const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+      // The boundary is inside the form, so the frame's DOM is too.
+      await renderApp(
+        <WindowManager.Root>
+          <form onSubmit={onSubmit}>
+            <WindowManager.Boundary style={{ width: 800, height: 600 }} />
+            <Window.Trigger
+              windowId="a"
+              data-testid="trigger"
+              render={<DesignButton>Open</DesignButton>}
+            />
+            <Notes id="a">
+              <Window.Close data-testid="close" render={<DesignButton>Shut</DesignButton>} />
+            </Notes>
+          </form>
+        </WindowManager.Root>,
+      );
+      expect(page.getByTestId("trigger").element().getAttribute("type")).toBe("button");
+      await userEvent.click(page.getByTestId("close"));
+      await userEvent.click(page.getByTestId("trigger"));
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
   });
 });

@@ -19,7 +19,12 @@ export function stateAttributes(state: WindowPartState) {
  * get it; a `render` function gets it in its props and decides.
  */
 export function buttonType(render: unknown): "button" | undefined {
-  return isValidElement(render) && render.type !== "button" ? undefined : "button";
+  // Only a host tag other than `button` (an anchor) is certain not to want it. A component
+  // (a design system's Button) gets it and decides; leaving it out would make the button a
+  // submit button inside a form.
+  return isValidElement(render) && typeof render.type === "string" && render.type !== "button"
+    ? undefined
+    : "button";
 }
 
 /** Text anywhere in what can be seen without rendering: strings, numbers, arrays, fragments, element children. */
