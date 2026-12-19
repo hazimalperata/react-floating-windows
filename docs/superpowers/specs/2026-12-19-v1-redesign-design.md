@@ -2,7 +2,7 @@
 
 Date: 2026-12-19. Status: draft, waiting for the maintainer's approval.
 
-`<package>` stands for the npm name throughout. The name is an open decision (see the end). Nothing in the design depends on it.
+`<package>` stands for the npm name throughout. It is `react-floating-windows`, decided on 2026-12-20 (see the end for what the rename touches).
 
 ## Intent
 
@@ -304,5 +304,10 @@ Two later pieces of work get their own design: the public demo and docs site on 
 
 ## Open decisions for the maintainer
 
-1. **The npm name.** The current name says "modals" for something that is not a modal library, and it sits next to the unrelated and much larger `react-window`. Free on npm on 2026-12-19: `react-floating-windows`, `react-wm`, `floatwin`, `wndw`, `react-desktop-windows`. Taken: `react-windows`, `react-window-manager`, `winkit`, `react-winkit`, `react-panes`. The author's pick is `react-floating-windows`: it says what the thing is and matches what people search for. A new name needs one manual first publish before trusted publishing can be set up, and the old package is then deprecated with a pointer to the new one. Keeping the current name avoids both steps.
+1. **The npm name: decided on 2026-12-20, `react-floating-windows`.** The old name said "modals" for something that is not a modal library, and it sat next to the unrelated and much larger `react-window`. The new name was free on npm on 2026-12-19. What the rename touches, so none of it is forgotten:
+   - `package.json` (`name`, `repository`, `bugs`, `homepage`), every import in docs and examples, the README.
+   - The GitHub repository name and description. GitHub redirects the old URL, but the remote and every link are updated anyway.
+   - npm: a new name needs one manual first publish before trusted publishing can be set up. After that, every version of `react-window-modals` is deprecated with a message that points to the new package.
+   - The maintainer's personal website (separate repository `personal-website`): the project page `content/projects/react-window-modals.en.mdx` (title, npm link, description, the import in its code sample), its slug in `e2e/project.spec.ts` and `src/lib/content.test.ts`, and a redirect from the old page URL if the slug changes.
+   - The GitHub profile README, if it lists the project (it did not on 2026-12-20).
 2. **Publishing.** Pushing tags, publishing to npm, turning on GitHub Pages and changing repository settings are done by the maintainer or with his explicit go-ahead each time.
