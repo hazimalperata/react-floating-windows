@@ -14,6 +14,8 @@ import {
 /** What a part hands to `render` or to the element: DOM props plus the merged ref. */
 export type HTMLProps = HTMLAttributes<HTMLElement> & {
   ref?: Ref<HTMLElement>;
+  /** Set by the button parts. */
+  type?: "button";
   [attribute: `data-${string}`]: string | undefined;
 };
 

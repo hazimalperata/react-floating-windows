@@ -1,0 +1,66 @@
+import { forwardRef, useCallback, useContext } from "react";
+import type { ManagerState } from "../../core";
+import {
+  findWindow,
+  frameDomId,
+  useManagerContext,
+  useWindowPartState,
+  WindowContext,
+  type WindowPartState,
+} from "../context";
+import { useRenderElement, type PartProps } from "../render";
+import { useStoreSelector } from "../useStoreSelector";
+
+export type WindowTriggerProps = PartProps<WindowPartState, "button"> & {
+  /** Needed outside a `Window.Root`; inside one the default is that window. */
+  windowId?: string;
+  /** Default "open". */
+  action?: "open" | "toggle";
+};
+
+/** A button that opens (or toggles) a window. */
+export const Trigger = forwardRef<HTMLElement, WindowTriggerProps>(function Trigger(
+  { windowId, action = "open", ...props },
+  ref,
+) {
+  const { store, surface, idPrefix } = useManagerContext("Window.Trigger");
+  const inRoot = useContext(WindowContext);
+  const targetId = windowId ?? inRoot?.id;
+  if (targetId === undefined) {
+    throw new Error("Window.Trigger needs a windowId when it is used outside a <Window.Root>");
+  }
+  const state = useWindowPartState(targetId);
+  const registered = useStoreSelector(
+    store,
+    useCallback(
+      (snapshot: ManagerState) => findWindow(snapshot, targetId) !== undefined,
+      [targetId],
+    ),
+  );
+
+  const onClick = () => {
+    const isOpen = findWindow(store.getSnapshot(), targetId)?.open === true;
+    const next = action === "toggle" ? !isOpen : true;
+    if (inRoot?.id === targetId) {
+      // Inside its own root the window decides: a controlled one only reports the request.
+      inRoot.requestOpen(next);
+    } else if (next) {
+      store.open(targetId);
+    } else {
+      store.close(targetId);
+    }
+  };
+
+  return useRenderElement("button", { ...props, ref }, state, {
+    props: {
+      type: "button",
+      // Only what is true: nothing for a window that does not exist, and a reference only
+      // while the frame is in the document.
+      "aria-expanded": registered ? (state.open ? "true" : "false") : undefined,
+      "aria-controls":
+        registered && state.open && surface !== null ? frameDomId(idPrefix, targetId) : undefined,
+      onClick,
+    },
+    dataAttributes: { "data-open": state.open, "data-active": state.active },
+  });
+});

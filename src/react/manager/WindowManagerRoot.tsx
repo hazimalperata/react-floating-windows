@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   DEFAULT_CASCADE_OFFSET,
   DEFAULT_GRAB_AREA,
@@ -161,9 +161,19 @@ export function WindowManagerRoot({
     [close, minimize, maximize, restore, titleBarHelp, wrappers],
   );
 
+  const idPrefix = useId();
   const value = useMemo<ManagerContextValue>(
-    () => ({ store, labels, cycleKey, surface, setSurface, frames, announce: announceNothing }),
-    [store, labels, cycleKey, surface, setSurface, frames],
+    () => ({
+      store,
+      labels,
+      cycleKey,
+      surface,
+      setSurface,
+      frames,
+      announce: announceNothing,
+      idPrefix,
+    }),
+    [store, labels, cycleKey, surface, setSurface, frames, idPrefix],
   );
 
   return <ManagerContext.Provider value={value}>{children}</ManagerContext.Provider>;

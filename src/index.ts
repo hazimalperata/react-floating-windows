@@ -1,6 +1,8 @@
 export * as WindowManager from "./react/manager/parts";
-export { useWindowManager, useWindows } from "./react/hooks";
-export type { WindowInfo } from "./react/hooks";
+export * as Window from "./react/window/parts";
+export { useWindow, useWindowManager, useWindows } from "./react/hooks";
+export type { UseWindowResult, WindowInfo } from "./react/hooks";
+export type { WindowPartState } from "./react/context";
 export type { Labels } from "./react/labels";
 export type { HTMLProps, PartProps } from "./react/render";
 export { createWindowManager } from "./core";

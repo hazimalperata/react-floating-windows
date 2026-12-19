@@ -1,0 +1,200 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type {
+  Length,
+  PositionValue,
+  Rect,
+  Size,
+  SnapOptions,
+  Stage,
+  WindowConfig,
+} from "../../core";
+import { findWindow, useManagerContext, WindowContext, type WindowContextValue } from "../context";
+import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
+import { useStableValue } from "../useStableValue";
+
+export type WindowRootProps = {
+  /** Unique within one manager. */
+  id: string;
+  /** What `useWindows()` reports. */
+  title?: string;
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  defaultPosition?: { x: PositionValue; y: PositionValue };
+  defaultSize?: { width: Length; height: Length };
+  minSize?: Size;
+  maxSize?: Size;
+  aspectRatio?: number;
+  alwaysOnTop?: boolean;
+  snap?: Partial<SnapOptions> | false;
+  draggable?: boolean;
+  resizable?: boolean;
+  closeOnEscape?: boolean;
+  keepMounted?: boolean;
+  /** Every change of the live rectangle, including each frame of a gesture. */
+  onRectChange?: (rect: Rect) => void;
+  /** Committed changes only. */
+  onRectChangeEnd?: (rect: Rect) => void;
+  onStageChange?: (stage: Stage) => void;
+  children?: ReactNode;
+};
+
+const DEFAULT_SIZE = { width: 480, height: 320 };
+
+/** What the store last reported for this window, to tell what changed. `null`: not registered. */
+type Seen = { open: boolean; stage: Stage; rect: Rect; placed: boolean };
+
+/**
+ * Registers a window with the manager and owns its open state. It renders no element of its
+ * own: the frame renders into the manager's surface.
+ */
+export function WindowRoot({
+  id,
+  title,
+  open,
+  defaultOpen,
+  onOpenChange,
+  defaultPosition,
+  defaultSize,
+  minSize,
+  maxSize,
+  aspectRatio,
+  alwaysOnTop,
+  snap,
+  draggable = true,
+  resizable = true,
+  closeOnEscape = false,
+  keepMounted = false,
+  onRectChange,
+  onRectChangeEnd,
+  onStageChange,
+  children,
+}: WindowRootProps) {
+  const { store } = useManagerContext("Window.Root");
+
+  // What the window starts with. Later changes of these props do nothing, so they are read once.
+  const [initial] = useState((): Omit<WindowConfig, "id"> => ({
+    open: open ?? defaultOpen ?? false,
+    position: defaultPosition,
+    size: defaultSize ?? DEFAULT_SIZE,
+  }));
+
+  // Callbacks and the controlled value are read through this, so an inline function never
+  // re-subscribes anything. Updated before any other effect of the commit.
+  const latest = useRef({ open, onOpenChange, onRectChange, onRectChangeEnd, onStageChange });
+  useIsomorphicLayoutEffect(() => {
+    latest.current = { open, onOpenChange, onRectChange, onRectChangeEnd, onStageChange };
+  });
+
+  const seen = useRef<Seen | null>(null);
+
+  useIsomorphicLayoutEffect(() => {
+    // The store would overwrite silently or throw its own message; a window id is the one
+    // thing two roots must not share, so say so in terms of the component.
+    if (Object.hasOwn(store.getSnapshot().windows, id)) {
+      throw new Error(
+        `Two <Window.Root> components use the id "${id}". Window ids must be unique within one manager.`,
+      );
+    }
+    const unregister = store.register({ id, ...initial });
+    return () => {
+      unregister();
+      seen.current = null;
+    };
+  }, [store, id, initial]);
+
+  // Later prop changes reach the store through `configure`, compared by value so an inline
+  // object does not reconfigure on every render.
+  const settings = useStableValue({ title, minSize, maxSize, aspectRatio, alwaysOnTop, snap });
+  useEffect(() => {
+    store.configure(id, { ...settings, alwaysOnTop: settings.alwaysOnTop ?? false });
+  }, [store, id, settings]);
+
+  // The `open` prop goes to the store when the prop changes, and after (re-)registration,
+  // when the store may have remembered a different value.
+  useEffect(() => {
+    const win = findWindow(store.getSnapshot(), id);
+    if (open === undefined || win === undefined || win.open === open) return;
+    if (open) store.open(id);
+    else store.close(id);
+  }, [store, id, open]);
+
+  // Watches the store for what the parent wants to hear about. Subscribing here (not through
+  // render state) keeps a rectangle change from re-rendering the window's content.
+  useEffect(() => {
+    const read = (): Seen | null => {
+      const win = findWindow(store.getSnapshot(), id);
+      return win === undefined
+        ? null
+        : { open: win.open, stage: win.stage, rect: win.rect, placed: win.placed };
+    };
+    seen.current = read();
+
+    const unsubscribeState = store.subscribe(() => {
+      const before = seen.current;
+      const now = read();
+      seen.current = now;
+      // First sight (registration) is not a change; the initial placement is not one either.
+      if (now === null || before === null) return;
+      const callbacks = latest.current;
+
+      if (before.open !== now.open) {
+        if (callbacks.open === undefined) {
+          callbacks.onOpenChange?.(now.open);
+        } else if (now.open !== callbacks.open) {
+          // Controlled and changed by another route: tell the parent, then put the store back
+          // so the prop and the store agree.
+          callbacks.onOpenChange?.(now.open);
+          if (callbacks.open) store.open(id);
+          else store.close(id);
+        }
+      }
+      if (before.stage !== now.stage) callbacks.onStageChange?.(now.stage);
+      if (before.placed && now.placed && before.rect !== now.rect) {
+        callbacks.onRectChangeEnd?.(now.rect);
+      }
+    });
+
+    const unsubscribeRect = store.subscribeRect(id, (rect) => {
+      // Runs before the state listeners of the same change, so `seen` still holds the
+      // previous state: a window that was not placed yet is being placed for the first time.
+      if (seen.current?.placed === true) latest.current.onRectChange?.(rect);
+    });
+
+    return () => {
+      unsubscribeState();
+      unsubscribeRect();
+    };
+  }, [store, id]);
+
+  const [titleId, setTitleId] = useState<string | undefined>(undefined);
+
+  const requestOpen = useCallback(
+    (next: boolean) => {
+      const callbacks = latest.current;
+      if (callbacks.open === undefined) {
+        if (next) store.open(id);
+        else store.close(id);
+      } else if (next !== callbacks.open) {
+        callbacks.onOpenChange?.(next);
+      }
+    },
+    [store, id],
+  );
+
+  const value = useMemo<WindowContextValue>(
+    () => ({
+      id,
+      draggable,
+      resizable,
+      closeOnEscape,
+      keepMounted,
+      titleId,
+      setTitleId,
+      requestOpen,
+    }),
+    [id, draggable, resizable, closeOnEscape, keepMounted, titleId, requestOpen],
+  );
+
+  return <WindowContext.Provider value={value}>{children}</WindowContext.Provider>;
+}
