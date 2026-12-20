@@ -549,6 +549,91 @@ describe("moving", () => {
     }
   });
 
+  test("a lostpointercapture the browser delivers after a new press does not kill the new drag", async () => {
+    const { boundary, store } = await renderDesktop(
+      <Desk>
+        <Rect />
+      </Desk>,
+    );
+    const spy = trackDocumentListeners();
+    try {
+      const p = pointer(bar(), boundary());
+      p.down({ x: 150, y: 110 });
+      p.move({ x: 170, y: 140 });
+      await flushFrame();
+      // No up. The press commits the old session, which releases its capture; the browser
+      // reports that loss before the next pointer event, that is, after the new listeners exist.
+      p.down({ x: 200, y: 140 });
+      await vi.waitFor(() => expect(rectText()).toBe("120,130,300,200"));
+      p.lostCapture(bar());
+      p.move({ x: 230, y: 150 });
+      await flushFrame();
+      expect(store.getSnapshot().gesture).not.toBeNull();
+      expect(boxIn(boundary())).toMatchObject({ x: 150, y: 140 });
+      p.up();
+      await vi.waitFor(() => expect(rectText()).toBe("150,140,300,200"));
+      expect(document.documentElement.style.userSelect).toBe("");
+      spy.balanced();
+    } finally {
+      spy.restore();
+    }
+  });
+
+  test("after a lost up on one window, a drag on another is refused until that gesture ends, then works", async () => {
+    const twoWindows = ["a", "b"].map((name, index) => (
+      <Window.Root
+        key={name}
+        id={name}
+        defaultOpen
+        defaultPosition={{ x: 20 + index * 400, y: 100 }}
+        defaultSize={{ width: 300, height: 200 }}
+      >
+        <Window.Frame>
+          <Window.TitleBar data-testid={`bar-${name}`} style={{ height: 30 }} />
+        </Window.Frame>
+      </Window.Root>
+    ));
+    const { boundary, store } = await renderDesktop(<>{twoWindows}</>);
+    const barOf = (name: string) => {
+      const node = document.querySelector<HTMLElement>(`[data-testid="bar-${name}"]`);
+      if (node === null) throw new Error(`no bar ${name}`);
+      return node;
+    };
+    const spy = trackDocumentListeners();
+    try {
+      const a = pointer(barOf("a"), boundary());
+      a.down({ x: 100, y: 110 });
+      a.move({ x: 120, y: 140 });
+      await flushFrame();
+      expect(store.getSnapshot().gesture?.id).toBe("a");
+      // A's release never came. Press and drag on B: the store refuses B while A is open.
+      const b = pointer(barOf("b"), boundary());
+      b.down({ x: 500, y: 110 });
+      b.move({ x: 540, y: 150 });
+      await flushFrame();
+      expect(store.getSnapshot().gesture?.id).toBe("a");
+      expect(store.getSnapshot().windows.b?.rect).toMatchObject({ x: 420, y: 100 });
+      // A is still the running gesture and follows the pointer wherever it goes; the next
+      // release commits it there, and nothing is left over.
+      b.up();
+      expect(store.getSnapshot().gesture).toBeNull();
+      expect(store.getSnapshot().windows.a?.rect).toMatchObject({ x: 460, y: 140 });
+      expect(document.documentElement.style.userSelect).toBe("");
+      spy.balanced();
+
+      // A drag on B now works.
+      b.down({ x: 500, y: 110 });
+      b.move({ x: 540, y: 150 });
+      await flushFrame();
+      expect(store.getSnapshot().gesture?.id).toBe("b");
+      b.up();
+      expect(store.getSnapshot().windows.b?.rect).toMatchObject({ x: 460, y: 140 });
+      expect(store.getSnapshot().gesture).toBeNull();
+    } finally {
+      spy.restore();
+    }
+  });
+
   test("a mouse move with no button down ends the session, started or not", async () => {
     const { boundary, store } = await renderDesktop(
       <Desk>

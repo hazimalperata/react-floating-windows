@@ -194,9 +194,10 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
       if (e.pointerId === pointerId) end("cancel");
     }
     function onLost(e: PointerEvent) {
-      // Only the element this session captured on: a child that held an implicit touch capture
-      // loses it when the handle takes over, and that must not end the drag.
-      if (e.pointerId === pointerId && e.target === element) end("commit");
+      // Only a started session holds a capture of its own, and only on its element. Before that,
+      // a loss is the previous session's release arriving late (the browser reports it before the
+      // next pointer event), or a child giving up an implicit touch capture.
+      if (gesture !== null && e.pointerId === pointerId && e.target === element) end("commit");
     }
     function onKey(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
