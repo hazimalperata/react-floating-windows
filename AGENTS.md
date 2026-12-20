@@ -28,43 +28,46 @@ CI runs `lint` to `size` on Node 22 and 24, the browser tests on React 18 and 19
 ## Rules that are easy to break
 
 1. **No React and no DOM in `src/core`.** The core must run in Node and under any renderer. An ESLint rule forbids importing React or `src/react`, and `tsconfig.core.json` checks it without the DOM types.
-2. **No browser global during render or at module scope.** Not `window`, `document`, `localStorage` or `ResizeObserver`. The server renders these components and hydration must match. Read them in effects and listeners, or through `useSyncExternalStore` with a server snapshot (see `Viewport` in `src/react/manager/Surface.tsx`). `tests/ssr` fails if one is read early.
+2. **No browser global during render or at module scope.** Not `window`, `document`, `localStorage` or `ResizeObserver`. The server renders these components and hydration must match. Read them in effects and listeners, or through `useSyncExternalStore` with a server snapshot (see `Viewport` in `src/react/manager/Surface.tsx`). Nothing checks this automatically: `tests/ssr` renders in Node, where these globals are missing, so many violations would throw there, but that is not a rule check. A reviewer must look.
 3. **No React state update on a pointer move.** A gesture changes the window's live rectangle in the store, and the frame's rectangle listener writes CSS variables. Anything that needs the rectangle per frame uses `subscribeRect`, not state. A test counts the commits of a drag ([ADR 0002](docs/adr/0002-direct-dom-writes-during-gestures.md)).
-4. **Every layout effect goes through `useIsomorphicLayoutEffect`.** React 18 warns about `useLayoutEffect` during server rendering.
+4. **Every layout effect goes through `useIsomorphicLayoutEffect`.** React 18 warns about `useLayoutEffect` during server rendering. Nothing enforces it (no lint rule, test or script); a reviewer must look.
 5. **Snapshots are immutable, and an action that changes nothing must not notify.** `useSyncExternalStore` compares snapshots by identity, so a copy that is equal still re-renders everyone. An action that changes nothing returns the same snapshot (`patchWindow` does this) and calls no listener; `tests/core/invariants.test.ts` checks it.
 6. **The library sets only the inline styles a part needs to work, and no class names.** Position, transform, size, stacking, `pointer-events`, `touch-action` and the hidden live region are in; colors, borders, shadows and fonts are never in. The user's `className` and `style` are merged and the functional properties win (`lockedStyle` in `src/react/render.tsx`).
 7. **No runtime dependency.** `dependencies` stays empty. `pnpm check:package` fails otherwise.
 8. **`src/index.ts` carries no `"use client"` and re-exports only what it does today:** the two part namespaces, the three hooks, `createWindowManager`, `getWindow`, `parseLayout`, and the types. Geometry helpers and the `DEFAULT_*` constants come from `/core` only. The three client modules are listed in `tsdown.config.ts`. `pnpm check:dist` and `tests/ssr/exports.test.ts` enforce it ([ADR 0006](docs/adr/0006-unbundled-build-with-a-client-boundary.md)).
 9. **Every text a user can see or hear comes from `labels`** (`src/react/labels.ts`), with an English default. That includes button names, the title bar's help and every announcement. Development warnings are for developers and start with `react-floating-windows:`.
-10. **The old package name, `react-window-modals`, appears only where 0.x is discussed:** `CHANGELOG.md`, `docs/MIGRATION.md` and the migration section of `README.md`.
-11. **Code in the README and in `docs/MIGRATION.md` is an example file.** A block of code is preceded by `<!-- example: examples/<file> -->` and must equal that file. Change the example, then the document. `pnpm check:readme` checks it, along with links and part names.
+10. **The old package name, `react-window-modals`, appears only where 0.x is discussed or checked:** `CHANGELOG.md`, `docs/MIGRATION.md`, the migration section of `README.md`, this rule, and the legacy check in `scripts/check-readme.mjs`.
+11. **Code in the README and in `docs/MIGRATION.md` is an example file.** A block of code is preceded by `<!-- example: examples/<file> -->` and must equal that file. Change the example, then the document. Two other markers exist: `<!-- snippet -->` (README and guide) for a few words of code that cannot be a file, to be kept to a minimum, and `<!-- legacy -->` (`docs/MIGRATION.md` only) for 0.x code that is shown and never run, which must import from the old package and must not mention the new one. `pnpm check:readme` checks it, along with links and part names.
 12. **React stays within the Rules of React.** `eslint-plugin-react-hooks` 7 runs the compiler rules in `pnpm lint`: no ref reads or writes during render, no state set in an effect to derive a value.
 
 ## Where things are
 
-| To change                                                       | Look in                                                                      |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Clamping, resizing, snapping, drop zones, tile and cascade      | `src/core/geometry/`                                                         |
-| What an action does to the state (stages, order, active window) | `src/core/transitions.ts`, `src/core/store.ts`                               |
-| The drag or resize in progress                                  | `src/core/gesture.ts`                                                        |
-| The saved layout: format, reading it, writing it                | `src/core/layout.ts`                                                         |
-| Checking options and input from outside                         | `src/core/validate.ts`, `src/core/meta.ts`                                   |
-| Listeners and live rectangles                                   | `src/core/emitter.ts`                                                        |
-| The store's types and what each action promises                 | `src/core/manager-types.ts`                                                  |
-| Pointer handling, drag threshold, scale                         | `src/react/window/useGesture.ts`                                             |
-| The frame element, its variables and its keys                   | `src/react/window/WindowFrame.tsx`                                           |
-| Title bar keys, double click                                    | `src/react/window/WindowDragHandle.tsx`                                      |
-| Where focus goes                                                | `src/react/window/useWindowFocus.ts`                                         |
-| Announcements                                                   | `src/react/manager/Announcer.tsx`, `src/react/window/announceStage.ts`       |
-| Texts a user sees or hears                                      | `src/react/labels.ts`                                                        |
-| Root props, controlled and saved layout                         | `src/react/manager/WindowManagerRoot.tsx`, `src/react/manager/layoutSync.ts` |
-| The surface and the snap preview                                | `src/react/manager/Surface.tsx`, `src/react/manager/SnapPreview.tsx`         |
-| Data attributes and part state                                  | `src/react/window/attributes.ts`, `src/react/context.ts`                     |
-| The `render` prop, `className` and `style` merging              | `src/react/render.tsx`                                                       |
-| Hooks                                                           | `src/react/hooks.ts`                                                         |
-| What the packages export                                        | `src/index.ts`, `src/core/index.ts`                                          |
-| The build and its client boundary                               | `tsdown.config.ts`, `scripts/check-dist.mjs`                                 |
-| Code shown in the README                                        | `examples/`                                                                  |
+| To change                                                       | Look in                                                                                                |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Clamping, resizing, snapping, drop zones, tile and cascade      | `src/core/geometry/`                                                                                   |
+| What an action does to the state (stages, order, active window) | `src/core/transitions.ts`, `src/core/store.ts`                                                         |
+| The drag or resize in progress                                  | `src/core/gesture.ts`                                                                                  |
+| The saved layout: format, reading it, writing it                | `src/core/layout.ts`                                                                                   |
+| Checking options and input from outside                         | `src/core/validate.ts`                                                                                 |
+| Reading a window's config, its limits and its first placement   | `src/core/meta.ts`                                                                                     |
+| Listeners and live rectangles                                   | `src/core/emitter.ts`                                                                                  |
+| The store's types and what each action promises                 | `src/core/manager-types.ts`                                                                            |
+| Pointer handling, drag threshold, scale                         | `src/react/window/useGesture.ts`                                                                       |
+| The frame element, its variables and its keys                   | `src/react/window/WindowFrame.tsx`                                                                     |
+| Title bar keys, double click                                    | `src/react/window/WindowDragHandle.tsx`                                                                |
+| Window.Root props, registration and callbacks                   | `src/react/window/WindowRoot.tsx`                                                                      |
+| Trigger, buttons, title and resize handles                      | `src/react/window/WindowTrigger.tsx`, `WindowButtons.tsx`, `WindowTitle.tsx`, `WindowResizeHandle.tsx` |
+| Where focus goes                                                | `src/react/window/useWindowFocus.ts`                                                                   |
+| Announcements                                                   | `src/react/manager/Announcer.tsx`, `src/react/window/announceStage.ts`                                 |
+| Texts a user sees or hears                                      | `src/react/labels.ts`                                                                                  |
+| Root props, controlled and saved layout                         | `src/react/manager/WindowManagerRoot.tsx`, `src/react/manager/layoutSync.ts`                           |
+| The surface and the snap preview                                | `src/react/manager/Surface.tsx`, `src/react/manager/SnapPreview.tsx`                                   |
+| Data attributes and part state                                  | `src/react/window/attributes.ts`, `src/react/context.ts`                                               |
+| The `render` prop, `className` and `style` merging              | `src/react/render.tsx`                                                                                 |
+| Hooks                                                           | `src/react/hooks.ts`                                                                                   |
+| What the packages export                                        | `src/index.ts`, `src/core/index.ts`                                                                    |
+| The build and its client boundary                               | `tsdown.config.ts`, `scripts/check-dist.mjs`                                                           |
+| Code shown in the README                                        | `examples/`                                                                                            |
 
 ## Testing
 

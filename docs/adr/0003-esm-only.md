@@ -26,6 +26,6 @@ For a consumer this means: the package is loaded with `import`. npm prints a war
 
 ## Consequences
 
-- A project that needs `require("react-floating-windows")` on a Node older than the versions above cannot use this package.
+- `engines.node` is `>=22.18`, and npm warns below it. A project whose Node cannot `require()` an ES module (before 20.19 and 22.12, the versions named in the table above) cannot load the package with `require`, and has to use `import`.
 - There is one build output. `attw` with the `esm-only` profile checks that both entries and their types resolve.
 - The migration guide tells 0.x users about the change (`docs/MIGRATION.md`).

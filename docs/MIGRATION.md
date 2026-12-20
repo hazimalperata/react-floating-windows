@@ -61,7 +61,7 @@ The props of `WindowProvider`:
 
 ## Before and after
 
-One draggable, resizable window, as 0.x had it:
+One draggable, resizable window, as the 0.x README showed it. Note that `WindowManagerProvider`, imported here as the README did, was not exported by 0.2.0, so this code did not run against the published package:
 
 <!-- legacy -->
 

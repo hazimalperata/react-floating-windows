@@ -18,7 +18,7 @@ pointer event -> useGesture -> handle.update(point)      once per animation fram
    -> Window.Frame writes --window-x, --window-y, --window-width, --window-height
 
 store snapshot -> state listeners -> useSyncExternalStore -> React renders
-   (the snapshot changes on every action, and in a gesture only at its start, at its end,
+   (the snapshot changes on every action that changes something, and in a gesture only at its start, at its end,
     when a maximized or snapped window is torn off and when the drop target changes)
 ```
 

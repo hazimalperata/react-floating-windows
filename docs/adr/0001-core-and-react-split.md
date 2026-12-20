@@ -14,12 +14,12 @@ A window manager has to know about every window at once: their order, which one 
 
 ## Alternatives
 
-| Option                                                                             | Why not                                                                                                                                                       |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hooks only, as in 0.x: state in a context and `useState` per window                | The manager still cannot see its windows, every move re-renders, and the layout cannot be saved as a whole.                                                   |
-| One styled component                                                               | The library would ship a look that every user has to fight, and the parts could not be rearranged.                                                            |
-| A state-machine library as a dependency (for example the floating panel of Zag.js) | Adds a runtime dependency. A library with its own stack of panels would compete with the manager's order, which the manager needs to own.                     |
-| A core with adapters for several frameworks now                                    | More surface than one maintainer can keep correct, and React users gain nothing from it. The core is framework-free, so another adapter can be written later. |
+| Option                                                              | Why not                                                                                                                                                       |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hooks only, as in 0.x: state in a context and `useState` per window | The manager still cannot see its windows, every move re-renders, and the layout cannot be saved as a whole.                                                   |
+| One styled component                                                | The library would ship a look that every user has to fight, and the parts could not be rearranged.                                                            |
+| A state-machine library as a dependency                             | It would be a runtime dependency, and the package has none.                                                                                                   |
+| A core with adapters for several frameworks now                     | More surface than one maintainer can keep correct, and React users gain nothing from it. The core is framework-free, so another adapter can be written later. |
 
 ## Consequences
 

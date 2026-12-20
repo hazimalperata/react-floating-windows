@@ -4,8 +4,8 @@
 //     js, jsx, javascript, mjs, cjs, css, html) with no such line fails, unless the line before
 //     it is `<!-- snippet -->`: a deliberate exception for a few words of code that cannot be a
 //     file. Keep those to a minimum. In docs/MIGRATION.md only, `<!-- legacy -->` marks code of
-//     the old package, shown and never run; such a block must import from react-window-modals,
-//     so that new code cannot hide behind the marker;
+//     the old package, shown and never run; such a block must import from react-window-modals and
+//     must not mention react-floating-windows, so that new code cannot hide behind the marker;
 //   - every relative link and every example path points to a file that exists, and every
 //     `#anchor` to a heading of the same file.
 // In README.md only:
@@ -38,6 +38,8 @@ const SNIPPET = /^<!--\s*snippet\s*-->$/;
 const LEGACY = /^<!--\s*legacy\s*-->$/;
 // What a legacy block must contain: the old package's name, as an import.
 const LEGACY_IMPORT = /\bfrom\s+["']react-window-modals["']/;
+// New-API code does not belong beside the old import.
+const NEW_NAME = /react-floating-windows/;
 
 const problems = [];
 
@@ -126,6 +128,11 @@ function checkDocument(file, { checkNames, allowLegacy = false }) {
     if (marker.legacy === true) {
       if (!allowLegacy) {
         fail(marker.line, "a legacy block is allowed in docs/MIGRATION.md only");
+      } else if (NEW_NAME.test(block.body.join("\n"))) {
+        fail(
+          block.start,
+          'a legacy block must not mention "react-floating-windows": new code belongs in a tested file from examples/',
+        );
       } else if (!LEGACY_IMPORT.test(block.body.join("\n"))) {
         fail(
           block.start,
