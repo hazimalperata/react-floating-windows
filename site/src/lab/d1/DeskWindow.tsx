@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { Window, useWindowManager, type ResizeDirection } from "react-floating-windows";
 import { CONTROL_PATHS, ControlIcon } from "./Icons";
 import { exitThen, isBooting, placeOrigin, registerInner } from "./fx";
-import { section, type SectionId } from "./sections";
+import { section, type Rect, type SectionId } from "./sections";
 
 const DIRECTIONS: ResizeDirection[] = [
   "top",
@@ -18,6 +18,8 @@ const DIRECTIONS: ResizeDirection[] = [
 type Props = {
   id: SectionId;
   phone: boolean;
+  /** Starting rectangle on a desktop desk, computed from the desk's size. */
+  rect?: Rect;
   children: ReactNode;
   /** Rendered inside the frame but outside the clipped body (the coach mark). */
   extra?: ReactNode;
@@ -27,15 +29,19 @@ type Props = {
  * A section as a window: the library's parts, wearing the page's look. The frame is positioned by
  * the library; the motion runs on the wrapper inside it.
  */
-export function DeskWindow({ id, phone, children, extra }: Props) {
+export function DeskWindow({ id, phone, rect, children, extra }: Props) {
   const spec = section(id);
   return (
     <Window.Root
       id={id}
       title={spec.title}
       defaultOpen={phone ? id === "welcome" : spec.open}
-      defaultPosition={phone ? { x: 0, y: 0 } : { x: spec.x, y: spec.y }}
-      defaultSize={phone ? { width: "100%", height: "100%" } : { width: spec.width, height: spec.height }}
+      defaultPosition={phone ? { x: 0, y: 0 } : rect ? { x: rect.x, y: rect.y } : { x: spec.x, y: spec.y }}
+      defaultSize={
+        phone
+          ? { width: "100%", height: "100%" }
+          : { width: rect?.width ?? spec.width, height: rect?.height ?? spec.height }
+      }
       minSize={{ width: Math.min(spec.minWidth, 300), height: spec.minHeight }}
       draggable={!phone}
       resizable={!phone}

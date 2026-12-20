@@ -1,4 +1,5 @@
 import "@fontsource-variable/pixelify-sans";
+import "@fontsource/silkscreen";
 import "@fontsource-variable/instrument-sans";
 import "@fontsource-variable/jetbrains-mono";
 import "./css/base.css";
@@ -9,15 +10,15 @@ import "./css/skins.css";
 import "./css/phone.css";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Window, WindowManager, useWindowManager } from "react-floating-windows";
+import { Window, WindowManager, useWindow, useWindowManager } from "react-floating-windows";
 import { motionEnabled, useMotionEnabled } from "../useMotionEnabled";
 import { CoachMark } from "./CoachMark";
 import { DeskWindow } from "./DeskWindow";
-import { CONTROL_PATHS, ControlIcon } from "./Icons";
+import { ControlIcon } from "./Icons";
 import { Dock } from "./Dock";
 import { MenuBar } from "./MenuBar";
 import { markReady } from "./fx";
-import { RENDER_ORDER, type SectionId } from "./sections";
+import { RENDER_ORDER, desktopStart, type SectionId } from "./sections";
 import { useIsPhone } from "./useIsPhone";
 import { About } from "./windows/About";
 import { CodeWin } from "./windows/CodeWin";
@@ -38,6 +39,28 @@ const CONTENT: Record<SectionId, ReactNode> = {
   stack: <Stack />,
   about: <About />,
 };
+
+/** Shown only while the small window is snapped or maximized: the way back. */
+function RestoreButton() {
+  const win = useWindow();
+  if (win.stage === "normal") return null;
+  return (
+    <button type="button" className="bar-btn bar-restore" data-no-drag="" aria-label="Restore" onClick={() => win.restore()}>
+      <ControlIcon path="M2.5 4.5h5v5h-5zM4.5 4.5v-2h5v5h-2" />
+    </button>
+  );
+}
+
+function DragMeBody() {
+  const win = useWindow();
+  return (
+    <p className="dragme">
+      {win.stage === "normal"
+        ? "A real window. Drag me by the title bar to a side edge and I snap to a half."
+        : "Snapped. Use Restore in my title bar to put me back."}
+    </p>
+  );
+}
 
 /** On a phone: the first window fills the desk, and a small extra one floats above it. */
 function PhoneStart() {
@@ -61,8 +84,8 @@ function PhoneStart() {
       title="Drag me"
       defaultOpen
       alwaysOnTop
-      defaultPosition={{ x: "56%", y: "66%" }}
-      defaultSize={{ width: 150, height: 112 }}
+      defaultPosition={{ x: "22%", y: "37%" }}
+      defaultSize={{ width: 236, height: 132 }}
       minSize={{ width: 120, height: 80 }}
     >
       <Window.Frame className="win">
@@ -70,11 +93,9 @@ function PhoneStart() {
           <div className="win-face">
             <Window.TitleBar className="bar">
               <Window.Title className="bar-title">Drag me</Window.Title>
-              <Window.Close className="bar-btn bar-close">
-                <ControlIcon path={CONTROL_PATHS.close} />
-              </Window.Close>
+              <RestoreButton />
             </Window.TitleBar>
-            <p className="dragme">A real window. Drag it to a side edge to snap.</p>
+            <DragMeBody />
           </div>
         </div>
         <Window.ResizeHandle direction="bottom-right" />
@@ -114,6 +135,7 @@ export function App() {
   }, [boot]);
 
   const ready = boot === "done";
+  const [start] = useState(() => desktopStart(window.innerWidth, window.innerHeight - 40 - 78));
 
   return (
     <WindowManager.Root
@@ -130,7 +152,7 @@ export function App() {
       </div>
       {ready
         ? RENDER_ORDER.map((id) => (
-            <DeskWindow key={id} id={id} phone={phone} extra={id === "welcome" && !phone ? <CoachMark /> : null}>
+            <DeskWindow key={id} id={id} phone={phone} rect={start[id]} extra={id === "welcome" && !phone ? <CoachMark /> : null}>
               {CONTENT[id]}
             </DeskWindow>
           ))

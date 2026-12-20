@@ -50,8 +50,16 @@
   }
 
   .dock-label {
-    font-size: 10.5px;
+    font: 600 11.5px/1 var(--px);
     letter-spacing: 0;
+  }
+
+  .label-full {
+    display: none;
+  }
+
+  .label-short {
+    display: inline;
   }
 
   .dock-item:hover {
@@ -69,7 +77,7 @@
     display: none;
   }
 
-  .win[data-window="dragme"] .bar-close {
+  .win[data-window="dragme"] .bar-restore {
     display: grid;
   }
 
@@ -122,6 +130,10 @@
 
   .coach {
     display: none;
+  }
+
+  .welcome-line {
+    margin-top: 185px !important;
   }
 }
 

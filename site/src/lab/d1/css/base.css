@@ -7,7 +7,9 @@
   --teal: #0f766e;
   --red: #d9381e;
   --sun: #f2b544;
-  --px: "Pixelify Sans Variable", "Pixelify Sans", ui-monospace, monospace;
+  --px: "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
+  --pix: "Pixelify Sans Variable", "Pixelify Sans", ui-monospace, monospace;
+  --sil: "Silkscreen", ui-monospace, monospace;
   --sans: "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, monospace;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -104,11 +106,13 @@ button {
 }
 
 .menubar-name {
+  font-family: var(--sil);
+  font-weight: 400;
+  letter-spacing: 0.04em;
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 700;
-  font-size: 14px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -272,8 +276,12 @@ button {
 }
 
 .dock-label {
-  font: 400 14px/1 var(--px);
+  font: 400 12px/1 var(--sil);
   letter-spacing: 0.02em;
+}
+
+.label-short {
+  display: none;
 }
 
 .dock-item:hover {

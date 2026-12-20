@@ -31,7 +31,10 @@ export function Dock({ phone }: { phone: boolean }) {
             <span className="dock-icon">
               <DockIcon id={item.id} size={phone ? 24 : 28} />
             </span>
-            <span className="dock-label">{item.label}</span>
+            <span className="dock-label">
+              <span className="label-full">{item.label}</span>
+              <span className="label-short">{item.short}</span>
+            </span>
             <span className="dock-dot" aria-hidden="true" />
           </button>
         );

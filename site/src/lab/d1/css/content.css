@@ -94,7 +94,7 @@ code {
 
 .welcome-h1 {
   margin: 0;
-  font: 700 clamp(40px, 11cqw, 88px) / 0.98 var(--px);
+  font: 700 clamp(40px, 11cqw, 88px) / 0.98 var(--pix);
   letter-spacing: -0.01em;
   text-wrap: balance;
 }
@@ -517,7 +517,7 @@ code {
 }
 
 .size-num {
-  font: 700 36px/1 var(--px);
+  font: 700 36px/1 var(--pix);
   font-variant-numeric: tabular-nums;
 }
 
