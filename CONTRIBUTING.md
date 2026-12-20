@@ -24,7 +24,7 @@ pnpm check
 
 `pnpm check` runs everything CI runs on the package: lint, format check, type check (the library and the examples), the core and server-rendering tests, the build, the checks of `dist` and of the packed tarball, the README check, the size check, and the browser tests. While you work, parts of it are available on their own:
 
-- `pnpm test:core` and `pnpm test:ssr` run in Node, without a browser.
+- `pnpm test:core`, `pnpm test:ssr` and `pnpm test:scripts` (the release script) run in Node, without a browser.
 - `pnpm test:browser` runs the tests in all three browsers. `BROWSERS=chromium pnpm test:browser` limits it to one; add a file name to run one file.
 - `pnpm lint`, `pnpm format` (writes) and `pnpm typecheck`.
 
@@ -43,6 +43,10 @@ Also:
 [AGENTS.md](AGENTS.md) lists the rules that are easy to break, and they apply to people too. The most important ones: the core has no React and no DOM, and React never renders during a drag. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the two layers fit together, and [docs/adr](docs/adr) holds the reasons behind the larger decisions.
 
 Some things are out of scope on purpose: docking, tabs and tiling panes; modal dialogs, focus traps and backdrops; a theme or a stylesheet; adapters for other frameworks; and windows whose position and size are controlled from React on every frame.
+
+## Releasing (maintainers)
+
+A release is a tag on `main` that starts the release workflow. The steps, the one-time setup on GitHub and npm, and what to do when a release fails are in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Conduct
 

@@ -1,0 +1,108 @@
+name: Release
+
+# A pushed tag that starts with "v" publishes. A manual run (workflow_dispatch) is a dry run: it
+# builds, checks and uploads the tarball as an artifact, and publishes nothing. How to release:
+# docs/RELEASING.md.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two releases never run at once. A release that is half published must not be cancelled.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      # contents: write creates the GitHub release; id-token: write lets npm trust this run
+      # (Trusted Publishing and provenance). There is no npm token and no secret.
+      contents: write
+      id-token: write
+    env:
+      # Only a pushed tag publishes. Not the ref alone: a manual run can be started on a tag too.
+      IS_RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The pnpm version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          # A release build does not restore a cache that other runs could have written.
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+
+      # Trusted Publishing needs npm 11.5.1 or later. Take the newest 11.x, and stop here with a
+      # clear message if it is still older, before anything is built.
+      - name: Update npm and check its version
+        run: |
+          npm install -g npm@11
+          version="$(npm --version)"
+          echo "npm $version, node $(node --version)"
+          if ! printf '%s\n' 11.5.1 "$version" | sort -V -C; then
+            echo "::error::npm $version is older than 11.5.1, which Trusted Publishing needs."
+            exit 1
+          fi
+
+      # Fails in seconds when the tag, package.json and CHANGELOG.md disagree, before the long
+      # checks and before anything is published.
+      - name: Check the tag against package.json and CHANGELOG.md
+        id: notes
+        if: env.IS_RELEASE == 'true'
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" notes.md
+
+      - run: pnpm check
+      - run: pnpm check:next
+
+      # The tarball that is checked here is the one that is uploaded and published.
+      - name: Pack the tarball
+        id: pack
+        run: |
+          mkdir pack
+          pnpm pack --pack-destination pack
+          set -- pack/*.tgz
+          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+            echo "::error::Expected one tarball in pack/, found: $*"
+            exit 1
+          fi
+          echo "tarball=$1" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tarball
+          path: ${{ steps.pack.outputs.tarball }}
+          if-no-files-found: error
+
+      # Everything above also runs in a dry run. The two steps below run for a pushed tag only.
+      - name: Publish to npm (pushed tag only)
+        if: env.IS_RELEASE == 'true'
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          DIST_TAG: ${{ steps.notes.outputs.dist-tag }}
+        # No token: npm signs in with the OIDC token of this run, and attaches provenance itself.
+        run: npm publish "$TARBALL" --tag "$DIST_TAG"
+
+      - name: Create the GitHub release (pushed tag only)
+        if: env.IS_RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          PRERELEASE: ${{ steps.notes.outputs.prerelease }}
+        run: |
+          flags=()
+          if [ "$PRERELEASE" = "true" ]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" "$TARBALL" \
+            --title "v${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md \
+            --verify-tag \
+            "${flags[@]}"

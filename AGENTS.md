@@ -14,6 +14,7 @@ pnpm format:check                 # pnpm format writes
 pnpm typecheck                    # library, core without DOM types, and examples/
 pnpm test:core                    # tests/core, in Node
 pnpm test:ssr                     # tests/ssr, in Node
+pnpm test:scripts                 # tests/scripts: the release script, in Node
 pnpm test:browser                 # tests/react in Chromium, Firefox and WebKit
 pnpm build                        # tsdown, into dist/
 pnpm check:dist                   # the client boundary and the exports of dist/
@@ -23,7 +24,7 @@ pnpm size                         # size-limit
 pnpm check:next                   # a Next.js app built from the packed tarball; network, minutes
 ```
 
-CI runs `lint` to `size` on Node 22 and 24, the browser tests on React 18 and 19, and `check:next` as its own job. A pushed tag that starts with `v` starts the release workflow, so never push one unless the maintainer asked for it.
+CI runs `lint` to `size` on Node 22 and 24, the browser tests on React 18 and 19, and `check:next` as its own job. A pushed tag that starts with `v` starts `.github/workflows/release.yml`, which runs `pnpm check` and `pnpm check:next` and then publishes to npm and creates the GitHub release, so never push one unless the maintainer asked for it. A manual run of that workflow publishes nothing. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Rules that are easy to break
 

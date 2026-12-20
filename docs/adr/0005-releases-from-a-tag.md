@@ -12,7 +12,9 @@ The package has one maintainer and one published package. A release has to be so
 - To release, the maintainer sets the version in `package.json`, renames **Unreleased** in the changelog to the version with its date and adds a new empty **Unreleased**, commits, and pushes a tag `vX.Y.Z`.
 - A pushed tag starts the release workflow. It runs the checks, publishes to npm through npm Trusted Publishing (the workflow signs in with an OpenID Connect token, so no npm token is stored in the repository, and the package carries provenance), and creates the GitHub release with the notes from the changelog.
 - A pre-release (`1.0.0-rc.1`) is published to the `next` dist-tag and not to `latest`.
-- After 1.0.0 is published, every 0.x version is deprecated on npm with a message that points to the migration guide.
+- npm cannot attach a trusted publisher to a package that does not exist yet, so the first version under the new name is published by hand, as a release candidate on `next`. It has no provenance; every version on `latest` comes from the workflow.
+- After 1.0.0 is published, every version of the old package, `react-window-modals`, is deprecated on npm with a message that names `react-floating-windows` and links the migration guide.
+- The steps are in [docs/RELEASING.md](../RELEASING.md), and the workflow is [`.github/workflows/release.yml`](../../.github/workflows/release.yml). A manual run of the workflow is a dry run and publishes nothing.
 
 ## Alternatives
 
