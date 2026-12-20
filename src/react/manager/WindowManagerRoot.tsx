@@ -31,7 +31,7 @@ export type WindowManagerRootProps = {
    */
   keepInBounds?: KeepInBounds;
   /**
-   * The part of a window, from its top-left corner, that stays reachable in `"titlebar"` mode.
+   * The size of the part of a window's top edge that stays on the surface in `"titlebar"` mode.
    * Default 64 by 32.
    */
   grabArea?: Size;

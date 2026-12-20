@@ -88,7 +88,7 @@ function place(position: number, lo: number, hi: number): number {
 /**
  * A rectangle within the limits and the surface. In `"full"` mode it lies entirely on the surface
  * (a window larger than the surface is pinned to the top-left corner); in `"titlebar"` mode only
- * `grab`, measured from its top-left corner, must stay on it. Before the surface is measured only
+ * a `grab`-sized part of its top edge must stay on it, and it never goes above the top. Before the surface is measured only
  * the limits apply. Inputs must be finite.
  */
 export function clampRect(

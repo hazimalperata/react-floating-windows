@@ -152,7 +152,7 @@ export type WindowManagerOptions = {
    * as its grab area stays on the surface, so it can be dragged back. Default `"titlebar"`.
    */
   keepInBounds?: KeepInBounds;
-  /** The part of a window, from its top-left corner, that stays reachable in `"titlebar"` mode. */
+  /** The size of the part of a window's top edge that stays on the surface in `"titlebar"` mode. */
   grabArea?: Size;
   /** Snapping for all windows; each key left out keeps its default (see `DEFAULT_SNAP`). */
   snap?: Partial<SnapOptions>;

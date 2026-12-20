@@ -45,7 +45,7 @@ Every frame of one manager is portaled into one surface: `WindowManager.Boundary
 
 All rectangles are in CSS pixels from the top-left corner of the surface's padding box. If an ancestor is scaled, `useGesture` measures the ratio of `getBoundingClientRect().width` to `offsetWidth` when the press happens and divides pointer positions by it, so the window follows the pointer in its own pixels.
 
-`keepInBounds` is `"titlebar"` (the default: a window may leave as long as a `grabArea`, 64 by 32 by default, from its top-left corner stays inside, and never above the top) or `"full"` (the whole window stays inside). `reveal(id)` brings a normal window that sticks out fully back in. `minSize`, `maxSize` and `aspectRatio` limit a resize. `clampRect` in `src/core/geometry/clamp.ts` applies the mode and the limits.
+`keepInBounds` is `"titlebar"` (the default: a window may leave on the left, right and bottom as long as a `grabArea`-sized part, 64 by 32 by default, of its top edge stays inside, and never above the top) or `"full"` (the whole window stays inside). `reveal(id)` brings a normal window that sticks out fully back in. `minSize`, `maxSize` and `aspectRatio` limit a resize. `clampRect` in `src/core/geometry/clamp.ts` applies the mode and the limits.
 
 ## Order, focus and stages
 
@@ -73,4 +73,4 @@ Nothing reads `window`, `document` or storage during render. Creating a store is
 
 ## Decisions
 
-The reasons behind the larger choices are in [docs/adr](adr): [the split into core and React layer](adr/0001-core-and-react-split.md), [direct DOM writes during gestures](adr/0002-direct-dom-writes-during-gestures.md), [ESM only](adr/0003-esm-only.md), [one portaled surface](adr/0004-one-portaled-surface.md), [releases from a tag](adr/0005-releases-from-a-tag.md) [the unbundled build](adr/0006-unbundled-build-with-a-client-boundary.md) and [movable zone lines](adr/0008-movable-zone-lines.md).
+The reasons behind the larger choices are in [docs/adr](adr): [the split into core and React layer](adr/0001-core-and-react-split.md), [direct DOM writes during gestures](adr/0002-direct-dom-writes-during-gestures.md), [ESM only](adr/0003-esm-only.md), [one portaled surface](adr/0004-one-portaled-surface.md), [releases from a tag](adr/0005-releases-from-a-tag.md), [the unbundled build](adr/0006-unbundled-build-with-a-client-boundary.md) and [movable zone lines](adr/0008-movable-zone-lines.md).
