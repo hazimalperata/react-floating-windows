@@ -1,6 +1,6 @@
-import { NAME } from "../facts";
+import { Shell } from "./Shell";
 
-/** Direction 4: Night Editor. Replaced by the prototype. */
+/** Direction 4: Night Editor. Code on the left, the windows it makes on the right. */
 export function App() {
-  return <h1>{NAME}</h1>;
+  return <Shell />;
 }
