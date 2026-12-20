@@ -1,0 +1,215 @@
+name: Release
+
+# A pushed tag that starts with "v" publishes. A manual run (workflow_dispatch) is a dry run: it
+# runs the `build` job only, which builds, checks and uploads the tarball as an artifact, and
+# publishes nothing. How to release: docs/RELEASING.md.
+#
+# Two jobs, so that the one that can publish installs nothing from the registry:
+#   build    reads the repository, installs dependencies, runs every check (some of them install
+#            packages and run their install scripts), packs the tarball. It cannot publish.
+#   publish  can ask npm for a sign-in token (id-token: write) and write to the repository. It
+#            downloads the tarball that build made, checks that it is byte for byte the same file,
+#            and publishes it. No pnpm install, no dependency of the package is ever installed.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One release runs at a time, and a running release is never cancelled (a half published
+# release must not be). GitHub keeps one running and one waiting run per group, and a newer
+# waiting run replaces an older waiting one, so docs/RELEASING.md says to wait for a release to
+# finish before pushing the next tag.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      # Only a pushed tag publishes. Not the ref alone: a manual run can be started on a tag too.
+      # Written once, here; the publish job reads it from this job's outputs.
+      IS_RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    outputs:
+      release: ${{ env.IS_RELEASE }}
+      tarball: ${{ steps.pack.outputs.tarball }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The pnpm version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          # A release build does not restore a cache that other runs could have written.
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+
+      # Fails in seconds when the tag, package.json and CHANGELOG.md disagree, before the long
+      # checks. (The publish job runs it again.)
+      - name: Check the tag against package.json and CHANGELOG.md (pushed tag only)
+        if: env.IS_RELEASE == 'true'
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" notes.md
+
+      - run: pnpm check
+      - run: pnpm check:next
+
+      # `pnpm check` and `pnpm check:next` pack their own copies of the build to check them.
+      # The file packed here, from the same build, is the one that is uploaded and the one that
+      # the publish job publishes; its SHA-256 travels as a job output so that the publish job
+      # can prove it got the same bytes.
+      - name: Pack the tarball
+        id: pack
+        run: |
+          mkdir pack
+          pnpm pack --pack-destination pack
+          set -- pack/*.tgz
+          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+            echo "::error::Expected one tarball in pack/, found: $*"
+            exit 1
+          fi
+          sha256="$(sha256sum "$1" | cut -d ' ' -f 1)"
+          echo "$sha256  $1"
+          echo "tarball=$(basename "$1")" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tarball
+          path: pack/${{ steps.pack.outputs.tarball }}
+          if-no-files-found: error
+
+  # Runs for a pushed tag only; a manual run ends after `build`.
+  publish:
+    name: Publish (pushed tag only)
+    needs: build
+    # The build job's answer, and the same condition again, so that neither alone can publish.
+    if: needs.build.outputs.release == 'true' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # contents: write creates the GitHub release; id-token: write lets npm trust this run
+      # (Trusted Publishing and provenance). There is no npm token and no secret.
+      contents: write
+      id-token: write
+    steps:
+      # For scripts/release-notes.mjs, package.json and CHANGELOG.md, and so that the release can
+      # be made for this tag. The job token is not kept in the checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      # Trusted Publishing needs npm 11.5.1 or later. The npm that comes with Node 24 is used if
+      # it is new enough. Only when it is older is npm itself updated, because that is the one
+      # thing this job takes from the registry, and it must not take anything it can do without.
+      - name: Check the npm version, and update npm only if it is too old
+        run: |
+          version="$(npm --version)"
+          echo "npm $version, node $(node --version)"
+          if ! printf '%s\n' 11.5.1 "$version" | sort -V -C; then
+            echo "npm $version is older than 11.5.1, updating npm"
+            npm install -g npm@11
+            version="$(npm --version)"
+            echo "npm $version"
+            if ! printf '%s\n' 11.5.1 "$version" | sort -V -C; then
+              echo "::error::npm $version is older than 11.5.1, which Trusted Publishing needs."
+              exit 1
+            fi
+          fi
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tarball
+          path: artifact
+
+      # The file that is published must be the one that build checked and uploaded.
+      - name: Check that the tarball is the one the build job made
+        id: tarball
+        env:
+          TARBALL_NAME: ${{ needs.build.outputs.tarball }}
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          case "$TARBALL_NAME" in
+            *-"${GITHUB_REF_NAME#v}".tgz) ;;
+            *)
+              echo "::error::The tarball '$TARBALL_NAME' does not belong to the version of the tag $GITHUB_REF_NAME."
+              exit 1
+              ;;
+          esac
+          set -- artifact/*
+          if [ "$#" -ne 1 ] || [ ! -f "artifact/$TARBALL_NAME" ]; then
+            echo "::error::Expected only artifact/$TARBALL_NAME, found: $*"
+            exit 1
+          fi
+          if ! printf '%s' "$EXPECTED_SHA256" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "::error::The build job gave no valid SHA-256."
+            exit 1
+          fi
+          actual="$(sha256sum "artifact/$TARBALL_NAME" | cut -d ' ' -f 1)"
+          if [ "$actual" != "$EXPECTED_SHA256" ]; then
+            echo "::error::SHA-256 of the downloaded tarball is $actual, the build job made $EXPECTED_SHA256."
+            exit 1
+          fi
+          echo "SHA-256 matches: $actual"
+          # The leading "./" matters: npm reads "artifact/x.tgz" as a GitHub repository, not a file.
+          echo "path=./artifact/$TARBALL_NAME" >> "$GITHUB_OUTPUT"
+
+      # The dist-tag and the pre-release flag come from this run of the script, from the files of
+      # the tagged commit, not from the build job.
+      - name: Check the tag against package.json and CHANGELOG.md
+        id: notes
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" notes.md
+
+      - name: Publish to npm
+        env:
+          TARBALL: ${{ steps.tarball.outputs.path }}
+          DIST_TAG: ${{ steps.notes.outputs.dist-tag }}
+        # No token: npm signs in with the OIDC token of this run, and attaches provenance itself.
+        # A version number that is published is used up, so stop on anything unexpected first.
+        run: |
+          case "$DIST_TAG" in
+            latest | next) ;;
+            *)
+              echo "::error::The dist-tag is '$DIST_TAG', expected latest or next."
+              exit 1
+              ;;
+          esac
+          if [ -z "$TARBALL" ] || [ ! -f "$TARBALL" ]; then
+            echo "::error::The tarball '$TARBALL' does not exist."
+            exit 1
+          fi
+          npm publish "$TARBALL" --tag "$DIST_TAG"
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARBALL: ${{ steps.tarball.outputs.path }}
+          PRERELEASE: ${{ steps.notes.outputs.prerelease }}
+        run: |
+          if [ -z "$TARBALL" ] || [ ! -f "$TARBALL" ]; then
+            echo "::error::The tarball '$TARBALL' does not exist."
+            exit 1
+          fi
+          flags=()
+          if [ "$PRERELEASE" = "true" ]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" "$TARBALL" \
+            --title "v${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md \
+            --verify-tag \
+            "${flags[@]}"

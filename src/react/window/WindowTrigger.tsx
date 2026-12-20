@@ -1,0 +1,77 @@
+import { forwardRef, useCallback, useContext, type MouseEvent } from "react";
+import { getWindow, type WindowManagerState } from "../../core";
+import {
+  frameDomId,
+  hintOpener,
+  useManagerContext,
+  useWindowPartState,
+  WindowContext,
+  type WindowPartState,
+} from "../context";
+import { useRenderElement, type PartProps } from "../render";
+import { useStoreSelector } from "../useStoreSelector";
+import { buttonType } from "./attributes";
+
+export type WindowTriggerProps = PartProps<WindowPartState, "button"> & {
+  /** The window this button opens. Needed outside a `Window.Root`; inside one, default that window. */
+  windowId?: string;
+  /**
+   * `"open"` (default) opens the window, or brings it back if it is minimized, and focuses it.
+   * `"toggle"` also closes it when it is shown (open and not minimized).
+   */
+  action?: "open" | "toggle";
+};
+
+/**
+ * A button that opens (or toggles) a window. `aria-expanded` is true while the window is shown:
+ * open and not minimized.
+ */
+export const Trigger = forwardRef<HTMLElement, WindowTriggerProps>(function Trigger(
+  { windowId, action = "open", ...props },
+  ref,
+) {
+  const { store, surface, idPrefix, openerHints } = useManagerContext("Window.Trigger");
+  const inRoot = useContext(WindowContext);
+  const targetId = windowId ?? inRoot?.id;
+  if (targetId === undefined) {
+    throw new Error("Window.Trigger needs a windowId when it is used outside a <Window.Root>");
+  }
+  const state = useWindowPartState(targetId);
+  const registered = useStoreSelector(
+    store,
+    useCallback(
+      (snapshot: WindowManagerState) => getWindow(snapshot, targetId) !== undefined,
+      [targetId],
+    ),
+  );
+  const shown = state.open && state.stage !== "minimized";
+
+  const onClick = (event: MouseEvent<HTMLElement>) => {
+    const win = getWindow(store.getSnapshot(), targetId);
+    const isOpen = win?.open === true;
+    // The core's `toggle` rule: a minimized window is brought back, not closed.
+    const next = action === "toggle" ? !(isOpen && win.stage !== "minimized") : true;
+    // Focus comes back to this button when the window closes.
+    if (next && !isOpen) hintOpener(openerHints, targetId, event.currentTarget);
+    if (inRoot?.id === targetId) {
+      // Inside its own root the window decides: a controlled one only reports the request.
+      inRoot.requestOpen(next);
+    } else if (next) {
+      store.open(targetId);
+    } else {
+      store.close(targetId);
+    }
+  };
+
+  return useRenderElement("button", { ...props, ref }, state, {
+    props: {
+      type: buttonType(props.render),
+      // Only what is true: nothing for a window that does not exist, and a reference only
+      // while the window is shown (a minimized frame is hidden, or not there at all).
+      "aria-expanded": registered ? (shown ? "true" : "false") : undefined,
+      "aria-controls": shown && surface !== null ? frameDomId(idPrefix, targetId) : undefined,
+      onClick,
+    },
+    dataAttributes: { "data-open": state.open, "data-active": state.active },
+  });
+});

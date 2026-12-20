@@ -1,16 +1,36 @@
 {
-  "files": [],
   "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
+    "moduleResolution": "bundler",
+    "module": "esnext",
+    "target": "es2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
-    "ignoreDeprecations": "6.0",
-    "allowImportingTsExtensions": true
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"]
   },
-  "references": [
-    {
-      "path": "./tsconfig.app.json"
-    },
-    {
-      "path": "./tsconfig.node.json"
-    }
+  "include": [
+    "src",
+    "tests",
+    "dev",
+    "scripts",
+    "tsdown.config.ts",
+    "vitest.config.ts",
+    "vite.config.ts"
+  ],
+  // The examples and their two test files are checked by examples/tsconfig.json: they import a
+  // stylesheet and the package by its name, which the library source must not be able to do.
+  "exclude": [
+    "tests/next",
+    "tests/react/examples.test.tsx",
+    "tests/ssr/examples.test.tsx",
+    "node_modules",
+    "dist"
   ]
 }

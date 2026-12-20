@@ -1,0 +1,39 @@
+# Changelog
+
+Notable changes to react-floating-windows. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+Versions 0.x were published as `react-window-modals`.
+
+## [Unreleased]
+
+### Added
+
+- Unstyled compound parts: `WindowManager.Root`, `Boundary`, `Viewport` and `SnapPreview`, and `Window.Root`, `Trigger`, `Frame`, `Title`, `TitleBar`, `DragHandle`, `ResizeHandle`, `Close`, `Minimize`, `Maximize` and `Snap`. They render plain elements, and each takes a `render` prop to render your own.
+- Dragging a window by its handle, and resizing it from eight handles.
+- Moving and resizing with the keyboard.
+- Minimize, maximize and restore.
+- Snap zones with a preview while you drag, snapping to the edges of the surface and of other windows, and a snap grid.
+- Stacking order, windows that stay on top, and a key (F6 by default) that moves focus between windows.
+- Focus moves into a window when it opens and returns when it closes or minimizes; `initialFocus` and `finalFocus` change or turn this off.
+- Announcements for screen readers of moves, resizes, maximize, restore, minimize and snap, with texts you can translate through `labels`.
+- Layouts you can save, restore and control: `defaultLayout`, `layout` and `onLayoutChange`, `persist` to keep the arrangement in storage, and `forgetOnUnmount` and `forget` to drop a window's saved entry.
+- `tile` and `cascade` to arrange the open windows.
+- Hooks: `useWindow`, `useWindows` and `useWindowManager`.
+- A core entry, `react-floating-windows/core`, that works without a framework: `createWindowManager`, `parseLayout` and the geometry helpers.
+- Server rendering, and use of the parts from Server Components.
+- Support for React 18 and 19.
+
+### Changed
+
+- The package is now named `react-floating-windows`.
+- The package is ESM only, and needs Node 22.18 or later.
+- The React peer dependency is now React 18 or 19.
+- The API is new and does not match 0.x. See the [migration guide](https://github.com/hazimalperata/react-floating-windows/blob/main/docs/MIGRATION.md) for how to move over.
+
+### Removed
+
+- The components `WindowProvider` and `WindowWrapper`.
+- The hooks `useDraggableWindow` and `useResizableWindow`.
+- The exports `WindowDirections` and the types `WindowRefType`, `WindowConstrain`, `WindowResizeDirection`, `WindowPosition`, `WindowPositionInitialValue`, `InitialWindowPosition`, `WindowSize`, `WindowSizeInitialValue` and `InitialWindowSize`.
+
+[Unreleased]: https://github.com/hazimalperata/react-floating-windows/commits/main

@@ -1,9 +1,5 @@
-import { defineConfig } from "vite";
-import react, { reactCompilerPreset } from "@vitejs/plugin-react";
-import babel from "@rolldown/plugin-babel";
-
-// https://vite.dev/config/
-export default defineConfig({
-  plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
+// The playground: `pnpm dev` serves `dev/` and imports the library from `src/`.
+export default {
   root: "dev",
-});
+  clearScreen: false,
+};

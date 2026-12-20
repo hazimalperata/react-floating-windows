@@ -1,0 +1,223 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+  color: #222;
+  background: #e8e8e8;
+}
+
+/* The root renders no element of its own: its children are the page's layout. */
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
+.hint {
+  margin: 0;
+  padding: 6px 12px;
+  color: #555;
+  background: #f4f4f4;
+  border-bottom: 1px solid #d0d0d0;
+}
+
+.desk {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* A window: the library sets where it is; everything else is look. */
+.window {
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid #b8b8b8;
+  border-radius: 6px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.15);
+}
+
+.window[data-active] {
+  border-color: #6b6b6b;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+}
+
+.window[data-dragging],
+.window[data-resizing] {
+  opacity: 0.92;
+}
+
+.titlebar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 10px;
+  background: #f0f0f0;
+  border-bottom: 1px solid #d0d0d0;
+  border-radius: 5px 5px 0 0;
+  cursor: grab;
+  user-select: none;
+}
+
+.titlebar[data-dragging] {
+  cursor: grabbing;
+}
+
+.titlebar:focus-visible {
+  outline: 2px solid #3b6fd4;
+  outline-offset: -2px;
+}
+
+.title {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  background: #dcdcdc;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  padding: 10px;
+  overflow: auto;
+}
+
+.content textarea {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  font: inherit;
+}
+
+.content ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.menu-anchor {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 130px;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid #b8b8b8;
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.2);
+}
+
+.menu button {
+  padding: 4px 8px;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.menu button:hover,
+.menu button:focus-visible {
+  background: #e4e4e4;
+}
+
+.preview {
+  background: rgb(59 111 212 / 0.18);
+  border: 2px solid rgb(59 111 212 / 0.7);
+  border-radius: 6px;
+}
+
+.taskbar {
+  display: flex;
+  gap: 4px;
+  padding: 4px 8px;
+  background: #d8d8d8;
+  border-top: 1px solid #b8b8b8;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.task {
+  padding: 4px 12px;
+  font: inherit;
+  background: #f4f4f4;
+  border: 1px solid #b8b8b8;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.task[aria-pressed="true"] {
+  background: #fff;
+  border-color: #6b6b6b;
+}
+
+.task[data-minimized],
+.task[data-closed] {
+  color: #777;
+  background: #e4e4e4;
+}
+
+/* Motion is small and always optional. Only properties the library does not lock are animated. */
+@media (prefers-reduced-motion: no-preference) {
+  .preview {
+    transition:
+      left 150ms ease-out,
+      top 150ms ease-out,
+      width 150ms ease-out,
+      height 150ms ease-out;
+  }
+
+  .window[data-open] {
+    animation: window-in 140ms ease-out;
+  }
+
+  .icon-button,
+  .task {
+    transition: background-color 100ms;
+  }
+}
+
+@keyframes window-in {
+  from {
+    opacity: 0;
+  }
+}

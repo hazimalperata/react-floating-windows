@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Lint, types, the core, SSR and release-script tests, build, package checks, the README check
+  # and size. Everything in `pnpm check` except the browser tests, which have their own job below.
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      # A failure on one Node version must not hide whether the other one passes.
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The pnpm version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test:core
+      - run: pnpm test:ssr
+      - run: pnpm test:scripts
+      - run: pnpm build
+      - run: pnpm check:dist
+      - run: pnpm check:package
+      - run: pnpm check:readme
+      - run: pnpm size
+
+  # Real browsers (Chromium, Firefox, WebKit), against both React majors the package supports.
+  browser:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        react: [18, 19]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The lockfile pins React 19. For 18, swap it in without saving the change.
+      - if: matrix.react == 18
+        run: pnpm add -D react@18 react-dom@18 @types/react@18 @types/react-dom@18 --no-lockfile
+      # The types, the build and its declarations against React 18's types; the check job
+      # covers 19.
+      - if: matrix.react == 18
+        run: pnpm typecheck
+      - if: matrix.react == 18
+        run: pnpm build
+      - if: matrix.react == 18
+        run: pnpm check:dist
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - run: pnpm test:browser
+      - run: pnpm test:ssr
+
+  # The package inside a real Next.js app: the parts must work from a Server Component. Installs
+  # the app's dependencies from the npm registry, so it is slower than the other jobs.
+  next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm check:next

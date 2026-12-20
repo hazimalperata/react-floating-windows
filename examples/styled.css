@@ -1,0 +1,130 @@
+.desk {
+  height: 420px;
+  overflow: hidden;
+  background: #e9e9ec;
+  border-radius: 8px;
+}
+
+.window {
+  display: flex;
+  flex-direction: column;
+  color: #1d1d1f;
+  background: #fff;
+  border: 1px solid #c4c4c8;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+
+.window[data-active] {
+  border-color: #8a8a90;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.22);
+}
+
+.window[data-stage="maximized"],
+.window[data-stage="snapped"] {
+  border-radius: 0;
+}
+
+.titlebar {
+  display: flex;
+  align-items: center;
+  /* A corner resize handle covers 12px inside the frame: keep the buttons clear of it. */
+  padding: 4px 14px 4px 12px;
+  border-bottom: 1px solid #dcdce0;
+  cursor: grab;
+  user-select: none;
+}
+
+.titlebar[data-dragging] {
+  cursor: grabbing;
+}
+
+.titlebar:focus-visible {
+  outline: 2px solid #2f6fdb;
+  outline-offset: -2px;
+}
+
+.title {
+  flex: 1;
+  font-weight: 600;
+}
+
+.close {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.close:hover {
+  background: #e9e9ec;
+}
+
+.content {
+  flex: 1;
+  padding: 12px;
+  overflow: auto;
+}
+
+.preview {
+  background: rgb(47 111 219 / 0.15);
+  border: 2px solid rgb(47 111 219 / 0.6);
+  border-radius: 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .desk {
+    background: #1c1c1e;
+  }
+
+  .window {
+    color: #f2f2f7;
+    background: #2c2c2e;
+    border-color: #48484a;
+  }
+
+  .window[data-active] {
+    border-color: #8e8e93;
+    box-shadow: 0 10px 28px rgb(0 0 0 / 0.6);
+  }
+
+  .titlebar {
+    border-bottom-color: #48484a;
+  }
+
+  .close:hover {
+    background: #3a3a3c;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .window {
+    transition:
+      box-shadow 150ms ease-out,
+      border-color 150ms ease-out;
+  }
+
+  .window[data-open] {
+    animation: window-in 140ms ease-out;
+  }
+
+  .preview {
+    transition:
+      left 150ms ease-out,
+      top 150ms ease-out,
+      width 150ms ease-out,
+      height 150ms ease-out;
+  }
+}
+
+@keyframes window-in {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
