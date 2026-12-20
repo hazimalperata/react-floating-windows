@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 import type { BrowserCommand } from "vitest/node";
@@ -28,6 +29,19 @@ declare module "vitest/browser" {
   }
 }
 
+// The examples import the package by its name, as a consumer does; inside this repository the
+// name resolves to the source.
+const alias = [
+  {
+    find: /^react-floating-windows$/,
+    replacement: fileURLToPath(new URL("./src/index.ts", import.meta.url)),
+  },
+  {
+    find: /^react-floating-windows\/core$/,
+    replacement: fileURLToPath(new URL("./src/core/index.ts", import.meta.url)),
+  },
+];
+
 // BROWSERS=chromium,firefox limits the browser project to some engines. Default is all three.
 const browsers = (process.env.BROWSERS ?? "chromium,firefox,webkit")
   .split(",")
@@ -45,6 +59,7 @@ export default defineConfig({
         },
       },
       {
+        resolve: { alias },
         test: {
           name: "ssr",
           environment: "node",
@@ -54,6 +69,7 @@ export default defineConfig({
       {
         // Listed so that Vite does not optimize it mid-run and reload the page under a test.
         optimizeDeps: { include: ["axe-core"] },
+        resolve: { alias },
         test: {
           name: "browser",
           // Focus and the pointer are shared by every test page of one browser, and the tests

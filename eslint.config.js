@@ -29,6 +29,7 @@ export default defineConfig(
       "tests/react/**/*.{ts,tsx}",
       "tests/ssr/**/*.{ts,tsx}",
       "dev/**/*.{ts,tsx}",
+      "examples/**/*.{ts,tsx}",
     ],
     extends: [reactHooks.configs.flat.recommended],
   },

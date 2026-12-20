@@ -13,12 +13,17 @@
     "jsx": "react-jsx",
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": ["node", "vite/client"],
+    "paths": {
+      "react-floating-windows": ["./src/index.ts"],
+      "react-floating-windows/core": ["./src/core/index.ts"]
+    }
   },
   "include": [
     "src",
     "tests",
     "dev",
+    "examples",
     "scripts",
     "tsdown.config.ts",
     "vitest.config.ts",
