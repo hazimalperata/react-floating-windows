@@ -29,6 +29,9 @@ export default defineConfig({
         optimizeDeps: { include: ["axe-core"] },
         test: {
           name: "browser",
+          // Focus and the pointer are shared by every test page of one browser, and the tests
+          // assert on both. Files that ran side by side made a real click in Firefox stall.
+          fileParallelism: false,
           include: ["tests/react/**/*.test.{ts,tsx}"],
           browser: {
             enabled: true,
