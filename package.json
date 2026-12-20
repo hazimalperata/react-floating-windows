@@ -1,18 +1,18 @@
 {
-  "name": "react-window-modals",
+  "name": "react-floating-windows",
   "version": "0.2.0",
-  "description": "A flexible, customizable, and lightweight React library for creating draggable, resizable, and context-managed window modals.",
+  "description": "Movable, resizable, keyboard-accessible floating windows for React, unstyled, with a window manager.",
   "author": "hazimalperata",
   "license": "MIT",
   "private": false,
   "repository": {
     "type": "git",
-    "url": "https://github.com/hazimalperata/react-window-modals.git"
+    "url": "git+https://github.com/hazimalperata/react-floating-windows.git"
   },
   "bugs": {
-    "url": "https://github.com/hazimalperata/react-window-modals/issues"
+    "url": "https://github.com/hazimalperata/react-floating-windows/issues"
   },
-  "homepage": "https://github.com/hazimalperata/react-window-modals#readme",
+  "homepage": "https://github.com/hazimalperata/react-floating-windows#readme",
   "type": "module",
   "sideEffects": false,
   "packageManager": "pnpm@12.30.1",
@@ -20,7 +20,8 @@
     "node": ">=22.18"
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "exports": {
     ".": {
@@ -35,12 +36,16 @@
   },
   "keywords": [
     "react",
-    "modal",
-    "window",
+    "window manager",
+    "floating window",
     "draggable",
     "resizable",
-    "floating",
-    "react-component"
+    "headless",
+    "unstyled",
+    "accessibility",
+    "snap",
+    "desktop",
+    "multi-window"
   ],
   "scripts": {
     "dev": "vite",
@@ -56,7 +61,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.core.json",
     "check:dist": "node scripts/check-dist.mjs",
     "check:next": "node scripts/check-next.mjs",
-    "check:package": "publint && attw --pack . --profile esm-only",
+    "check:package": "publint && attw --pack . --profile esm-only && node scripts/check-pack.mjs",
     "size": "size-limit",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test:core && pnpm test:ssr && pnpm build && pnpm check:dist && pnpm check:package && pnpm size && pnpm test:browser"
   },

@@ -1,4 +1,4 @@
-import { Window, WindowManager } from "react-window-modals";
+import { Window, WindowManager } from "react-floating-windows";
 
 // No directive anywhere in this route: the parts are used straight from the package, in a
 // Server Component.

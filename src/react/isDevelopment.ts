@@ -1,5 +1,5 @@
 /** What every development warning of the package starts with. */
-export const LOG_PREFIX = "react-window-modals:";
+export const LOG_PREFIX = "react-floating-windows:";
 
 /**
  * Development builds only. A bundler replaces `process.env.NODE_ENV` with a literal; a page

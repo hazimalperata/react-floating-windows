@@ -165,7 +165,7 @@ export function App() {
   return (
     <WindowManager.Root
       snap={{ zones: true, edges: true, windows: true }}
-      persist={{ key: "react-window-modals:playground" }}
+      persist={{ key: "react-floating-windows:playground" }}
     >
       <p className="hint">
         Drag a title bar to an edge to snap. Focus a title bar: arrow keys move, Shift and arrows

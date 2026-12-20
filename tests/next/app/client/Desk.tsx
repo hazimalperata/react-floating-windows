@@ -1,6 +1,6 @@
 "use client";
 
-import { Window, WindowManager } from "react-window-modals";
+import { Window, WindowManager } from "react-floating-windows";
 
 export function Desk() {
   return (

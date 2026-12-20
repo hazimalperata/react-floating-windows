@@ -6,7 +6,7 @@ import { renderDesktop } from "./helpers";
 // This file runs the library as a production build does: its development checks are off.
 vi.mock("../../src/react/isDevelopment", () => ({
   isDevelopment: () => false,
-  LOG_PREFIX: "react-window-modals:",
+  LOG_PREFIX: "react-floating-windows:",
   warnOnce: () => undefined,
 }));
 

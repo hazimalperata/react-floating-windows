@@ -1,5 +1,5 @@
-import { Window, WindowManager, parseLayout } from "react-window-modals";
-import { resolveLength } from "react-window-modals/core";
+import { Window, WindowManager, parseLayout } from "react-floating-windows";
+import { resolveLength } from "react-floating-windows/core";
 
 // Both values are computed here, on the server: `parseLayout` from the main entry, which a
 // Server Component can import, and a geometry helper from the core entry, where they live.

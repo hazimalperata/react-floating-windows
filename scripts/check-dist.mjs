@@ -165,7 +165,7 @@ if (existsSync(entryFile) && existsSync(coreEntryFile)) {
     if (!wanted.includes(exportedName)) {
       errors.push(
         coreValues.has(exportedName)
-          ? `dist/index.js exports the core's ${exportedName}, which belongs to react-window-modals/core only`
+          ? `dist/index.js exports the core's ${exportedName}, which belongs to react-floating-windows/core only`
           : `dist/index.js exports ${exportedName}, which is not part of its API`,
       );
     }
@@ -252,7 +252,7 @@ if (existsSync(coreTypes) && existsSync(reactTypes) && existsSync(coreEntryFile)
 if (errors.length === 0) {
   const scratch = mkdtempSync(join(tmpdir(), "rwm-dist-"));
   try {
-    const packageDir = join(scratch, "node_modules/react-window-modals");
+    const packageDir = join(scratch, "node_modules/react-floating-windows");
     mkdirSync(join(scratch, "node_modules/@types"), { recursive: true });
     cpSync(dist, join(packageDir, "dist"), { recursive: true });
     cpSync(join(root, "package.json"), join(packageDir, "package.json"));
@@ -266,8 +266,8 @@ if (errors.length === 0) {
     writeFileSync(
       join(scratch, "consumer.ts"),
       [
-        'import { WindowManager, Window, useWindow, parseLayout } from "react-window-modals";',
-        'import { createWindowManager } from "react-window-modals/core";',
+        'import { WindowManager, Window, useWindow, parseLayout } from "react-floating-windows";',
+        'import { createWindowManager } from "react-floating-windows/core";',
         "export const parts = [WindowManager.Root, WindowManager.Boundary, Window.Root, Window.Frame];",
         "export const hooks = [useWindow, parseLayout, createWindowManager];",
         "",

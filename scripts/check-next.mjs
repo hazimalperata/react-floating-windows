@@ -248,7 +248,7 @@ async function main() {
   });
   const manifestPath = join(app, "package.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  manifest.dependencies["react-window-modals"] = `file:../pack/${tarball}`;
+  manifest.dependencies["react-floating-windows"] = `file:../pack/${tarball}`;
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   await run("npm install", 10 * 60_000, "npm", ["install", "--no-audit", "--no-fund"], {
     cwd: app,
@@ -273,7 +273,7 @@ async function main() {
   });
   const warnings = buildOutput
     .split(/\r?\n/)
-    .filter((line) => /warn|deprecat/i.test(line) && /react-window-modals/i.test(line));
+    .filter((line) => /warn|deprecat/i.test(line) && /react-floating-windows/i.test(line));
   if (warnings.length > 0)
     fail(`the build warns about the package:\n${warnings.join("\n")}`, buildOutput);
 
