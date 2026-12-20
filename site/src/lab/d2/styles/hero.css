@@ -1,0 +1,251 @@
+/* A-01: the sheet. Text in one layer, the live desk above it so a plate can overlap the headline. */
+
+.hero {
+  position: relative;
+  z-index: 2;
+  min-height: clamp(820px, 100vh, 1100px);
+  padding: 112px var(--side) 120px;
+}
+
+.hero__text {
+  position: relative;
+  max-width: 780px;
+}
+
+.hero__log {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 28px;
+  padding: 0;
+  color: var(--ink-2);
+  list-style: none;
+}
+
+.hero__log li {
+  line-height: 1.2;
+}
+
+.hero__log li:last-child {
+  color: var(--blue);
+}
+
+.hero__log span {
+  display: inline-block;
+}
+
+.hero__h1 {
+  margin: 0;
+  font-size: clamp(52px, 6.5vw, 100px);
+  font-weight: 700;
+  line-height: 0.97;
+  letter-spacing: -0.028em;
+  word-spacing: 0.07em;
+  text-wrap: balance;
+}
+
+.hero__h1 .hl-line {
+  padding-bottom: 0.08em;
+}
+
+:root[data-motion="on"] [data-phase="pre"] .hero__h1 {
+  visibility: hidden;
+}
+
+.hero__sub {
+  max-width: 44ch;
+  margin: 28px 0 28px;
+  color: var(--ink-2);
+  font-size: 19px;
+}
+
+.hero__hint {
+  margin: 18px 0 0;
+  max-width: 52ch;
+  color: var(--ink-2);
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+
+.hero__desk {
+  position: absolute;
+  inset: 64px 0 0 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.hero__boundary {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.xhair {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+  will-change: transform;
+}
+
+.xhair i {
+  position: absolute;
+  background: var(--blue);
+}
+
+.xhair i:nth-child(1) {
+  left: -15px;
+  top: 0;
+  width: 31px;
+  height: 1px;
+}
+
+.xhair i:nth-child(2) {
+  left: 0;
+  top: -15px;
+  width: 1px;
+  height: 31px;
+}
+
+.xhair span {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  padding: 2px 5px;
+  color: var(--blue);
+  font-size: 10px;
+  background: var(--paper);
+  white-space: nowrap;
+}
+
+/* install command */
+
+.install {
+  display: flex;
+  align-items: stretch;
+  max-width: 560px;
+  background: var(--surface);
+  border: 1px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.install__label {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.install__cmd {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 14px 16px;
+  font: 500 15px/1.2 var(--mono);
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+.install__prompt {
+  color: var(--blue);
+  margin-right: 10px;
+}
+
+.install__copy {
+  min-height: 0;
+  border-width: 0 0 0 1px;
+}
+
+.install[data-state="copied"] .install__copy {
+  color: var(--ink);
+  background: var(--orange);
+}
+
+/* phone */
+
+@media (max-width: 720px) {
+  .hero {
+    min-height: 0;
+    padding: 72px var(--side) 0;
+  }
+
+  .hero__log {
+    margin-bottom: 18px;
+    font-size: 11px;
+  }
+
+  .hero__h1 {
+    font-size: 44px;
+  }
+
+  .hero__sub {
+    margin: 18px 0 20px;
+    font-size: 17px;
+  }
+
+  .install {
+    flex-wrap: wrap;
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+
+  .install__label {
+    display: none;
+  }
+
+  .install__cmd {
+    flex: 1 1 100%;
+    padding: 12px 14px;
+    font-size: 13px;
+  }
+
+  .install__copy {
+    flex: 1 1 100%;
+    min-height: 40px;
+    justify-content: center;
+    border-width: 1px 0 0;
+  }
+
+  .hero__hint {
+    display: none;
+  }
+
+  /* the desk leaves the overlay and sits in the flow, full width */
+  .hero__desk {
+    position: relative;
+    inset: auto;
+    z-index: 3;
+    height: 440px;
+    margin: 36px calc(var(--side) * -1) 0;
+    background-color: var(--sheet);
+    background-image:
+      linear-gradient(var(--grid-1) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-1) 1px, transparent 1px);
+    background-size: 8px 8px;
+    border-top: 1px solid var(--ink);
+    border-bottom: 1px solid var(--ink);
+    pointer-events: auto;
+    overflow: hidden;
+  }
+
+  .hero__boundary {
+    overflow: hidden;
+  }
+
+  .hero__phonebar {
+    display: flex;
+  }
+}
+
+.hero__phonebar {
+  display: none;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px var(--side);
+  color: var(--ink-2);
+  font-size: 11px;
+}
