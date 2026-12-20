@@ -80,7 +80,7 @@ export function WindowRoot({
   onStageChange,
   children,
 }: WindowRootProps) {
-  const { store, checkLayout } = useManagerContext("Window.Root");
+  const { store } = useManagerContext("Window.Root");
 
   // Limits, pin, title and snap: configured by value after registration, and given to
   // `register` as they are at that moment so the first rectangle already respects them.
@@ -96,7 +96,6 @@ export function WindowRoot({
     onRectChangeEnd,
     onStageChange,
     forgetOnUnmount,
-    checkLayout,
     initialOpen: open ?? defaultOpen ?? false,
     position: defaultPosition,
     size: defaultSize,
@@ -110,7 +109,6 @@ export function WindowRoot({
       onRectChangeEnd,
       onStageChange,
       forgetOnUnmount,
-      checkLayout,
       initialOpen: open ?? defaultOpen ?? false,
       position: defaultPosition,
       size: defaultSize,
@@ -165,12 +163,7 @@ export function WindowRoot({
         // After the commit, not now: StrictMode's second effect run and a window that mounts
         // again with the same id in the same commit register before this runs, and `forget`
         // leaves a registered id alone. Only a window that really went away is forgotten.
-        const { checkLayout: check } = latest.current;
-        queueMicrotask(() => {
-          store.forget(id);
-          // Forgetting notifies nobody, so the saved layout is brought up to date by hand.
-          check();
-        });
+        queueMicrotask(() => store.forget(id));
       }
     };
   }, [store, id]);

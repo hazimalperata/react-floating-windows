@@ -198,16 +198,20 @@ export function createLayoutSync(): LayoutSync {
           queueMicrotask(() => {
             if (generation !== mine) return;
             leaving = false;
-            const layout = next.getLayout();
-            if (
-              layout.activeId === null &&
-              before !== null &&
-              layout.windows[before] !== undefined
-            ) {
-              layout.activeId = before;
+            try {
+              const layout = next.getLayout();
+              if (
+                layout.activeId === null &&
+                before !== null &&
+                layout.windows[before] !== undefined
+              ) {
+                layout.activeId = before;
+              }
+              commit(layout);
+            } finally {
+              // Also when the consumer's callback throws.
+              store = null;
             }
-            commit(layout);
-            store = null;
           }),
         );
       };
@@ -224,6 +228,10 @@ export function createLayoutSync(): LayoutSync {
       parentText = canonical(layout, version);
       if (parentText === JSON.stringify(current.getLayout())) return;
       current.setLayout(layout);
+      // The store stays quiet when it only remembers entries of windows that are not mounted, or
+      // when its adjusted result is what it held already; the storage and the parent still have
+      // to hear of it.
+      schedule();
     },
     check,
   };

@@ -219,7 +219,6 @@ export function WindowManagerRoot({
       announce,
       helpId,
       idPrefix,
-      checkLayout: sync.check,
     }),
     [
       store,
@@ -233,7 +232,6 @@ export function WindowManagerRoot({
       announce,
       helpId,
       idPrefix,
-      sync,
     ],
   );
 

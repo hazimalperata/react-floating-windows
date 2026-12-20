@@ -546,6 +546,55 @@ describe("what the manager makes of a controlled layout", () => {
     expect((onChange.mock.calls[0]?.[0] as Layout).windows.a?.rect.x).toBeLessThanOrEqual(500);
   });
 
+  test("a prop that only adds an entry for a window not mounted yet is saved", async () => {
+    let setParent: (layout: Layout) => void = () => undefined;
+    function Parent() {
+      const [layout, setLayout] = useState(
+        layoutOf({ a: { x: 10, y: 20, width: 300, height: 200 } }),
+      );
+      useLayoutEffect(() => {
+        setParent = setLayout;
+      }, []);
+      return <Owned layout={layout} persist={{ key: KEY }} />;
+    }
+    await renderApp(<Parent />);
+    await vi.waitFor(() => expect(frameOf("a").style.getPropertyValue("--window-x")).toBe("10px"));
+    flushSync(() =>
+      setParent(
+        layoutOf({
+          a: { x: 10, y: 20, width: 300, height: 200 },
+          ghost: { x: 50, y: 60, width: 200, height: 100 },
+        }),
+      ),
+    );
+    // No window with that id exists: the store only remembers it, and tells nobody.
+    await vi.waitFor(() =>
+      expect(Object.keys(saved()?.windows ?? {}).sort()).toEqual(["a", "ghost"]),
+    );
+  });
+
+  test("a prop whose adjusted form is what the store already holds is still reported adjusted", async () => {
+    const onChange = vi.fn();
+    let setParent: (layout: Layout) => void = () => undefined;
+    function Parent() {
+      // 500 is the furthest right a 300 wide window goes on an 800 wide surface.
+      const [layout, setLayout] = useState(
+        layoutOf({ a: { x: 500, y: 20, width: 300, height: 200 } }),
+      );
+      useLayoutEffect(() => {
+        setParent = setLayout;
+      }, []);
+      return <Owned layout={layout} onLayoutChange={onChange} />;
+    }
+    await renderApp(<Parent />);
+    await vi.waitFor(() => expect(frameOf("a").style.getPropertyValue("--window-x")).toBe("500px"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onChange).not.toHaveBeenCalled();
+    flushSync(() => setParent(layoutOf({ a: { x: 2000, y: 20, width: 300, height: 200 } })));
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+    expect((onChange.mock.calls[0]?.[0] as Layout).windows.a?.rect.x).toBe(500);
+  });
+
   test("a user change in the same task as a prop application is reported", async () => {
     const store = createWindowManager();
     const onChange = vi.fn();
