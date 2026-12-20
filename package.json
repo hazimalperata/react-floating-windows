@@ -62,8 +62,9 @@
     "check:dist": "node scripts/check-dist.mjs",
     "check:next": "node scripts/check-next.mjs",
     "check:package": "publint && attw --pack . --profile esm-only && node scripts/check-pack.mjs",
+    "check:readme": "node scripts/check-readme.mjs",
     "size": "size-limit",
-    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test:core && pnpm test:ssr && pnpm build && pnpm check:dist && pnpm check:package && pnpm size && pnpm test:browser"
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test:core && pnpm test:ssr && pnpm build && pnpm check:dist && pnpm check:package && pnpm check:readme && pnpm size && pnpm test:browser"
   },
   "dependencies": {},
   "peerDependencies": {

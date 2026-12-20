@@ -39,6 +39,7 @@ jobs:
       - run: pnpm build
       - run: pnpm check:dist
       - run: pnpm check:package
+      - run: pnpm check:readme
       - run: pnpm size
 
   # Real browsers (Chromium, Firefox, WebKit), against both React majors the package supports.

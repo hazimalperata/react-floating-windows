@@ -1,0 +1,241 @@
+// Keeps the documentation honest. In README.md, and in docs/MIGRATION.md when it exists:
+//   - a fenced `ts`, `tsx` or `css` block preceded by `<!-- example: <path> -->` must be equal to
+//     that file (line endings normalized, one trailing newline ignored), and a `tsx` block with
+//     no such line fails;
+//   - every relative link and every example path points to a file that exists, and every
+//     `#anchor` to a heading of the same file.
+// In README.md only:
+//   - every part written as `WindowManager.X` or `Window.X` exists in the parts file of that
+//     namespace, and every part those files export is written somewhere;
+//   - every hook the entry exports (a name that starts with `use`) is mentioned.
+// Node standard library only. Prints every problem, then exits non-zero if there was one.
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+// Files that a later piece of the documentation adds: a link to one of them is allowed to
+// dangle until then. Nothing else may.
+const NOT_WRITTEN_YET = new Set(["docs/MIGRATION.md", "docs/ARCHITECTURE.md", "CONTRIBUTING.md"]);
+
+const CHECKED_LANGUAGES = new Set(["ts", "tsx", "css"]);
+const MARKER = /^<!--\s*example:\s*(\S+)\s*-->$/;
+
+const problems = [];
+const notes = [];
+
+const posix = (path) => path.split("\\").join("/");
+const normalize = (text) => text.replace(/\r\n?/g, "\n");
+const read = (path) => normalize(readFileSync(path, "utf8"));
+const shorten = (text) => (text.length > 70 ? `${text.slice(0, 67)}...` : text);
+
+/** Splits a document into its fenced blocks and the lines outside them. */
+function parse(text, file) {
+  const lines = text.split("\n");
+  const blocks = [];
+  const prose = [];
+  let open = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (open === null) {
+      const fence = /^\s{0,3}(`{3,}|~{3,})\s*([^\s`]*)/.exec(line);
+      if (fence === null) {
+        prose.push({ line: i + 1, text: line });
+        continue;
+      }
+      open = { marks: fence[1], language: fence[2], start: i + 1, body: [] };
+    } else if (
+      new RegExp(`^\\s{0,3}${open.marks[0]}{${open.marks.length},}\\s*$`).test(line ?? "")
+    ) {
+      blocks.push({ ...open, end: i + 1 });
+      open = null;
+    } else {
+      open.body.push(line);
+    }
+  }
+  if (open !== null) {
+    problems.push({ file, line: open.start, message: "a code block is never closed" });
+  }
+  return { lines, blocks, prose };
+}
+
+/** The GitHub id of a heading, for `#anchor` links. */
+function slug(heading) {
+  return heading
+    .trim()
+    .toLowerCase()
+    .replace(/`/g, "")
+    .replace(/[^\p{L}\p{N} _-]/gu, "")
+    .replace(/ /g, "-");
+}
+
+function checkDocument(file, { checkNames }) {
+  const path = join(root, file);
+  const text = read(path);
+  const { lines, blocks, prose } = parse(text, file);
+  const fail = (line, message) => problems.push({ file, line, message });
+
+  // Example blocks.
+  const inBlock = new Set();
+  for (const block of blocks) for (let n = block.start; n <= block.end; n++) inBlock.add(n);
+
+  const markerBefore = (startLine) => {
+    for (let n = startLine - 2; n >= 0; n--) {
+      const line = lines[n].trim();
+      if (line === "") continue;
+      const match = MARKER.exec(line);
+      return match === null ? null : { path: match[1], line: n + 1 };
+    }
+    return null;
+  };
+
+  const used = new Set();
+  for (const block of blocks) {
+    const language = block.language.toLowerCase();
+    if (!CHECKED_LANGUAGES.has(language)) continue;
+    const marker = markerBefore(block.start);
+    if (marker === null) {
+      if (language === "tsx") {
+        fail(
+          block.start,
+          'the tsx block has no "<!-- example: <path> -->" line before it. Every tsx block shows a tested file from examples/.',
+        );
+      }
+      continue;
+    }
+    used.add(marker.line);
+    const exampleFile = join(root, marker.path);
+    if (!existsSync(exampleFile)) {
+      fail(marker.line, `the example file ${marker.path} does not exist`);
+      continue;
+    }
+    const expected = read(exampleFile).replace(/\n$/, "").split("\n");
+    const found = block.body;
+    const count = Math.max(expected.length, found.length);
+    for (let n = 0; n < count; n++) {
+      if (expected[n] === found[n]) continue;
+      fail(
+        block.start,
+        `the ${language} block after "<!-- example: ${marker.path} -->" is not equal to ${marker.path}. ` +
+          `First difference at line ${n + 1} of the block: the file has ` +
+          `${expected[n] === undefined ? "no such line" : JSON.stringify(shorten(expected[n]))}, ` +
+          `the document has ${found[n] === undefined ? "no such line" : JSON.stringify(shorten(found[n]))}`,
+      );
+      break;
+    }
+  }
+  // A marker that no block follows would silently check nothing.
+  lines.forEach((line, n) => {
+    if (inBlock.has(n + 1)) return;
+    const match = MARKER.exec(line.trim());
+    if (match === null || used.has(n + 1)) return;
+    fail(n + 1, `"<!-- example: ${match[1]} -->" is not followed by a ts, tsx or css block`);
+  });
+
+  // Links and anchors, outside code blocks.
+  const anchors = new Set();
+  const seen = new Map();
+  for (const { text: line } of prose) {
+    const heading = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
+    if (heading === null) continue;
+    const base = slug(heading[1]);
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    anchors.add(count === 0 ? base : `${base}-${count}`);
+  }
+  for (const { line, text: content } of prose) {
+    const withoutCode = content.replace(/`[^`]*`(?!\()/g, (span) => " ".repeat(span.length));
+    for (const match of withoutCode.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+      const target = match[1];
+      if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
+      if (target.startsWith("#")) {
+        if (!anchors.has(target.slice(1))) fail(line, `the link ${target} matches no heading`);
+        continue;
+      }
+      const [pathPart] = target.split("#");
+      const linked = posix(relative(root, resolve(dirname(path), decodeURIComponent(pathPart))));
+      if (existsSync(join(root, linked))) continue;
+      if (NOT_WRITTEN_YET.has(linked)) {
+        notes.push(`${file}:${line}: ${linked} is linked and not written yet`);
+        continue;
+      }
+      fail(line, `the link ${target} points to ${linked}, which does not exist`);
+    }
+  }
+
+  if (!checkNames) return;
+
+  // Parts and hooks.
+  const partNames = (namespace, sourceFile) => {
+    const source = read(join(root, sourceFile));
+    const names = new Set();
+    for (const exported of source.matchAll(/^export \{([^}]*)\}/gm)) {
+      for (const item of exported[1].split(",")) {
+        const name = item
+          .trim()
+          .split(/\s+as\s+/)
+          .pop();
+        if (name) names.add(name);
+      }
+    }
+    return { namespace, names };
+  };
+  const namespaces = [
+    partNames("WindowManager", "src/react/manager/parts.ts"),
+    partNames("Window", "src/react/window/parts.ts"),
+  ];
+  const written = new Set();
+  for (const { line, text: content } of [...prose, ...blocks.flatMap(inBlockLines)]) {
+    for (const match of content.matchAll(/\b(WindowManager|Window)\.([A-Z][A-Za-z]*)\b/g)) {
+      const known = namespaces.find((entry) => entry.namespace === match[1]);
+      written.add(`${match[1]}.${match[2]}`);
+      if (!known?.names.has(match[2])) {
+        fail(line, `${match[0]} is not a part: it is not exported from the ${match[1]} namespace`);
+      }
+    }
+  }
+  for (const { namespace, names } of namespaces) {
+    for (const name of names) {
+      if (!written.has(`${namespace}.${name}`)) {
+        fail(1, `the part ${namespace}.${name} exists and the document never mentions it`);
+      }
+    }
+  }
+
+  const entry = read(join(root, "src/index.ts"));
+  const hooks = new Set();
+  for (const exported of entry.matchAll(/^export \{([^}]*)\}/gm)) {
+    for (const item of exported[1].split(",")) {
+      const name = item
+        .trim()
+        .split(/\s+as\s+/)
+        .pop();
+      if (name?.startsWith("use")) hooks.add(name);
+    }
+  }
+  for (const hook of hooks) {
+    if (!new RegExp(`\\b${hook}\\b`).test(text)) {
+      fail(1, `the hook ${hook} is exported and the document never mentions it`);
+    }
+  }
+}
+
+function inBlockLines(block) {
+  return block.body.map((text, n) => ({ line: block.start + 1 + n, text }));
+}
+
+checkDocument("README.md", { checkNames: true });
+if (existsSync(join(root, "docs/MIGRATION.md"))) {
+  checkDocument("docs/MIGRATION.md", { checkNames: false });
+}
+
+for (const note of notes) console.log(`note: ${note}`);
+if (problems.length > 0) {
+  for (const { file, line, message } of problems) {
+    console.error(`${file ?? "?"}:${line}: ${message}`);
+  }
+  console.error(`\ncheck-readme: ${problems.length} problem${problems.length === 1 ? "" : "s"}`);
+  process.exit(1);
+}
+console.log("check-readme: the documentation matches the examples, the links and the exports");
