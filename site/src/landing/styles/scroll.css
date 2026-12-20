@@ -23,40 +23,37 @@
       animation-range: entry 0% entry 100%;
     }
 
+    /* Every card drops straight down, and a later card drops further than an earlier one. The
+       list wraps differently at every width, so which cards are neighbours is not known here:
+       with these two rules the gap between any two cards can only grow while they move. The
+       tilt is small enough that a wide card's corners stay inside the row gap. */
     .badge:nth-child(1) {
-      --fx: 12px;
-      --fy: 70px;
-      --fr: -5deg;
+      --fy: 40px;
+      --fr: -2deg;
     }
     .badge:nth-child(2) {
-      --fx: 6px;
-      --fy: 50px;
-      --fr: 4deg;
+      --fy: 46px;
+      --fr: 2deg;
     }
     .badge:nth-child(3) {
-      --fx: 0px;
-      --fy: 80px;
-      --fr: -3deg;
+      --fy: 52px;
+      --fr: -1.5deg;
     }
     .badge:nth-child(4) {
-      --fx: 0px;
-      --fy: 45px;
-      --fr: 5deg;
+      --fy: 58px;
+      --fr: 2deg;
     }
     .badge:nth-child(5) {
-      --fx: -6px;
-      --fy: 70px;
-      --fr: -4deg;
+      --fy: 64px;
+      --fr: -2deg;
     }
     .badge:nth-child(6) {
-      --fx: -12px;
-      --fy: 55px;
-      --fr: 3deg;
+      --fy: 70px;
+      --fr: 1.5deg;
     }
     .badge:nth-child(7) {
-      --fx: 6px;
-      --fy: 40px;
-      --fr: -6deg;
+      --fy: 76px;
+      --fr: -2deg;
     }
 
     /* The shapes on every mat drift against the scroll, each at its own speed, so the floor has
@@ -93,7 +90,7 @@
 
 @keyframes badge-fan {
   from {
-    translate: var(--fx) var(--fy);
+    translate: 0 var(--fy);
     rotate: var(--fr);
     scale: 0.96;
   }
