@@ -439,7 +439,7 @@ packages:
       react: ^19.3.1
 
   react-window-modals@file:vendor/react-floating-windows-lab.tgz:
-    resolution: {integrity: sha512-98ipMUdTCSf8MFJoqevScWY5VYckMKFq8GBA+8tEoC9KvIs8GGbcyCBzULI8e2WhfKCnihL96ArdiJp+fURjIQ==, tarball: file:vendor/react-floating-windows-lab.tgz}
+    resolution: {integrity: sha512-RUkcnc4Xa/C5+I+ensY7By5CikpWyuVFbB96qZ8vCNQagNVuRhX/CzFAG0DKd12362wDcngzEL7KESL0PHWSOA==, tarball: file:vendor/react-floating-windows-lab.tgz}
     version: 0.2.0
     engines: {node: '>=22.18'}
     peerDependencies:

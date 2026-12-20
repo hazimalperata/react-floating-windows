@@ -183,8 +183,7 @@ function Taskbar() {
           aria-pressed={win.isActive}
           data-closed={win.isOpen ? undefined : ""}
           onClick={() => {
-            if (!win.isOpen) manager.open(win.id);
-            else manager.activate(win.id);
+            manager.open(win.id);
           }}
         >
           {win.title ?? win.id}

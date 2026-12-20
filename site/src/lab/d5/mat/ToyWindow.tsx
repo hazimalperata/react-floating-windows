@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef } from "react";
 import {
   Window,
-  dropTargetAt,
   useWindowManager,
   type Rect,
   type ResizeDirection,
   type Stage,
 } from "react-floating-windows";
+import { dropTargetAt } from "react-floating-windows/core";
 import { Glyph } from "../ui/icons";
 import { createThrower, type Thrower } from "../physics/throw";
 import { squash, squashTarget } from "../physics/squash";

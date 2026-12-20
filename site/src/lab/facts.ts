@@ -33,9 +33,9 @@ export const NUMBERS = {
   reactVersions: "React 18 and 19",
   engines: "Chromium, Firefox and WebKit",
   /** min + gzip, React and React DOM excluded, measured by the project's size check. */
-  reactEntryKb: 19.07,
+  reactEntryKb: 20.84,
   /** The framework-free core on its own, min + gzip. */
-  coreEntryKb: 9.32,
+  coreEntryKb: 9.33,
   dragThresholdPx: 3,
   defaultKeyboardStepPx: 16,
   snapThresholdPx: 12,
@@ -206,7 +206,7 @@ function Taskbar() {
         <button
           key={win.id}
           aria-pressed={win.isActive}
-          onClick={() => manager.activate(win.id)}
+          onClick={() => manager.open(win.id)}
         >
           {win.title ?? win.id}
         </button>
