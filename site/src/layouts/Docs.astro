@@ -5,6 +5,10 @@ import "@fontsource-variable/jetbrains-mono/wght.css";
 import "../styles/tokens.css";
 import "../styles/docs.css";
 import "../styles/docs-code.css";
+// The text fonts are fetched with the page, not after the styles: a late swap moves wide tables.
+import unbounded from "@fontsource-variable/unbounded/files/unbounded-latin-wght-normal.woff2?url";
+import familjen from "@fontsource-variable/familjen-grotesk/files/familjen-grotesk-latin-wght-normal.woff2?url";
+import mono from "@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?url";
 import { getCollection } from "astro:content";
 import Footer from "../components/Footer.astro";
 import OnThisPage from "../components/OnThisPage.astro";
@@ -41,14 +45,19 @@ const next = pages[at + 1];
   description={description}
   path={`docs/${slug === "" ? "" : `${slug}/`}`}
 >
+  <Fragment slot="head">
+    {[unbounded, familjen, mono].map((href) => (
+      <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />
+    ))}
+  </Fragment>
   <a class="skip-link" href="#content">
     Skip to the page
   </a>
   <TopBar />
   <div class="docs">
-    <aside class="docs__side">
+    <div class="docs__side">
       <SideNav pages={pages} current={slug} />
-    </aside>
+    </div>
     <main class="docs__main" id="content" data-pagefind-body>
       <p class="kicker kicker--yellow">Docs</p>
       <h1 class="docs__title">{title}</h1>
@@ -57,9 +66,9 @@ const next = pages[at + 1];
       </div>
       <PrevNext previous={previous} next={next} />
     </main>
-    <aside class="docs__aside">
+    <div class="docs__aside">
       <OnThisPage headings={headings} />
-    </aside>
+    </div>
   </div>
   <Footer />
 </Base>

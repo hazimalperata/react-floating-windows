@@ -4,6 +4,8 @@
 
 Floating windows for React: draggable, resizable, snappable and usable from the keyboard, managed together. The parts have no styles of their own, and the window manager underneath works without React.
 
+Documentation and live examples: https://hazimalperata.github.io/react-floating-windows/
+
 ## What it does
 
 - **Drag and resize.** Drag a window by its title bar and resize it from any of eight edges and corners. Mouse, touch and pen all work.

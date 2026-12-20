@@ -186,6 +186,24 @@ test("the first Dress-up skin looks different from the page's own windows", asyn
   expect(b.radius).not.toBe(a.radius);
 });
 
+// The control for the test below: it would also pass if nothing on the page ever animated.
+test("with motion on, scrolling the page starts animations", async ({ page, isMobile }) => {
+  test.skip(isMobile === true, "desktop width only");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(BASE_PATH, { waitUntil: "load" });
+  await expect(page.locator("[data-window]").first()).toBeVisible();
+  await page.evaluate(async () => {
+    const wait = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    const height = document.documentElement.scrollHeight;
+    for (let y = 0; y <= height; y += 400) {
+      window.scrollTo(0, y);
+      await wait();
+    }
+  });
+  const running = await page.evaluate(() => document.getAnimations().length);
+  expect(running).toBeGreaterThan(0);
+});
+
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 

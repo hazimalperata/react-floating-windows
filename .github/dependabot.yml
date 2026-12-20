@@ -11,6 +11,7 @@ updates:
     directories:
       - /
       - /tests/next
+      - /site
     schedule:
       interval: monthly
     groups:

@@ -22,9 +22,15 @@ pnpm check:package                # publint, attw and the contents of the packed
 pnpm check:readme                 # README and docs/MIGRATION.md against examples/ and the code
 pnpm size                         # size-limit
 pnpm check:next                   # a Next.js app built from the packed tarball; network, minutes
+
+cd site && pnpm install           # the documentation site is its own package
+cd site && pnpm dev               # on port 4340
+cd site && pnpm check             # generate, format, types, unit tests, facts, build, links, browser tests; needs the root built
 ```
 
 CI runs everything in `pnpm check` from `lint` to `size` (that includes `test:scripts` and `check:readme`) on Node 22 and 24, the browser tests on React 18 and 19, and `check:next` as its own job. A pushed tag that starts with `v` starts `.github/workflows/release.yml`, so never push one unless the maintainer asked for it. It has two jobs: `build` runs `pnpm check` and `pnpm check:next` and packs the tarball, and `publish`, which installs nothing from the registry, publishes that tarball to npm and creates the GitHub release. A manual run of that workflow runs `build` only and publishes nothing. See [docs/RELEASING.md](docs/RELEASING.md).
+
+The site in `site/` has its own `pnpm check`, which CI runs as the `site` job on every pull request and push (Chromium only). A push to `main` starts `.github/workflows/pages.yml`, which builds the site and publishes it to GitHub Pages, so a change to `main` is a change to the public site ([ADR 0007](docs/adr/0007-the-site-is-generated-from-the-readme.md)).
 
 ## Rules that are easy to break
 
@@ -40,6 +46,7 @@ CI runs everything in `pnpm check` from `lint` to `size` (that includes `test:sc
 10. **The old package name, `react-window-modals`, appears only where 0.x is discussed, checked or deprecated:** `CHANGELOG.md`, `docs/MIGRATION.md`, the migration section of `README.md`, `docs/RELEASING.md` (deprecating the old package), `docs/adr/0005-releases-from-a-tag.md`, this rule, and the legacy check in `scripts/check-readme.mjs`.
 11. **Code in the README and in `docs/MIGRATION.md` is an example file.** A block of code is preceded by `<!-- example: examples/<file> -->` and must equal that file. Change the example, then the document. Two other markers exist: `<!-- snippet -->` (README and guide) for a few words of code that cannot be a file, to be kept to a minimum, and `<!-- legacy -->` (`docs/MIGRATION.md` only) for 0.x code that is shown and never run, which must import from the old package and must not mention the new one. `pnpm check:readme` checks it, along with links and part names.
 12. **React stays within the Rules of React.** `eslint-plugin-react-hooks` 7 runs the compiler rules in `pnpm lint`: no ref reads or writes during render, no state set in an effect to derive a value.
+13. **Documentation text is changed in `README.md` or `docs/MIGRATION.md`, never in `site/src/content/docs`.** Those pages are generated, are not committed, and are overwritten on every build. Which section makes which page is in `site/docs.map.mjs`. Every number the site shows comes from `site/src/landing/facts.ts`, and `site`'s `pnpm check` fails when its sizes differ from `pnpm size`.
 
 ## Where things are
 
@@ -69,6 +76,7 @@ CI runs everything in `pnpm check` from `lint` to `size` (that includes `test:sc
 | What the packages export                                        | `src/index.ts`, `src/core/index.ts`                                                                    |
 | The build and its client boundary                               | `tsdown.config.ts`, `scripts/check-dist.mjs`                                                           |
 | Code shown in the README                                        | `examples/`                                                                                            |
+| The documentation site, its pages and its checks                | `site/` (the page map is `site/docs.map.mjs`, the generator `site/scripts/generate-docs.mjs`)          |
 
 ## Testing
 

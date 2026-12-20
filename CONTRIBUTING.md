@@ -38,6 +38,21 @@ Also:
 - If users will notice the change, add a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
 - Do not add a runtime dependency.
 
+## The documentation site
+
+The site is in `site/`. It is its own package with its own lockfile, and the root's lint, format and type checks ignore it. The documentation pages are generated from the README and `docs/MIGRATION.md`, so change the text there; the live examples are the files in `examples/`. Both are read from the repository root, so the library, the README and the examples you see on the site are the ones in your checkout.
+
+```sh
+pnpm build                 # at the root, once: the checks compare the site's sizes with dist/
+cd site
+pnpm install
+pnpm exec playwright install chromium
+pnpm dev                   # http://localhost:4340/react-floating-windows/
+pnpm check                 # everything CI runs for the site
+```
+
+`pnpm check` in `site/` generates the pages, checks formatting and types, runs the unit tests, compares the sizes the site and the README state with `pnpm size`, builds the site, checks every link and anchor in the build, and runs the browser tests (Chromium) including an accessibility scan. `pnpm format` in `site/` writes the formatting.
+
 ## What to know about the code
 
 [AGENTS.md](AGENTS.md) lists the rules that are easy to break, and they apply to people too. The most important ones: the core has no React and no DOM, and React never renders during a drag. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the two layers fit together, and [docs/adr](docs/adr) holds the reasons behind the larger decisions.

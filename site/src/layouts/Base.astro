@@ -39,6 +39,7 @@ const imageUrl = new URL(`${base}/${image}`, Astro.site);
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={imageUrl} />
+    <slot name="head" />
     <script is:inline>
       // The motion gate sets `data-motion` on the root element, and the styles depend on it. It is
       // inline so it has run before the first paint: a deferred module could run after it, and the

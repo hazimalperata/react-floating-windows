@@ -407,12 +407,14 @@ for (const width of [320, 360, 375, 390]) {
       const page = await context.newPage();
       await page.goto(`${baseURL}${path}`, { waitUntil: "load" });
       const bar = page.getByRole("navigation", { name: "Project" });
-      const boxes = await bar.locator("a, button, .topbar__name").evaluateAll((items) =>
-        items.map((item) => {
-          const box = item.getBoundingClientRect();
-          return { top: Math.round(box.top), right: box.right, height: box.height };
-        }),
-      );
+      const boxes = await bar
+        .locator("a, button, .topbar__name, .topbar-docs__name")
+        .evaluateAll((items) =>
+          items.map((item) => {
+            const box = item.getBoundingClientRect();
+            return { top: Math.round(box.top), right: box.right, height: box.height };
+          }),
+        );
       // Items of one row differ by a pixel or two in height; a new row starts a whole item lower.
       const tops = boxes.map((box) => box.top).sort((x, y) => x - y);
       const rows = tops.filter(
