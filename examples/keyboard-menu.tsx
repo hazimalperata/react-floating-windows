@@ -11,9 +11,6 @@ function WindowActions() {
     ["Move down", () => win.moveBy({ x: 0, y: STEP })],
     ["Wider", () => win.resizeBy({ width: STEP, height: 0 })],
     ["Taller", () => win.resizeBy({ width: 0, height: STEP })],
-    ["Snap left", () => win.snap("left")],
-    ["Snap right", () => win.snap("right")],
-    [win.stage === "maximized" ? "Restore" : "Maximize", win.toggleMaximize],
   ];
   return (
     <div role="group" aria-label="Window actions" style={{ display: "flex", flexWrap: "wrap" }}>
@@ -22,6 +19,10 @@ function WindowActions() {
           {label}
         </button>
       ))}
+      {/* These parts announce what they did to screen readers; the hook's actions do not. */}
+      <Window.Snap zone="left">Snap left</Window.Snap>
+      <Window.Snap zone="right">Snap right</Window.Snap>
+      <Window.Maximize>{win.stage === "maximized" ? "Restore" : "Maximize"}</Window.Maximize>
     </div>
   );
 }

@@ -1,13 +1,16 @@
 // Keeps the documentation honest. In README.md, and in docs/MIGRATION.md when it exists:
-//   - a fenced `ts`, `tsx` or `css` block preceded by `<!-- example: <path> -->` must be equal to
-//     that file (line endings normalized, one trailing newline ignored), and a `tsx` block with
-//     no such line fails;
+//   - a fenced block preceded by `<!-- example: <path> -->` must be equal to that file (line
+//     endings normalized, one trailing newline ignored). A block of code (ts, tsx, typescript,
+//     js, jsx, javascript, mjs, cjs, css, html) with no such line fails, unless the line before
+//     it is `<!-- snippet -->`: a deliberate exception for a few words of code that cannot be a
+//     file. Keep those to a minimum;
 //   - every relative link and every example path points to a file that exists, and every
 //     `#anchor` to a heading of the same file.
 // In README.md only:
 //   - every part written as `WindowManager.X` or `Window.X` exists in the parts file of that
 //     namespace, and every part those files export is written somewhere;
-//   - every hook the entry exports (a name that starts with `use`) is mentioned.
+//   - every hook the entry exports (a name that starts with `use`) is mentioned. A list of
+//     parts or hooks that comes out empty is an error, not a pass.
 // Node standard library only. Prints every problem, then exits non-zero if there was one.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -19,8 +22,21 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // dangle until then. Nothing else may.
 const NOT_WRITTEN_YET = new Set(["docs/MIGRATION.md", "docs/ARCHITECTURE.md", "CONTRIBUTING.md"]);
 
-const CHECKED_LANGUAGES = new Set(["ts", "tsx", "css"]);
+// Blocks of these languages must be an example file or a marked snippet.
+const CODE_LANGUAGES = new Set([
+  "ts",
+  "tsx",
+  "typescript",
+  "js",
+  "jsx",
+  "javascript",
+  "mjs",
+  "cjs",
+  "css",
+  "html",
+]);
 const MARKER = /^<!--\s*example:\s*(\S+)\s*-->$/;
+const SNIPPET = /^<!--\s*snippet\s*-->$/;
 
 const problems = [];
 const notes = [];
@@ -84,6 +100,7 @@ function checkDocument(file, { checkNames }) {
     for (let n = startLine - 2; n >= 0; n--) {
       const line = lines[n].trim();
       if (line === "") continue;
+      if (SNIPPET.test(line)) return { snippet: true, line: n + 1 };
       const match = MARKER.exec(line);
       return match === null ? null : { path: match[1], line: n + 1 };
     }
@@ -93,18 +110,18 @@ function checkDocument(file, { checkNames }) {
   const used = new Set();
   for (const block of blocks) {
     const language = block.language.toLowerCase();
-    if (!CHECKED_LANGUAGES.has(language)) continue;
     const marker = markerBefore(block.start);
     if (marker === null) {
-      if (language === "tsx") {
+      if (CODE_LANGUAGES.has(language)) {
         fail(
           block.start,
-          'the tsx block has no "<!-- example: <path> -->" line before it. Every tsx block shows a tested file from examples/.',
+          `the ${language} block has no "<!-- example: <path> -->" line before it. Code in the documentation is a tested file from examples/ (or, as a rare exception, follows "<!-- snippet -->").`,
         );
       }
       continue;
     }
     used.add(marker.line);
+    if (marker.snippet === true) continue;
     const exampleFile = join(root, marker.path);
     if (!existsSync(exampleFile)) {
       fail(marker.line, `the example file ${marker.path} does not exist`);
@@ -128,9 +145,10 @@ function checkDocument(file, { checkNames }) {
   // A marker that no block follows would silently check nothing.
   lines.forEach((line, n) => {
     if (inBlock.has(n + 1)) return;
-    const match = MARKER.exec(line.trim());
-    if (match === null || used.has(n + 1)) return;
-    fail(n + 1, `"<!-- example: ${match[1]} -->" is not followed by a ts, tsx or css block`);
+    const text = line.trim();
+    if (!MARKER.test(text) && !SNIPPET.test(text)) return;
+    if (used.has(n + 1)) return;
+    fail(n + 1, `"${text}" is not followed by a block of code`);
   });
 
   // Links and anchors, outside code blocks.
@@ -185,6 +203,9 @@ function checkDocument(file, { checkNames }) {
     partNames("WindowManager", "src/react/manager/parts.ts"),
     partNames("Window", "src/react/window/parts.ts"),
   ];
+  for (const { namespace, names } of namespaces) {
+    if (names.size === 0) fail(1, `no parts were found for ${namespace}: the check cannot run`);
+  }
   const written = new Set();
   for (const { line, text: content } of [...prose, ...blocks.flatMap(inBlockLines)]) {
     for (const match of content.matchAll(/\b(WindowManager|Window)\.([A-Z][A-Za-z]*)\b/g)) {
@@ -214,6 +235,7 @@ function checkDocument(file, { checkNames }) {
       if (name?.startsWith("use")) hooks.add(name);
     }
   }
+  if (hooks.size === 0) fail(1, "no hooks were found in src/index.ts: the check cannot run");
   for (const hook of hooks) {
     if (!new RegExp(`\\b${hook}\\b`).test(text)) {
       fail(1, `the hook ${hook} is exported and the document never mentions it`);

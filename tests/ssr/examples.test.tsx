@@ -5,6 +5,7 @@ import core from "../../examples/core";
 import Basic from "../../examples/basic";
 import ControlledLayout from "../../examples/controlled-layout";
 import KeyboardMenu from "../../examples/keyboard-menu";
+import ManagedDesk from "../../examples/manager";
 import Persist from "../../examples/persist";
 import Styled from "../../examples/styled";
 import Taskbar from "../../examples/taskbar";
@@ -26,6 +27,7 @@ const examples: [string, ComponentType][] = [
   ["controlled-layout", ControlledLayout],
   ["persist", Persist],
   ["keyboard-menu", KeyboardMenu],
+  ["manager", ManagedDesk],
 ];
 
 test.each(examples)("the %s example renders on the server without an error", (_name, Example) => {

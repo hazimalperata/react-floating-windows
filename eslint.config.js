@@ -11,7 +11,11 @@ export default defineConfig(
   {
     languageOptions: {
       parserOptions: {
-        projectService: true,
+        // The two example test files are outside tsconfig.json on purpose (examples/tsconfig.json
+        // checks them), so they get the default project, which has the same compiler options.
+        projectService: {
+          allowDefaultProject: ["tests/react/examples.test.tsx", "tests/ssr/examples.test.tsx"],
+        },
         tsconfigRootDir: import.meta.dirname,
       },
     },

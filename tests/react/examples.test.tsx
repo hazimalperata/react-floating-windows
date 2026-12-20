@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import Basic from "../../examples/basic";
 import ControlledLayout from "../../examples/controlled-layout";
 import KeyboardMenu from "../../examples/keyboard-menu";
+import ManagedDesk from "../../examples/manager";
 import Persist from "../../examples/persist";
 import Styled from "../../examples/styled";
 import Taskbar from "../../examples/taskbar";
@@ -22,6 +23,7 @@ const examples: [string, ComponentType, string[]][] = [
   ["controlled-layout", ControlledLayout, ["notes"]],
   ["persist", Persist, ["notes"]],
   ["keyboard-menu", KeyboardMenu, ["notes"]],
+  ["manager", ManagedDesk, ["notes"]],
 ];
 
 function frameOf(id: string): HTMLElement {
@@ -149,6 +151,24 @@ describe("example interactions", () => {
     expect(frameOf("notes").dataset.zone).toBe("left");
   });
 
+  test("styled: every corner of the close button reaches the button, and a click there closes the window", async () => {
+    await renderApp(<Styled />);
+    await shown("notes");
+    await animationsDone();
+    const close = buttonIn(frameOf("notes"), "Close");
+    const box = close.getBoundingClientRect();
+    for (const [x, y] of [
+      [box.left + 4, box.top + 4],
+      [box.right - 4, box.top + 4],
+      [box.left + 4, box.bottom - 4],
+      [box.right - 4, box.bottom - 4],
+    ] as const) {
+      expect(document.elementFromPoint(x, y), `at ${x}, ${y}`).toBe(close);
+    }
+    await userEvent.click(close, { position: { x: box.width - 4, y: 4 } });
+    await expect.poll(() => document.querySelector("[data-window]")).toBeNull();
+  });
+
   test("taskbar: its button brings a minimized window back with one click", async () => {
     await renderApp(<Taskbar />);
     await shown("notes", "files", "tasks");
@@ -219,6 +239,42 @@ describe("example interactions", () => {
     await vi.waitFor(() => expect(frameOf("notes").dataset.stage).toBe("maximized"));
     await userEvent.click(buttonIn(frameOf("notes"), "Restore"));
     await vi.waitFor(() => expect(frameOf("notes").dataset.stage).toBe("normal"));
+  });
+
+  test("keyboard-menu: Maximize and Snap are announced, as the hook actions are not", async () => {
+    await renderApp(<KeyboardMenu />);
+    await shown("notes");
+    const live = () => document.querySelector("[role=status]")?.textContent;
+    await userEvent.click(buttonIn(frameOf("notes"), "Snap right"));
+    await expect.poll(live).toBe("Snapped to the right half");
+    await userEvent.click(buttonIn(frameOf("notes"), "Maximize"));
+    await expect.poll(live).toBe("Maximized");
+  });
+
+  test("manager: a button outside the root toggles the window", async () => {
+    await renderApp(<ManagedDesk />);
+    await shown("notes");
+    await userEvent.click(buttonIn(document.body, "Notes"));
+    await expect.poll(() => document.querySelector("[data-window]")).toBeNull();
+    await userEvent.click(buttonIn(document.body, "Notes"));
+    await shown("notes");
+  });
+
+  test("manager: the store outlives the root, so a window comes back where it was", async () => {
+    const first = await renderApp(<ManagedDesk />);
+    await shown("notes");
+    const home = boxOf("notes");
+    titleBarOf("notes").focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowDown}");
+    await vi.waitFor(() => expect(boxOf("notes").left - home.left).toBeCloseTo(32, 0));
+    const moved = boxOf("notes");
+    await first.unmount();
+    expect(document.querySelector("[data-window]")).toBeNull();
+
+    await renderApp(<ManagedDesk />);
+    await shown("notes");
+    expect(boxOf("notes").left).toBeCloseTo(moved.left, 0);
+    expect(boxOf("notes").top).toBeCloseTo(moved.top, 0);
   });
 
   test("keyboard-menu: Move right and Snap left work without dragging", async () => {

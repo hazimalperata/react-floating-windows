@@ -28,7 +28,8 @@
 .titlebar {
   display: flex;
   align-items: center;
-  padding: 4px 6px 4px 12px;
+  /* A corner resize handle covers 12px inside the frame: keep the buttons clear of it. */
+  padding: 4px 14px 4px 12px;
   border-bottom: 1px solid #dcdce0;
   cursor: grab;
   user-select: none;

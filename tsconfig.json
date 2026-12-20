@@ -13,21 +13,24 @@
     "jsx": "react-jsx",
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["node", "vite/client"],
-    "paths": {
-      "react-floating-windows": ["./src/index.ts"],
-      "react-floating-windows/core": ["./src/core/index.ts"]
-    }
+    "types": ["node"]
   },
   "include": [
     "src",
     "tests",
     "dev",
-    "examples",
     "scripts",
     "tsdown.config.ts",
     "vitest.config.ts",
     "vite.config.ts"
   ],
-  "exclude": ["tests/next", "node_modules", "dist"]
+  // The examples and their two test files are checked by examples/tsconfig.json: they import a
+  // stylesheet and the package by its name, which the library source must not be able to do.
+  "exclude": [
+    "tests/next",
+    "tests/react/examples.test.tsx",
+    "tests/ssr/examples.test.tsx",
+    "node_modules",
+    "dist"
+  ]
 }

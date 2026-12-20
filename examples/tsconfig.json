@@ -1,0 +1,14 @@
+{
+  // The examples read like a consumer's code: they import the package by its name and a
+  // stylesheet by its path. Only this program may do that; the root config keeps both out of src.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "vite/client"],
+    "paths": {
+      "react-floating-windows": ["../src/index.ts"],
+      "react-floating-windows/core": ["../src/core/index.ts"]
+    }
+  },
+  "include": [".", "../tests/react/examples.test.tsx", "../tests/ssr/examples.test.tsx"],
+  "exclude": []
+}
