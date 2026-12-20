@@ -11,13 +11,19 @@ Versions 0.x were published as `react-window-modals`.
 - `reveal(id)` on the store and on `useWindow` brings a window that sticks out of the area fully back in.
 - `snap.linkedResize` (default `true`): resizing a snapped window at a line between zones moves the line, and the snapped windows on it follow.
 - `setZoneSplit(patch)` moves the lines from code. The lines are `zoneSplit` in the state and in the saved layout. The `ZoneSplit` type and `DEFAULT_ZONE_SPLIT` come from `react-floating-windows/core`.
+- `landingRect(state, id, zone)` from `react-floating-windows/core` is the rectangle a window would land in if it entered a zone now, for a renderer of your own that draws the snap preview.
 
 ### Changed
 
-- `keepInBounds` defaults to `"titlebar"`: a window may leave the area as long as its title bar stays on it. Set `"full"` to keep the old behavior.
+- `keepInBounds` defaults to `"titlebar"`: a window may leave the area on the left, right and bottom as long as a `grabArea`-sized part of its top edge stays on it, and it never goes above the top. Windows are no longer pulled back in or shrunk when the area gets smaller. A layout saved on a larger area can come back partly outside it. `keepInBounds="full"` restores the old behavior, and `reveal(id)` brings one window back.
+- `WindowManager.Boundary` clips what leaves it (`overflow: clip`, which `style` replaces), so a window outside it no longer grows the page.
+- A window dragged with the pointer keeps the point it was grabbed by on the surface, so it can always be grabbed there again.
+- `tile()` keeps every window on the surface in both modes.
+- The announcement of a snap says "side" and "corner" where it said "half" and "quarter", because the lines are not always in the middle.
 - Resizing a snapped window at a zone line keeps it snapped and moves its neighbors. Set `snap.linkedResize: false` for the old behavior.
 - A later snap fills the space that is left between the lines, and the snap preview shows it.
-- `zoneRect` takes the lines as a third argument.
+- `zoneRect` takes the lines as a third argument, which is required: pass `DEFAULT_ZONE_SPLIT` for the result it gave before.
+- `WindowManagerState.zoneSplit` and `SnapOptions.linkedResize` are required in the types, and the store has two more methods, `reveal` and `setZoneSplit`. States, options and test doubles of the store that you build by hand need them.
 
 ## [1.0.0-rc.2] - 2026-12-20
 

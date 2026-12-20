@@ -32,9 +32,9 @@ export const NUMBERS = {
   reactVersions: "React 18 and 19",
   engines: "Chromium, Firefox and WebKit",
   /** min + gzip, React and React DOM excluded, measured by the project's size check. */
-  reactEntryKb: 22.78,
+  reactEntryKb: 22.83,
   /** The framework-free core on its own, min + gzip. */
-  coreEntryKb: 11.01,
+  coreEntryKb: 11.08,
   dragThresholdPx: 3,
   defaultKeyboardStepPx: 16,
   snapThresholdPx: 12,
@@ -48,7 +48,7 @@ export const CAPABILITIES = [
       "Drag a window by its title bar or by any drag handle",
       "Resize from eight handles: four edges and four corners",
       "Minimum size, maximum size and aspect ratio per window",
-      "Windows keep their title bar within the boundary, or stay entirely inside it",
+      "Windows may leave the boundary while part of their top edge stays on it, or stay entirely inside it",
     ],
   },
   {
@@ -232,6 +232,6 @@ manager.moveTo("a", { x: 100, y: 80 });`,
 export const HONEST = [
   "It ships no styles: the look is yours to write.",
   "These are not modal dialogs: no backdrop and no focus trap.",
-  "Snapping is off until you turn it on.",
+  "Snapping while dragging is off until you turn it on.",
   "Windows appear after hydration; the server renders the boundary and the triggers.",
 ] as const;

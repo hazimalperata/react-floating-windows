@@ -371,8 +371,9 @@ export type WindowManagerStore = {
    * Moves the lines between the snap zones, and every snapped window with them, also the closed
    * and minimized ones, which come back in their zone under the new lines. Each key of `patch` is
    * a fraction of the surface strictly between 0 and 1; one that is not is ignored, and one that
-   * would squeeze a snapped window past its limits stops at them. Does nothing while the surface
-   * is not measured. Ends a running gesture.
+   * would squeeze a snapped window past its limits stops at them; a side with no window holds the
+   * line at the default minimum size. Does nothing while the surface is not measured. Ends a
+   * running gesture when it changes something.
    */
   setZoneSplit(patch: Partial<ZoneSplit>): void;
 };
