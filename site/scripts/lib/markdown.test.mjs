@@ -270,3 +270,51 @@ test("buildPages takes the migration guide whole, below its title, keeping its h
 test("buildPages rejects an example file that examples/ does not hold", () => {
   assert.throws(() => buildPages(map, { readme, migration, examples: ["core.ts"] }), /basic\.tsx/);
 });
+
+const deep = [
+  "## One",
+  "",
+  "Text.",
+  "",
+  "### Sub",
+  "",
+  "#### Subsub",
+  "",
+  "```sh",
+  "### not a heading",
+  "```",
+  "",
+  "## Two",
+  "",
+  "More.",
+  "",
+].join("\n");
+
+const deepMap = (sections) => ({
+  pages: [{ slug: "p", title: "P", description: "d", sections }],
+  leftOut: sections.length === 1 ? ["Two"] : [],
+});
+
+test("buildPages promotes the headings of a single-section page by one level", () => {
+  const { content } = buildPages(deepMap([{ source: "readme", heading: "One" }]), {
+    readme: deep,
+    migration,
+  })[0];
+  assert.match(content, /^## Sub$/m);
+  assert.match(content, /^### Subsub$/m);
+  assert.match(content, /^### not a heading$/m);
+  assert.ok(!/^#### /m.test(content));
+});
+
+test("buildPages keeps the levels on a page of several sections", () => {
+  const { content } = buildPages(
+    deepMap([
+      { source: "readme", heading: "One" },
+      { source: "readme", heading: "Two" },
+    ]),
+    { readme: deep, migration },
+  )[0];
+  assert.match(content, /^## One$/m);
+  assert.match(content, /^### Sub$/m);
+  assert.match(content, /^#### Subsub$/m);
+});

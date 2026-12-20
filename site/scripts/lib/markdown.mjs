@@ -190,6 +190,13 @@ export function rewriteLinks(body, ctx) {
   });
 }
 
+/** Moves every heading below the second level up by one, so a page whose title is the h1 skips no level. */
+function promoteHeadings(body) {
+  return mapProse(body, (line) =>
+    line.replace(/^(#{3,6})(\s)/, (_m, marks, space) => marks.slice(1) + space),
+  );
+}
+
 /** Replaces each example marker and its fenced block with one `<Example />` line. */
 function convertMarkers(text, { codeOnly, examples }) {
   const lines = normalize(text).split("\n");
@@ -347,7 +354,9 @@ export function buildPages(map, sources) {
       } else {
         const section = sections.find((entry) => entry.heading === heading);
         body =
-          page.sections.length === 1 ? section.body : `## ${section.heading}\n\n${section.body}`;
+          page.sections.length === 1
+            ? promoteHeadings(section.body)
+            : `## ${section.heading}\n\n${section.body}`;
       }
       return rewriteLinks(escapeForMdx(body), ctx);
     });
