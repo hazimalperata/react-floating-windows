@@ -55,6 +55,7 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.core.json",
     "check:dist": "node scripts/check-dist.mjs",
+    "check:next": "node scripts/check-next.mjs",
     "check:package": "publint && attw --pack . --profile esm-only",
     "size": "size-limit",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test:core && pnpm test:ssr && pnpm build && pnpm check:dist && pnpm check:package && pnpm size && pnpm test:browser"

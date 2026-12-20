@@ -23,5 +23,6 @@
     "tsdown.config.ts",
     "vitest.config.ts",
     "vite.config.ts"
-  ]
+  ],
+  "exclude": ["tests/next", "node_modules", "dist"]
 }

@@ -10,3 +10,6 @@ coverage
 *.local
 __screenshots__
 .vitest
+tests/next/node_modules
+tests/next/.next
+tests/next/next-env.d.ts
