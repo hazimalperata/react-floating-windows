@@ -405,7 +405,16 @@ describe("moving", () => {
       for (const act of [
         (m: ReturnType<typeof pair>) => m.tile(),
         (m: ReturnType<typeof pair>) => m.cascade(),
-        (m: ReturnType<typeof pair>) => m.setLayout(m.getLayout()),
+        // A layout that changes something; one that changes nothing leaves the gesture alone.
+        (m: ReturnType<typeof pair>) => {
+          const layout = m.getLayout();
+          const entry = layout.windows.a;
+          if (entry === undefined) throw new Error("no entry for a");
+          m.setLayout({
+            ...layout,
+            windows: { ...layout.windows, a: { ...entry, rect: { ...entry.rect, x: 0, y: 0 } } },
+          });
+        },
       ]) {
         const m = pair();
         const gesture = m.beginGesture("a", "move", { x: 150, y: 110 });

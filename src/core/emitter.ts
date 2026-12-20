@@ -6,10 +6,31 @@ function mustBeFunction(listener: unknown, method: string): void {
   if (typeof listener !== "function") throw new TypeError(`${method}() needs a function.`);
 }
 
+/** The one global this module reads; typed here because the core knows neither DOM nor Node. */
+type Host = { queueMicrotask?: (callback: () => void) => void };
+
+/**
+ * Hands an error to the host's uncaught-error reporting without involving the caller: an action
+ * that already changed the state must still return normally.
+ */
+function reportLater(error: unknown): void {
+  const { queueMicrotask } = globalThis as Host;
+  if (typeof queueMicrotask === "function") {
+    queueMicrotask(() => {
+      throw error;
+    });
+  } else {
+    // An unhandled rejection reaches the same reporting in hosts without queueMicrotask.
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a listener may throw any value, and it is reported as it was thrown
+    void Promise.reject(error);
+  }
+}
+
 /**
  * The store's listeners and the live rectangles they are told about. Listeners may call actions
- * and may throw: every listener of a round is still called, and the first error is rethrown once
- * the outermost delivery is over, so one faulty subscriber cannot silence the others.
+ * and may throw: every listener of a round is still called, and the first error is reported out
+ * of band once the outermost delivery is over. It never reaches the caller of the action, so one
+ * faulty subscriber can neither silence the others nor make an action that happened look failed.
  */
 export function createEmitter() {
   const listeners = new Set<() => void>();
@@ -33,7 +54,7 @@ export function createEmitter() {
     if (failure === null) return;
     const { error } = failure;
     failure = null;
-    throw error;
+    reportLater(error);
   }
 
   return {
@@ -66,7 +87,6 @@ export function createEmitter() {
       };
     },
 
-    /** Errors are kept for the next `deliver` to rethrow, so a gesture frame can finish first. */
     notifyRect(id: string, rect: Rect): void {
       for (const listener of [...(rectListeners.get(id) ?? [])]) {
         // A listener moved the window again: the newer rectangle has reached everyone by now.
@@ -85,13 +105,13 @@ export function createEmitter() {
     },
 
     /**
-     * Runs `publish` and then rethrows the first error a listener threw, once the outermost
-     * delivery is done: a listener that runs an action must not receive someone else's error.
+     * Runs `delivery` and then reports the first error a listener threw, once the outermost
+     * delivery is done; reporting never throws into an action.
      */
-    deliver(publish: () => void): void {
+    deliver(delivery: () => void): void {
       depth++;
       try {
-        publish();
+        delivery();
       } finally {
         depth--;
       }

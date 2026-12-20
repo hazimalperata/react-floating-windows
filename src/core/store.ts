@@ -3,6 +3,7 @@ import { createEmitter } from "./emitter";
 import { createGestures, effectiveSnap, otherRects } from "./gesture";
 import {
   buildLayout,
+  EMPTY_RECT,
   entryFromWindow,
   entryPatch,
   initialWindow,
@@ -15,6 +16,7 @@ import {
   usableRect,
 } from "./layout";
 import type {
+  ResolvedWindowManagerOptions,
   WindowManagerOptions,
   WindowManagerState,
   WindowManagerStore,
@@ -36,6 +38,7 @@ import {
   raise,
   removeWindow,
   restorePatch,
+  sameWindow,
   settleActive,
   snapPatch,
   tileAll,
@@ -52,8 +55,8 @@ import {
   readConfig,
   sameLimits,
 } from "./meta";
-import type { LayoutEntry } from "./layout";
-import type { Rect } from "./types";
+import type { Layout, LayoutEntry } from "./layout";
+import type { Rect, SnapOptions } from "./types";
 import {
   DEFAULT_SETTINGS,
   finite,
@@ -62,6 +65,7 @@ import {
   isZone,
   readLayoutVersion,
   readSettings,
+  sameSettings,
 } from "./validate";
 
 /**
@@ -87,11 +91,15 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
   let settings = readSettings(given, DEFAULT_SETTINGS);
   let cascaded = 0;
 
+  /** The frozen view of `settings`, made on first request and again after a real change. */
+  let resolved: ResolvedWindowManagerOptions | null = null;
+
   const emitter = createEmitter();
   const metas = new Map<string, Meta>();
   /** Last known state of windows that are not registered right now, by id. */
   const pending = new Map<string, LayoutEntry>();
   const layoutVersion = readLayoutVersion(given.layoutVersion);
+  const frozenSnap = (snap: SnapOptions): Readonly<SnapOptions> => Object.freeze({ ...snap });
   const initial = readLayout(given.layout, layoutVersion);
   for (const [id, entry] of initial.entries) pending.set(id, entry);
   /**
@@ -113,22 +121,52 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
   }
 
   /**
-   * Whether every window `next` changed still has rectangles that can be drawn and saved. Inputs
-   * are checked on the way in, but arithmetic can still overflow (a width of 1e308 grown by
-   * 1e308), and one NaN would otherwise stay in the snapshot and make every saved layout invalid.
+   * `win` with rectangles that can be drawn and saved. Inputs are checked on the way in, but
+   * arithmetic can still overflow (a width of 1e308 grown by 1e308), and one NaN would otherwise
+   * stay in the snapshot and make every saved layout invalid. A window that cannot be fitted
+   * keeps the rectangle it had (or none, if it had never been placed).
    */
-  function sound(next: WindowManagerState): boolean {
-    if (next.windows === state.windows) return true;
-    return next.ids.every((id) => {
+  function steady(win: WindowState, previous: WindowState | undefined): WindowState {
+    const rectOk = isSoundRect(win.rect);
+    const restoreOk = win.restoreRect === null || isSoundRect(win.restoreRect);
+    if (rectOk && restoreOk) return win;
+    const fixed: WindowState = {
+      ...win,
+      rect: rectOk ? win.rect : (previous?.rect ?? EMPTY_RECT),
+      placed: rectOk ? win.placed : (previous?.placed ?? false),
+      restoreRect: restoreOk ? win.restoreRect : (previous?.restoreRect ?? null),
+    };
+    return previous !== undefined && sameWindow(fixed, previous) ? previous : fixed;
+  }
+
+  /**
+   * `next` with every window it changed made sound, one window at a time: the rest of the action
+   * stands. When nothing is left of the change, the current state itself comes back.
+   */
+  function sanitized(next: WindowManagerState): WindowManagerState {
+    if (next.windows === state.windows) return next;
+    let windows = next.windows;
+    for (const id of next.ids) {
       const win = getWindow(next, id);
-      if (win === undefined || win === getWindow(state, id)) return true;
-      return isSoundRect(win.rect) && (win.restoreRect === null || isSoundRect(win.restoreRect));
-    });
+      const previous = getWindow(state, id);
+      if (win === undefined || win === previous) continue;
+      const fixed = steady(win, previous);
+      if (fixed !== win) windows = { ...windows, [id]: fixed };
+    }
+    if (windows === next.windows) return next;
+    if (next.ids.every((id) => getWindow({ ...next, windows }, id) === getWindow(state, id))) {
+      windows = state.windows;
+    }
+    const result = { ...next, windows };
+    return (Object.keys(state) as (keyof WindowManagerState)[]).every(
+      (key) => result[key] === state[key],
+    )
+      ? state
+      : result;
   }
 
   function publish(proposed: WindowManagerState, refresh: Refresh): void {
-    // An action whose result could not be drawn is dropped as a whole.
-    const next = sound(proposed) ? proposed : state;
+    const next = sanitized(proposed);
     const quiet = next === state && !unpublished;
     const changed = next.windows !== state.windows;
     state = next;
@@ -152,7 +190,7 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
     emitter.notifyState();
   }
 
-  /** Every action ends here, also one that changed nothing: errors of listeners surface here. */
+  /** Every action ends here, also one that changed nothing. */
   function commit(proposed: WindowManagerState, refresh: Refresh = null): void {
     emitter.deliver(() => publish(proposed, refresh));
   }
@@ -172,7 +210,7 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
     state: () => state,
     commit,
     setLive(id, rect) {
-      if (emitter.setLive(id, rect)) emitter.notifyRect(id, rect);
+      if (emitter.setLive(id, rect)) emitter.deliver(() => emitter.notifyRect(id, rect));
     },
     fit: (id) => fitFor(state, id),
     env: (id) => ({
@@ -187,9 +225,10 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
    * caller's own change follows, and the two reach subscribers as one notification.
    */
   function quietCancel(id?: string): void {
-    const next = gestures.cancel(state, id);
-    if (next === state) return;
-    state = next;
+    const ended = gestures.cancel(state, id);
+    if (ended === state) return;
+    // Only the window's rectangles can fail the check; the end of the gesture itself always stands.
+    state = sanitized(ended);
     unpublished = true;
   }
 
@@ -209,7 +248,9 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
       const meta = metas.get(id);
       if (win === undefined || meta === undefined || gestures.running(id)) continue;
       if (win.placed) {
-        next = patchWindow(next, id, { rect: fitRect(win, fitFor(next, id)) });
+        const rect = fitRect(win, fitFor(next, id));
+        // A rectangle that cannot be drawn leaves the window where it is.
+        if (isSoundRect(rect)) next = patchWindow(next, id, { rect });
       } else {
         const rect = initialRect(
           win,
@@ -218,6 +259,8 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
           () => cascaded++,
           settings.cascadeOffset,
         );
+        // Without a usable rectangle the window keeps waiting, and its entry with it.
+        if (!isSoundRect(rect)) continue;
         next = patchWindow(next, id, { placed: true, rect });
         meta.entryRect = null;
       }
@@ -265,6 +308,21 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
     );
   }
 
+  /** `base` with the entries of a layout applied to the registered windows, and its order and focus. */
+  function withEntries(base: WindowManagerState, parsed: Layout): WindowManagerState {
+    let next = base;
+    for (const [id, entry] of Object.entries(parsed.windows)) {
+      const win = getWindow(next, id);
+      if (win === undefined || !metas.has(id)) continue;
+      next = patchWindow(
+        next,
+        id,
+        win.placed ? placedEntryPatch(win, entry, fitFor(next, id)) : entryPatch(entry),
+      );
+    }
+    return chooseActive(applyOrder(next, parsed.order), parsed.activeId);
+  }
+
   const manager: WindowManagerStore = {
     getSnapshot: () => state,
 
@@ -303,12 +361,6 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
         const placed = refit(placeByLayout(added, id, rank));
         commit(focus ? chooseActive(placed, id) : settleActive(placed));
       }
-      if (getWindow(state, id) === undefined) {
-        // The window could not be placed (its rectangle overflowed): nothing was registered.
-        metas.delete(id);
-        if (entry !== undefined) pending.set(id, entry);
-        if (focus) wantsFocus = id;
-      }
 
       return (options) => {
         // After a second registration of the same id this function belongs to a window that is gone.
@@ -316,7 +368,11 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
         quietCancel(id);
         const current = getWindow(state, id);
         if (current === undefined) return;
-        if (isObject(options) && options.forget === true) {
+        // A window that never had a rectangle has nothing worth remembering.
+        if (
+          (isObject(options) && options.forget === true) ||
+          (!current.placed && meta.entryRect === null)
+        ) {
           forgetId(id);
         } else {
           // Its place among the others is worked out while it is still in the stack.
@@ -355,8 +411,42 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
       commit(next, refitted ? "stale" : "env");
     },
 
+    getOptions() {
+      resolved ??= Object.freeze({
+        keepInBounds: settings.keepInBounds,
+        grabArea: Object.freeze({ ...settings.grabArea }),
+        snap: frozenSnap(settings.snap),
+        cascadeOffset: settings.cascadeOffset,
+        layoutVersion,
+      });
+      return resolved;
+    },
+
+    getSnap(id) {
+      const own = metas.get(id)?.snap;
+      const base = manager.getOptions().snap;
+      if (own === undefined) return base;
+      const effective = effectiveSnap(settings.snap, own);
+      if (effective === false) {
+        return frozenSnap({
+          edges: false,
+          windows: false,
+          zones: false,
+          grid: null,
+          threshold: base.threshold,
+        });
+      }
+      return sameSettings({ ...settings, snap: effective }, settings)
+        ? base
+        : frozenSnap(effective);
+    },
+
     setOptions(patch) {
-      settings = readSettings(patch, settings);
+      const next = readSettings(patch, settings);
+      if (!sameSettings(next, settings)) {
+        settings = next;
+        resolved = null;
+      }
       commit(refit(state), "stale");
     },
 
@@ -480,32 +570,36 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
     activatePrevious: () => commit(cycle(state, -1)),
 
     getLayout: () =>
-      buildLayout(state, pending, layoutVersion, (id) => metas.get(id)?.entryRect ?? null, rank),
+      buildLayout(
+        state,
+        pending,
+        layoutVersion,
+        (id) => metas.get(id)?.entryRect ?? null,
+        rank,
+        wantsFocus,
+      ),
 
     setLayout(layout) {
       const parsed = parseLayout(layout, layoutVersion);
       if (parsed === null) return;
-      quietCancel();
+      let next = withEntries(state, parsed);
+      // A layout that changes nothing leaves a running gesture alone: a controlled layout that is
+      // written back asynchronously must not end the drag it was saved during.
+      if (next !== state) {
+        quietCancel();
+        next = withEntries(state, parsed);
+      }
       rank = rankOf(parsed.order);
       const { activeId } = parsed;
       // A window the layout names as active that is not registered yet takes focus when it is.
       wantsFocus = activeId !== null && getWindow(state, activeId) === undefined ? activeId : null;
-      let next = state;
       for (const [id, entry] of Object.entries(parsed.windows)) {
-        const win = getWindow(next, id);
+        const win = getWindow(state, id);
         const meta = metas.get(id);
-        if (win === undefined || meta === undefined) {
-          pending.set(id, entry);
-          continue;
-        }
-        if (win.placed) {
-          next = patchWindow(next, id, placedEntryPatch(win, entry, fitFor(next, id)));
-        } else {
-          next = patchWindow(next, id, entryPatch(entry));
-          meta.entryRect = usableRect(entry);
-        }
+        if (win === undefined || meta === undefined) pending.set(id, entry);
+        else if (!win.placed) meta.entryRect = usableRect(entry);
       }
-      commit(chooseActive(applyOrder(next, parsed.order), activeId));
+      commit(next);
     },
   };
   return manager;

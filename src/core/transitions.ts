@@ -19,6 +19,11 @@ function sameValue(a: unknown, b: unknown): boolean {
   return a === b || (isRect(a) && isRect(b) && sameRect(a, b));
 }
 
+/** Whether two windows hold the same values, rectangles compared by value. */
+export function sameWindow(a: WindowState, b: WindowState): boolean {
+  return (Object.keys(a) as (keyof WindowState)[]).every((key) => sameValue(a[key], b[key]));
+}
+
 /**
  * The registered window with this id, or `undefined`. Use it for ids that come from data: unlike
  * `state.windows[id]`, it does not find inherited properties such as "constructor".

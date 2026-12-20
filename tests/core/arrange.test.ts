@@ -83,6 +83,15 @@ describe("tileRects", () => {
     }
   });
 
+  it("keeps every cell inside the surface when the gap is wider than it", () => {
+    for (const count of [2, 3, 5]) {
+      for (const rect of tileRects(count, B, 5000)) {
+        expect(rect.x + rect.width).toBeLessThanOrEqual(B.width);
+        expect(rect.y + rect.height).toBeLessThanOrEqual(B.height);
+      }
+    }
+  });
+
   it.each([NaN, -5, Infinity, -Infinity])("counts a gap of %s as 0", (gap) => {
     expect(tileRects(2, B, gap)).toEqual(tileRects(2, B, 0));
   });

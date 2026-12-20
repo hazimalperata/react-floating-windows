@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createWindowManager } from "../../src/core/store";
 import type { WindowManagerOptions, WindowConfig } from "../../src/core/manager-types";
 import type { Rect, Size } from "../../src/core/types";
@@ -710,7 +710,18 @@ describe("limits that are not numbers", () => {
   });
 });
 
+/** Takes over the host's microtask queue, so that an error reported out of band can be inspected. */
+function captureReports(): (() => void)[] {
+  const queued: (() => void)[] = [];
+  vi.spyOn(globalThis, "queueMicrotask").mockImplementation((callback) => {
+    queued.push(callback);
+  });
+  return queued;
+}
+
 describe("listeners that run actions or throw", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   const two = () => setup([at("a"), at("b", { x: 500, y: 100, width: 200, height: 200 })]);
 
   it("does not hand a stale rectangle to a later listener of another window", () => {
@@ -738,8 +749,9 @@ describe("listeners that run actions or throw", () => {
     expect(m.getRect("a")?.x).toBe(20);
   });
 
-  it("calls every state listener when one throws, then rethrows the first error", () => {
+  it("calls every state listener when one throws, then reports the first error out of band", () => {
     const m = two();
+    const reports = captureReports();
     const first = new Error("first");
     const later = vi.fn();
     m.subscribe(() => {
@@ -749,13 +761,16 @@ describe("listeners that run actions or throw", () => {
       throw new Error("second");
     });
     m.subscribe(later);
-    expect(() => m.activate("a")).toThrow(first);
+    expect(() => m.activate("a")).not.toThrow();
     expect(later).toHaveBeenCalledTimes(1);
     expect(m.getSnapshot().activeId).toBe("a");
+    expect(reports).toHaveLength(1);
+    expect(() => reports[0]?.()).toThrow(first);
   });
 
-  it("calls every rectangle listener when one throws, then the state listeners, then rethrows", () => {
+  it("calls every rectangle listener when one throws, then the state listeners, then reports", () => {
     const m = two();
+    const reports = captureReports();
     const first = new Error("rect");
     const later = vi.fn();
     const states = vi.fn();
@@ -764,20 +779,25 @@ describe("listeners that run actions or throw", () => {
     });
     m.subscribeRect("a", later);
     m.subscribe(states);
-    expect(() => m.moveTo("a", { x: 0, y: 0 })).toThrow(first);
+    expect(() => m.moveTo("a", { x: 0, y: 0 })).not.toThrow();
+    expect(reports).toHaveLength(1);
+    expect(() => reports[0]?.()).toThrow(first);
     expect(later).toHaveBeenCalledWith({ x: 0, y: 0, width: 300, height: 200 });
     expect(states).toHaveBeenCalledTimes(1);
     expect(m.getSnapshot().windows.a?.rect).toMatchObject({ x: 0, y: 0 });
   });
 
-  it("rethrows an error from a rectangle listener of a gesture frame after the frame is done", () => {
+  it("reports an error from a rectangle listener of a gesture frame after the frame is done", () => {
     const m = setup([at("a")], { snap: { zones: true } });
+    const reports = captureReports();
     m.maximize("a");
     const gesture = m.beginGesture("a", "move", { x: 400, y: 10 });
     m.subscribeRect("a", () => {
       throw new Error("frame");
     });
-    expect(() => gesture?.update({ x: 400, y: 200 })).toThrow("frame");
+    expect(() => gesture?.update({ x: 400, y: 200 })).not.toThrow();
+    expect(reports).toHaveLength(1);
+    expect(() => reports[0]?.()).toThrow("frame");
     // The tear-off was still written: the window is a normal one under the pointer.
     expect(m.getSnapshot().windows.a?.stage).toBe("normal");
     expect(m.getSnapshot().gesture).not.toBeNull();

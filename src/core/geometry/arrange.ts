@@ -19,15 +19,20 @@ export function cascadePosition(index: number, size: Size, bounds: Size, offset:
 }
 
 /** Splits `total` into `count` equal cells with `gap` between them (not around the outside). */
-function cells(count: number, total: number, gap: number): { start: number; size: number }[] {
+function cells(count: number, total: number, wanted: number): { start: number; size: number }[] {
+  // The widest gap that still leaves room for cells of size 0 inside `total`.
+  const gap = count > 1 ? Math.min(wanted, total / (count - 1)) : wanted;
   const size = Math.max(0, (total - gap * (count - 1)) / count);
-  return Array.from({ length: count }, (_, i) => ({ start: i * (size + gap), size }));
+  return Array.from({ length: count }, (_, i) => ({
+    start: Math.min(total, i * (size + gap)),
+    size,
+  }));
 }
 
 /**
  * A grid of `count` cells that fills `bounds`, row by row, with `gap` pixels between cells. A gap
- * that is not finite or is negative counts as 0, and a gap too wide for the surface leaves cells of
- * size 0 rather than negative ones.
+ * that is not finite or is negative counts as 0, and a gap too wide for the surface counts as the
+ * widest one that fits, which leaves cells of size 0 rather than negative ones or ones beyond the edge.
  */
 export function tileRects(count: number, bounds: Size, gap = 0): Rect[] {
   if (count <= 0) return [];

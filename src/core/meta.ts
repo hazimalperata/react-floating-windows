@@ -17,6 +17,9 @@ import { isFiniteNumber, isObject } from "./validate";
 export const measured = ({ width, height }: Size) =>
   Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0;
 
+const MIN_RATIO = 1e-6;
+const MAX_RATIO = 1e6;
+
 /** The limits of one window; `undefined` means not set, and the built-in defaults apply. */
 export type Limits = {
   minSize: Size | undefined;
@@ -46,7 +49,9 @@ export type ReadConfig = Omit<Meta, "entryRect"> & {
 
 const isString = (value: unknown): value is string => typeof value === "string";
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
-const isRatio = (value: unknown): value is number => isFiniteNumber(value) && value > 0;
+// Outside this range a rectangle's other side overflows or vanishes, which no fit can recover from.
+const isRatio = (value: unknown): value is number =>
+  isFiniteNumber(value) && value >= MIN_RATIO && value <= MAX_RATIO;
 const isMinSize = (value: unknown): value is Size =>
   isObject(value) &&
   isFiniteNumber(value.width) &&

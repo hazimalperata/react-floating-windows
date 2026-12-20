@@ -52,6 +52,8 @@ describe("snap options that are undefined or not numbers", () => {
     ["Infinity", Infinity],
     ["0", 0],
     ["a negative number", -20],
+    ["a grid below 1e-6", 1e-7],
+    ["a grid that overflows a division", 1e-320],
     ["a string", "20" as never],
   ])("turns the grid off for a grid of %s", (_name, grid) => {
     const m = setup([at("a")], { snap: { edges: true, grid } });
@@ -262,7 +264,7 @@ describe("the last line of defence against rectangles that are not finite", () =
     expect(Object.values(m.getSnapshot().windows.a?.rect ?? {}).every(Number.isFinite)).toBe(true);
   });
 
-  it("registers nothing when the window could not be placed, and keeps its entry", () => {
+  it("registers a window that could not be placed, leaves it waiting, and keeps its entry", () => {
     const huge = {
       open: true,
       rect: { x: 0, y: 0, width: 1e308, height: 1 },
@@ -275,18 +277,16 @@ describe("the last line of defence against rectangles that are not finite", () =
       keepInBounds: "titlebar",
       layout: { version: 1, windows: { a: huge }, order: ["a"], activeId: null },
     });
-    const before = m.getSnapshot();
-    const states = vi.fn();
-    m.subscribe(states);
     // In titlebar mode the size is not capped by the bounds, and a ratio of 0.001 turns a width
     // of 1e308 into an infinite height.
     const unregister = m.register(at("a", R, { aspectRatio: 0.001 }));
-    expect(m.getSnapshot()).toBe(before);
-    expect(states).not.toHaveBeenCalled();
+    expect(typeof unregister).toBe("function");
+    expect(m.getSnapshot().windows.a).toMatchObject({ placed: false });
     expect(m.getLayout().windows.a).toEqual(huge);
     unregister();
+    expect(m.getSnapshot().ids).toEqual([]);
     expect(m.getLayout().windows.a).toEqual(huge);
-    // The id is free: a config without the ratio registers from the same entry.
+    // A config without the ratio registers from the same entry.
     m.register(at("a"));
     expect(m.getSnapshot().windows.a?.rect.width).toBe(1e308);
   });

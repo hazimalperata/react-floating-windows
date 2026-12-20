@@ -67,7 +67,10 @@ function snapDelta(edges: readonly number[], lines: readonly number[], options: 
   const { grid } = options;
   // NaN and Infinity would turn every edge into NaN, so only a usable spacing counts as a grid.
   if (anchor === undefined || grid === null || !(Number.isFinite(grid) && grid > 0)) return 0;
-  return Math.round(anchor / grid) * grid - anchor;
+  const snapped = Math.round(anchor / grid) * grid;
+  // A grid so small that the division overflows would send the edge to infinity. An edge that
+  // is not finite to begin with stays NaN, which the caller's last check turns into a skipped frame.
+  return Number.isFinite(anchor) && !Number.isFinite(snapped) ? 0 : snapped - anchor;
 }
 
 const AXES: readonly [Axis, Axis][] = [

@@ -632,7 +632,8 @@ describe("entries whose stage fields disagree", () => {
     m.setLayout({
       version: 1,
       windows: {
-        a: entryAt({ x: 0, y: 0, ...B }, { stage: "maximized", restoreRect: null }) as never,
+        // Smaller than the surface: the stage fills it, and the entry's own rectangle is what comes back.
+        a: entryAt(R, { stage: "maximized", restoreRect: null }) as never,
       },
       order: ["a"],
       activeId: null,
@@ -641,7 +642,7 @@ describe("entries whose stage fields disagree", () => {
     expect(m.getSnapshot().windows.a).toMatchObject({
       stage: "normal",
       restoreRect: null,
-      rect: { x: 0, y: 0, ...B },
+      rect: R,
     });
   });
 });

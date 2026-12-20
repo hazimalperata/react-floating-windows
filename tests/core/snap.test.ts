@@ -99,6 +99,14 @@ describe("snapMove", () => {
     expect(snapMove(rect, { bounds: B, others: [], options: opts({ grid }) })).toEqual(rect);
   });
 
+  it("does not snap a resize onto the whole surface for a grid that overflows", () => {
+    const rect = { x: 100, y: 100, width: 300, height: 200 };
+    const options = opts({ grid: 1e-320 });
+    expect(snapResize(rect, "right", { bounds: B, others: [], options })).toEqual(rect);
+    expect(snapResize(rect, "left", { bounds: B, others: [], options })).toEqual(rect);
+    expect(snapMove(rect, { bounds: B, others: [], options })).toEqual(rect);
+  });
+
   it("does not mutate the rectangle it is given", () => {
     const rect = { x: 7, y: 300, width: 200, height: 100 };
     snapMove(rect, { bounds: B, others: [], options: opts({ edges: true }) });

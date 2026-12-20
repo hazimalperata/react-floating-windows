@@ -58,7 +58,8 @@ export function parseLayoutEntry(value: unknown): LayoutEntry | null {
     rect,
     stage,
     zone: resting === "snapped" ? zone : null,
-    restoreRect: resting === "normal" ? null : restoreRect,
+    // The rectangle to come back to; without one, the entry's own, before the stage's fit replaces it.
+    restoreRect: resting === "normal" ? null : (restoreRect ?? { ...rect }),
     prevStage: back,
   };
 }
@@ -267,6 +268,7 @@ export function buildLayout(
   version: number,
   waiting: (id: string) => Rect | null,
   rank: ReadonlyMap<string, number>,
+  pendingFocus: string | null,
 ): Layout {
   const entries: [string, LayoutEntry][] = [];
   for (const [id, entry] of pending) {
@@ -282,7 +284,9 @@ export function buildLayout(
     }
   }
   const windows = Object.fromEntries(entries);
-  const { activeId } = state;
+  // With no registered window holding focus, the one a layout is still waiting to give it to is
+  // the active one, so that saving and applying the result keeps the wish.
+  const activeId = state.activeId ?? pendingFocus;
   return {
     version,
     windows,

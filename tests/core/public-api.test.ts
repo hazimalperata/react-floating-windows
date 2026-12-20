@@ -15,7 +15,9 @@ import {
   type Point,
   type Rect,
   type ResizeDirection,
+  type ResolvedWindowManagerOptions,
   type Size,
+  type SnapOptions,
   type SnapZone,
   type UnregisterOptions,
   type WindowConfig,
@@ -106,6 +108,12 @@ describe("the public types", () => {
       .parameter(0)
       .toEqualTypeOf<Omit<WindowManagerOptions, "layout" | "layoutVersion">>();
     expectTypeOf<WindowManagerStore["getLayout"]>().returns.toEqualTypeOf<Layout>();
+    expectTypeOf<
+      WindowManagerStore["getOptions"]
+    >().returns.toEqualTypeOf<ResolvedWindowManagerOptions>();
+    expectTypeOf<WindowManagerStore["getSnap"]>().parameters.toEqualTypeOf<[id: string]>();
+    expectTypeOf<WindowManagerStore["getSnap"]>().returns.toEqualTypeOf<Readonly<SnapOptions>>();
+    expectTypeOf<ResolvedWindowManagerOptions["snap"]>().toEqualTypeOf<Readonly<SnapOptions>>();
     expectTypeOf<WindowManagerStore["setLayout"]>().parameter(0).toEqualTypeOf<Layout>();
   });
 

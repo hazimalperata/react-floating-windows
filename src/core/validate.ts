@@ -48,6 +48,9 @@ const ZONES: readonly unknown[] = [
 
 export const isZone = (value: unknown): value is SnapZone => ZONES.includes(value);
 
+/** Below this a grid is no grid: dividing a position by it overflows or loses all precision. */
+const MIN_GRID = 1e-6;
+
 /**
  * Lays `patch` over `base` key by key. `undefined` means "not given", so it keeps the base value;
  * an invalid value keeps it too, except the grid, where anything but a usable spacing means
@@ -60,7 +63,7 @@ export function mergeSnap(base: SnapOptions, patch: unknown): SnapOptions {
   if (edges !== undefined) next.edges = isBoolean(edges) ? edges : base.edges;
   if (windows !== undefined) next.windows = isBoolean(windows) ? windows : base.windows;
   if (zones !== undefined) next.zones = isBoolean(zones) ? zones : base.zones;
-  if (grid !== undefined) next.grid = isFiniteNumber(grid) && grid > 0 ? grid : null;
+  if (grid !== undefined) next.grid = isFiniteNumber(grid) && grid >= MIN_GRID ? grid : null;
   if (threshold !== undefined) {
     next.threshold = isFiniteNumber(threshold) && threshold >= 0 ? threshold : base.threshold;
   }
@@ -94,6 +97,21 @@ export function readSettings(patch: unknown, base: Settings): Settings {
     cascadeOffset:
       isFiniteNumber(cascadeOffset) && cascadeOffset >= 0 ? cascadeOffset : base.cascadeOffset,
   };
+}
+
+/** Whether two settings hold the same values, so that an unchanged `setOptions` keeps its object. */
+export function sameSettings(a: Settings, b: Settings): boolean {
+  return (
+    a.keepInBounds === b.keepInBounds &&
+    a.cascadeOffset === b.cascadeOffset &&
+    a.grabArea.width === b.grabArea.width &&
+    a.grabArea.height === b.grabArea.height &&
+    a.snap.edges === b.snap.edges &&
+    a.snap.windows === b.snap.windows &&
+    a.snap.zones === b.snap.zones &&
+    a.snap.grid === b.snap.grid &&
+    a.snap.threshold === b.snap.threshold
+  );
 }
 
 /** Layouts are matched by `===`, which NaN never passes, so only a finite version is kept. */

@@ -159,6 +159,15 @@ export type WindowManagerOptions = {
   layoutVersion?: number;
 };
 
+/** The manager's options as the store uses them: every value valid, nothing left out, never changed. */
+export type ResolvedWindowManagerOptions = Readonly<{
+  keepInBounds: KeepInBounds;
+  grabArea: Readonly<Size>;
+  snap: Readonly<SnapOptions>;
+  cascadeOffset: number;
+  layoutVersion: number;
+}>;
+
 /** Drives a gesture that `beginGesture` started. Once the gesture has ended, every call does nothing. */
 export type GestureHandle = {
   /**
@@ -184,7 +193,8 @@ export type WindowManagerStore = {
   /**
    * Calls `listener` after every change, once the new snapshot is in place; returns the
    * function that unsubscribes it. A listener may call actions. If a listener throws, the other
-   * listeners are still called and the action then rethrows the first error.
+   * listeners are still called and the action returns normally; the first error is then thrown
+   * asynchronously, so that it reaches the host's uncaught-error reporting.
    */
   subscribe(listener: () => void): () => void;
   /**
@@ -196,17 +206,22 @@ export type WindowManagerStore = {
   /**
    * Calls `listener` with the new live rectangle of window `id` whenever it changes, before the
    * state listeners are told; returns the function that unsubscribes it. It may be subscribed
-   * before the window registers and survives an unregister.
+   * before the window registers and survives an unregister. A listener that throws does not stop
+   * the others or the action that moved the window; see `subscribe` for where the error goes.
    */
   subscribeRect(id: string, listener: (rect: Rect) => void): () => void;
   /**
    * Adds a window and returns the function that removes it. Throws a `TypeError` for a config
    * that is not an object or has no non-empty string id, and an `Error` for an id that is
-   * already registered. If the store remembers the id (from the `layout` option, `setLayout` or
-   * an earlier unregister), the remembered state and place in the stack win over the config and
-   * the window does not take focus; otherwise a window that registers open becomes active.
-   * The returned function keeps what it knows about the window unless told to forget; it does
-   * nothing when called again, or once the id has been registered anew.
+   * already registered. Otherwise the window is always registered, and the returned function
+   * always comes back, whatever a listener does. If the store remembers the id (from the `layout`
+   * option, `setLayout` or an earlier unregister), the remembered state and place in the stack win
+   * over the config, and the window does not ask for focus: it ends up active only if a layout
+   * named it as the active window, or if no other window can hold focus. A window with no
+   * remembered state that registers open becomes active. A ratio outside 1e-6 to 1e6 counts as
+   * none. The returned function keeps what it knows about the window unless told to forget, or
+   * unless the window never had a rectangle (it was never placed, nor did it come from an entry
+   * with one); it does nothing when called again, or once the id has been registered anew.
    */
   register(config: WindowConfig): (options?: UnregisterOptions) => void;
   /**
@@ -226,6 +241,19 @@ export type WindowManagerStore = {
    * ignored, and `snap` is merged key by key. Every window is fitted again.
    */
   setOptions(patch: Omit<WindowManagerOptions, "layout" | "layoutVersion">): void;
+  /**
+   * The manager's options as the store uses them, after invalid values fell back to their
+   * defaults; `layout` is not part of it. The object and its `snap` are frozen and stay the
+   * same objects until `setOptions` changes a value, so they can be compared by identity.
+   */
+  getOptions(): ResolvedWindowManagerOptions;
+  /**
+   * The snapping a gesture on window `id` uses: the manager's options with the window's own
+   * override on top. A window that turned snapping off (`snap: false`) gets every kind off and no
+   * grid. An id that is not registered gets the manager's. The result is frozen; it is the same
+   * object as `getOptions().snap` while the window has no override of its own.
+   */
+  getSnap(id: string): Readonly<SnapOptions>;
   /**
    * The size of the surface. Until it is measured (finite and greater than 0) windows wait
    * unplaced; afterwards they are fitted to every new size. Other sizes are ignored.
@@ -296,14 +324,19 @@ export type WindowManagerStore = {
   activatePrevious(): void;
   /**
    * A fresh copy of the arrangement, ready for JSON: every placed window, every window that is
-   * remembered but not mounted (at its place in the stack), and the focused window.
+   * remembered but not mounted (at its place in the stack), and the focused window. A window that
+   * registered from an entry and waits for the first measurement is listed too, with that entry's
+   * rectangle. While no registered window is active, `activeId` is the one a layout is still
+   * waiting to give focus to, so that applying the result keeps it.
    */
   getLayout(): Layout;
   /**
    * Applies a saved layout: entries of registered windows now, the others when they register.
    * The layout's active window gets focus if it can hold it; otherwise focus stays where it is,
    * or goes to the topmost open window. A layout that does not parse is ignored as a whole.
-   * Applying the layout `getLayout` just returned changes nothing and notifies nobody.
+   * Applying the layout `getLayout` just returned changes nothing, notifies nobody and leaves a
+   * running gesture alone; a layout that changes something ends the gesture. An entry of a
+   * maximized or snapped window without a `restoreRect` gets its own rectangle as one.
    */
   setLayout(layout: Layout): void;
 };

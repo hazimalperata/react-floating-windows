@@ -52,6 +52,10 @@ const DIRECTIONS: ResizeDirection[] = [
 const ZONES: SnapZone[] = ["left", "right", "top-left", "top-right", "bottom-left", "bottom-right"];
 const DEFAULT_MIN: Size = { width: 120, height: 80 };
 const EPS = 1e-6;
+/** Ratios the store takes (1e-6 to 1e6) and ones it must ignore; the harness does not check the former. */
+const EXOTIC_RATIOS = [1e-320, 1e-7, 1e-6, 1e6, 1e7, 1e300, Infinity];
+const HUGE = [1e300, -1e300, 1e308, -1e308];
+const takenRatio = (r: number) => r >= 1e-6 && r <= 1e6;
 
 function deepFreeze(value: unknown): void {
   if (typeof value !== "object" || value === null || Object.isFrozen(value)) return;
@@ -89,7 +93,8 @@ actions:\n${lines}`);
     if (chance(0.5)) s.windows = chance(0.5);
     if (chance(0.5)) s.zones = chance(0.5);
     // `undefined` and NaN are type-legal values a caller passes when a prop is unset or broken.
-    if (chance(0.4)) s.grid = pick([null, 8, 20, 50, undefined, NaN]);
+    // Grids too small to divide by are what the soundness path has to survive.
+    if (chance(0.4)) s.grid = pick([null, 8, 20, 50, undefined, NaN, 1e-320, 1e-7, 1e-6, 0.001]);
     if (chance(0.3)) s.threshold = chance(0.1) ? undefined : int(4, 20);
     return s;
   };
@@ -176,6 +181,10 @@ actions:\n${lines}`);
     if (chance(0.15)) {
       ratio = between(0.5, 3);
       config.aspectRatio = ratio;
+    } else if (chance(0.05)) {
+      config.aspectRatio = pick(EXOTIC_RATIOS);
+      // A ratio the store takes at an extreme is not checked; one it ignores leaves no ratio.
+      ratio = undefined;
     }
     if (chance(0.15)) config.alwaysOnTop = true;
     if (chance(0.3)) config.snap = chance(0.3) ? false : randomSnap();
@@ -199,13 +208,18 @@ actions:\n${lines}`);
     if (chance(0.2))
       patch.maxSize = maybe(() => ({ width: int(200, 1000), height: int(150, 800) }));
     if (chance(0.15)) patch.aspectRatio = maybe(() => between(0.5, 3));
+    else if (chance(0.05)) patch.aspectRatio = pick(EXOTIC_RATIOS);
     if (chance(0.3)) patch.alwaysOnTop = maybe(() => chance(0.5));
     if (chance(0.3)) patch.snap = maybe(() => (chance(0.3) ? false : randomSnap()));
     m.configure(id, patch);
     const l = limits.get(id);
     if (known && l !== undefined) {
       if (patch.minSize !== undefined) l.min = patch.minSize ?? DEFAULT_MIN;
-      if (patch.aspectRatio !== undefined) l.ratio = patch.aspectRatio ?? undefined;
+      const wanted = patch.aspectRatio;
+      if (wanted === null) l.ratio = undefined;
+      else if (wanted !== undefined && !EXOTIC_RATIOS.includes(wanted)) l.ratio = wanted;
+      // An exotic ratio is either ignored (the old one stays) or taken and then not checked.
+      else if (wanted !== undefined && takenRatio(wanted)) l.ratio = undefined;
     }
     return `configure ${id} ${JSON.stringify(patch)}`;
   }
@@ -348,10 +362,27 @@ actions:\n${lines}`);
         },
       ],
       [
+        0.02,
+        () => {
+          const id = anyId();
+          const x = pick(HUGE);
+          const y = pick(HUGE);
+          const act = pick(["moveBy", "moveTo", "resizeBy", "resizeTo"] as const);
+          if (act === "moveBy") m.moveBy(id, { x, y });
+          else if (act === "moveTo") m.moveTo(id, { x, y });
+          else if (act === "resizeBy") m.resizeBy(id, { width: x, height: y });
+          else m.resizeTo(id, { width: Math.abs(x), height: Math.abs(y) });
+          return `${act} ${id} huge ${x} ${y}`;
+        },
+      ],
+      [
         0.18,
         () => {
           if (handle === null) return "update: none";
-          const p = { x: between(-200, B.width + 200), y: between(-200, B.height + 200) };
+          const huge = chance(0.05);
+          const p = huge
+            ? { x: pick(HUGE), y: pick(HUGE) }
+            : { x: between(-200, B.width + 200), y: between(-200, B.height + 200) };
           handle.g.update(p);
           return `update ${handle.id} ${JSON.stringify(p)}`;
         },
@@ -447,6 +478,10 @@ actions:\n${lines}`);
       }
     }
     if (desc.startsWith("stale ") && s !== before) fail("a stale handle changed the snapshot");
+    // The end of a gesture always clears it, whatever the soundness check made of the rectangle.
+    if ((desc === "commit" || desc === "cancel") && s.gesture !== null) {
+      fail("a gesture is still in the snapshot after it ended", s.gesture);
+    }
 
     // Registry: ids, windows and order agree.
     const keys = Object.keys(s.windows);
@@ -542,7 +577,9 @@ actions:\n${lines}`);
       } else {
         const gw = Math.min(grab.width, rect.width);
         const gh = Math.min(grab.height, rect.height);
-        const real = s.bounds.width >= gw && s.bounds.height >= gh;
+        // Beyond about 1e15 a grab area of a few pixels is lost in the float: nothing to check.
+        const real =
+          s.bounds.width >= gw && s.bounds.height >= gh && rect.width < 1e12 && rect.height < 1e12;
         const lost =
           rect.x > s.bounds.width - gw + EPS ||
           rect.x + rect.width < gw - EPS ||
@@ -557,7 +594,13 @@ actions:\n${lines}`);
     if (parseLayout(layout, version) === null) fail("parseLayout(getLayout()) is null", layout);
     const savedActive =
       s.activeId !== null && Object.hasOwn(layout.windows, s.activeId) ? s.activeId : null;
-    if (layout.activeId !== savedActive) fail("getLayout().activeId", { layout, s });
+    // With no active window, a layout's active window that is not registered yet may be waiting.
+    const waiting =
+      s.activeId === null &&
+      layout.activeId !== null &&
+      !Object.hasOwn(s.windows, layout.activeId) &&
+      Object.hasOwn(layout.windows, layout.activeId);
+    if (layout.activeId !== savedActive && !waiting) fail("getLayout().activeId", { layout, s });
 
     // Applying the layout just saved changes nothing (sampled, since it is itself an action).
     if (mode === "clean" && s.gesture === null && chance(0.1)) {

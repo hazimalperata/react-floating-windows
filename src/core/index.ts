@@ -11,6 +11,7 @@ export { getWindow } from "./transitions";
 export type {
   GestureHandle,
   GestureState,
+  ResolvedWindowManagerOptions,
   UnregisterOptions,
   WindowConfig,
   WindowConfigPatch,
