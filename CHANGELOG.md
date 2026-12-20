@@ -6,8 +6,6 @@ Versions 0.x were published as `react-window-modals`.
 
 ## [Unreleased]
 
-Version 1.0.0.
-
 ### Added
 
 - Unstyled compound parts: `WindowManager.Root`, `Boundary`, `Viewport` and `SnapPreview`, and `Window.Root`, `Trigger`, `Frame`, `Title`, `TitleBar`, `DragHandle`, `ResizeHandle`, `Close`, `Minimize`, `Maximize` and `Snap`. They render plain elements, and each takes a `render` prop to render your own.
@@ -29,7 +27,7 @@ Version 1.0.0.
 
 - The package is now named `react-floating-windows`.
 - The package is ESM only, and needs Node 22.18 or later.
-- React 18 or 19 is a peer dependency.
+- The React peer dependency is now React 18 or 19.
 - The API is new and does not match 0.x. See `docs/MIGRATION.md` for how to move over.
 
 ### Removed
