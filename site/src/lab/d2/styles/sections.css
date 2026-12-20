@@ -4,7 +4,7 @@
 
 .what {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 460px;
+  grid-template-columns: minmax(0, 1fr) 540px;
   gap: 40px;
   align-items: start;
 }
@@ -916,8 +916,8 @@
 }
 
 .foot p {
-  max-width: 1120px;
-  margin: 0 var(--gutter) 0 0;
+  max-width: 1296px;
+  margin: 0;
   padding-top: 18px;
   color: var(--ink-2);
   font: 500 11.5px/1.6 var(--mono);
@@ -929,7 +929,7 @@
 
 @media (max-width: 1180px) {
   :root {
-    --gutter: 72px;
+    --gutter: 0px;
   }
 
   .what,
@@ -1052,4 +1052,23 @@
   padding: 0;
   background: none;
   border: 0;
+}
+
+.finish__legends {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 40px;
+  border-top: 1px solid var(--grid-2);
+}
+
+.finish__legends .legend__label {
+  margin-top: 18px;
+}
+
+@media (max-width: 1180px) {
+  .finish__legends {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 }

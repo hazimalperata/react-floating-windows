@@ -8,10 +8,12 @@ import { Sec } from "../Sec";
 
 const IDS = ["plate-a", "plate-b"];
 const TARGET = ["bar", "bar", "corner", "bar", "frame", "bar"] as const;
+const BELOW = new Set([2]);
 const PAIRS: Pair[] = KEYS.map((_key, index) => ({
   from: `[data-key="${index}"]`,
   to: `[data-mark="${TARGET[index]}"]`,
   side: "right",
+  below: BELOW.has(index),
 }));
 
 const a11y = CAPABILITIES.find((group) => group.group === "Keyboard and accessibility")!.items.filter(

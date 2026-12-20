@@ -46,7 +46,7 @@ export function Header({ current }: { current: number }) {
 
 export function TitleBlock({ current }: { current: number }) {
   return (
-    <aside className="tblock mono" aria-label="Title block">
+    <aside className={current === 1 ? "tblock mono" : "tblock tblock--compact mono"} aria-label="Title block">
       <dl>
         <dt>Project</dt>
         <dd>{NAME}</dd>

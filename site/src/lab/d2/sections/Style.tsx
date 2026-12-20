@@ -136,18 +136,6 @@ export function Style() {
             </Plate>
             <Leaders wrap={wrap} pairs={PAIRS} ids={IDS} version={skin.id} />
           </WindowManager.Root>
-          <p className="legend__label mono">Data attributes the library puts on the DOM</p>
-          <ul className="legend">
-            {DATA_ATTRIBUTES.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-          <p className="legend__label mono">CSS variables on the frame</p>
-          <ul className="legend">
-            {CSS_VARIABLES.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
         </div>
 
         <div>
@@ -160,6 +148,24 @@ export function Style() {
                 <Code code={rule} label={`Rule ${index + 1} of the ${skin.name} finish`} numbered={false} />
               </div>
             ))}
+          </div>
+        </div>
+        <div className="finish__legends">
+          <div>
+          <p className="legend__label mono">Data attributes the library puts on the DOM</p>
+          <ul className="legend">
+            {DATA_ATTRIBUTES.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+          </div>
+          <div>
+          <p className="legend__label mono">CSS variables on the frame</p>
+          <ul className="legend">
+            {CSS_VARIABLES.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
           </div>
         </div>
       </div>

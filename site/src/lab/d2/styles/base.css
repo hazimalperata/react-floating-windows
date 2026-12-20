@@ -21,7 +21,7 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --frame: 16px;
   --side: 72px;
-  --gutter: 296px;
+  --gutter: 0px;
 }
 
 * {
@@ -106,7 +106,7 @@ a {
 .sheet__frame {
   position: fixed;
   inset: var(--frame);
-  z-index: 50;
+  z-index: 95;
   width: calc(100% - 2 * var(--frame));
   height: calc(100% - 2 * var(--frame));
   overflow: visible;
@@ -127,14 +127,14 @@ a {
   top: calc(var(--frame) + 1px);
   left: calc(var(--frame) + 1px);
   right: calc(var(--frame) + 1px);
-  z-index: 45;
+  z-index: 90;
   display: flex;
   align-items: center;
   gap: 28px;
   height: 44px;
   padding: 0 24px;
-  background: color-mix(in srgb, var(--paper) 92%, transparent);
-  backdrop-filter: blur(6px);
+  background: var(--paper);
+  border-bottom: 1px solid var(--grid-2);
 }
 
 .hdr__brand {
@@ -198,12 +198,26 @@ a {
   position: fixed;
   right: calc(var(--frame) + 1px);
   bottom: calc(var(--frame) + 1px);
-  z-index: 40;
+  z-index: 85;
   width: 276px;
   background: var(--paper);
   border-top: 1px solid var(--ink);
   border-left: 1px solid var(--ink);
   pointer-events: none;
+}
+
+.tblock--compact {
+  pointer-events: auto;
+}
+
+.tblock--compact:not(:hover) dt:not(:nth-of-type(2)),
+.tblock--compact:not(:hover) dd:not(:nth-of-type(2)) {
+  display: none;
+}
+
+.tblock--compact:not(:hover) dt:nth-of-type(2),
+.tblock--compact:not(:hover) dd:nth-of-type(2) {
+  border-bottom: 0;
 }
 
 .tblock dl {
@@ -249,11 +263,11 @@ a {
 .sec {
   position: relative;
   z-index: 1;
-  padding: 104px var(--side) 56px;
+  padding: 80px var(--side) 32px;
 }
 
 .sec__inner {
-  max-width: 1120px;
+  max-width: 1296px;
   margin-right: var(--gutter);
 }
 

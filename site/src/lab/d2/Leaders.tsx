@@ -8,6 +8,8 @@ export type Pair = {
   to: string;
   /** Which side of the origin the line leaves from. */
   side?: "left" | "right";
+  /** Reach the target by passing under its window instead of beside it. */
+  below?: boolean;
 };
 
 type Props = {
@@ -55,8 +57,18 @@ export function Leaders({ wrap, pairs, ids, version }: Props) {
       const y1 = ra.top + ra.height / 2 - box.top;
       const x2 = rb.left + rb.width / 2 - box.left;
       const y2 = rb.top + rb.height / 2 - box.top;
-      const shoulder = x1 + dir * 14;
-      path.setAttribute("d", `M${x1} ${y1}H${shoulder}L${x2} ${y2}`);
+      const lane = 16 + (index % 6) * 7;
+      let d: string;
+      const frame = (b as Element).closest("[role=dialog]");
+      if (pair.below && frame) {
+        const yb = frame.getBoundingClientRect().bottom - box.top + 18;
+        const xm = x1 - dir * lane;
+        d = `M${x1} ${y1}H${xm}V${yb}H${x2}V${y2}`;
+      } else {
+        const xm = x2 + (x1 > x2 ? lane : -lane);
+        d = `M${x1} ${y1}H${xm}V${y2}H${x2}`;
+      }
+      path.setAttribute("d", d);
       dot.setAttribute("cx", String(x1));
       dot.setAttribute("cy", String(y1));
     });
