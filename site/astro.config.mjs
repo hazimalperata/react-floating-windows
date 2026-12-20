@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import mdx from "@astrojs/mdx";
 import react from "@astrojs/react";
 import { defineConfig } from "astro/config";
 
@@ -10,7 +11,7 @@ export default defineConfig({
   output: "static",
   trailingSlash: "always",
   build: { format: "directory" },
-  integrations: [react()],
+  integrations: [mdx(), react()],
   vite: {
     resolve: {
       // The site shows the library as it is in this checkout, so the package names point at its
