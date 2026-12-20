@@ -102,7 +102,7 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font: 700 13px/1.2 var(--display);
+  font: 700 16px/1.2 var(--display);
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -209,13 +209,8 @@
     height: 32px;
   }
 
-  /* Room for the title on a narrow window; the window can still be minimized from code. */
-  .wbtn--min {
-    display: none;
-  }
-
   .title {
-    font-size: 12px;
+    font-size: 14px;
   }
 
   .content {

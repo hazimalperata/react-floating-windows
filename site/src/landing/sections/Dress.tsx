@@ -26,7 +26,7 @@ const WINDOWS: WinSpec[] = [
 ];
 
 export function Dress() {
-  const [skin, setSkin] = useState<SkinId>("blocks");
+  const [skin, setSkin] = useState<SkinId>("candy");
   const windows = useMemo(() => WINDOWS, []);
 
   return (

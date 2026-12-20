@@ -7,7 +7,9 @@ import "./styles/base.css";
 import "./styles/mat.css";
 import "./styles/window.css";
 import "./styles/sections.css";
+import "./styles/scroll.css";
 import { LINKS, NAME } from "./facts";
+import { DOCS_HREF, EXAMPLES_HREF } from "./links";
 import { Capabilities } from "./sections/Capabilities";
 import { Close } from "./sections/Close";
 import { CodeSection } from "./sections/CodeSection";
@@ -27,6 +29,8 @@ export function App() {
           {NAME}
         </span>
         <span className="topbar__links">
+          <a href={DOCS_HREF}>Docs</a>
+          <a href={EXAMPLES_HREF}>Examples</a>
           <a href={LINKS.github} target="_blank" rel="noreferrer">
             GitHub<span className="sr-only"> (opens in a new tab)</span>
           </a>

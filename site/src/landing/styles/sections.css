@@ -210,11 +210,11 @@
   margin-bottom: 6px;
 }
 
-.swatch--blocks .swatch__art {
-  background: linear-gradient(var(--blue) 0 38%, var(--paper) 38%);
-  border: 3px solid var(--ink);
-  border-radius: 12px;
-  box-shadow: 4px 4px 0 var(--ink);
+.swatch--candy .swatch__art {
+  background: linear-gradient(#c2257f 0 38%, #ffe3f1 38%);
+  border: 3px solid #c2257f;
+  border-radius: 20px;
+  box-shadow: 0 5px 0 #c2257f;
 }
 
 .swatch--paper .swatch__art {

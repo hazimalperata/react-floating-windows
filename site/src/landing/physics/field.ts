@@ -15,8 +15,13 @@ type Shape = {
   vy: number;
 };
 
-const STIFFNESS = 140;
-const DAMPING = 13;
+// Softer and less damped than a settle needs: the shape swings out and wobbles back, so the nudge
+// reads at a glance.
+const STIFFNESS = 105;
+const DAMPING = 9;
+
+/** A window this close to a shape (in radii) already pushes it, so it moves before contact. */
+const REACH = 1.3;
 
 export type ShapeField = {
   add: (el: HTMLElement) => () => void;
@@ -85,7 +90,7 @@ export function createShapeField(): ShapeField {
         let dx = cx - nearX;
         let dy = cy - nearY;
         let distance = Math.hypot(dx, dy);
-        if (distance >= radius) continue;
+        if (distance >= radius * REACH) continue;
         if (distance < 1) {
           // The window's edge is inside the shape's centre: push along the window's travel.
           const speed = Math.hypot(vx, vy) || 1;
@@ -96,10 +101,10 @@ export function createShapeField(): ShapeField {
           dx /= distance;
           dy /= distance;
         }
-        const overlap = (radius - distance) / radius;
-        const push = 90 * overlap + Math.min(60, Math.hypot(vx, vy) * 0.04);
-        shape.vx = Math.max(-360, Math.min(360, shape.vx + dx * push * 0.5));
-        shape.vy = Math.max(-360, Math.min(360, shape.vy + dy * push * 0.5));
+        const overlap = (radius * REACH - distance) / (radius * REACH);
+        const push = 150 * overlap + Math.min(90, Math.hypot(vx, vy) * 0.06);
+        shape.vx = Math.max(-640, Math.min(640, shape.vx + dx * push * 0.9));
+        shape.vy = Math.max(-640, Math.min(640, shape.vy + dy * push * 0.9));
         touched = true;
       }
       if (touched) wake();

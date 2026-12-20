@@ -108,3 +108,115 @@ test("screenshots of the page, to look at", async ({ browser, baseURL }) => {
     await context.close();
   }
 });
+
+test("the top bar, the hero and the closing section lead into the documentation", async ({
+  page,
+}) => {
+  await page.goto(BASE_PATH, { waitUntil: "load" });
+  const bar = page.locator("nav.topbar");
+  const names = await bar
+    .locator("a")
+    .evaluateAll((links) =>
+      links.map((link) => (link.textContent ?? "").replace(/\(opens in a new tab\)/, "").trim()),
+    );
+  expect(names).toEqual(["Docs", "Examples", "GitHub", "npm"]);
+  await expect(bar.getByRole("link", { name: "Docs" })).toHaveAttribute(
+    "href",
+    `${BASE_PATH}docs/`,
+  );
+  await expect(bar.getByRole("link", { name: "Examples" })).toHaveAttribute(
+    "href",
+    `${BASE_PATH}examples/`,
+  );
+  await expect(page.locator(".hero").getByRole("link", { name: "Read the docs" })).toHaveAttribute(
+    "href",
+    `${BASE_PATH}docs/`,
+  );
+  const close = page.locator("#install");
+  await expect(close.getByRole("link", { name: "Read the docs" })).toHaveAttribute(
+    "href",
+    `${BASE_PATH}docs/`,
+  );
+  await expect(close.getByRole("link", { name: "Examples" })).toHaveAttribute(
+    "href",
+    `${BASE_PATH}examples/`,
+  );
+});
+
+test("a phone shows the minimize button and it works", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await page.goto(baseURL ?? BASE_PATH, { waitUntil: "load" });
+  const frame = page.locator('[data-window="hero-throw"]');
+  await expect(frame).toBeVisible();
+  const minimize = frame.locator(".wbtn--min");
+  await expect(minimize).toBeVisible();
+  await expect(frame).not.toHaveAttribute("data-stage", "minimized");
+  await minimize.click();
+  await expect(frame).toHaveAttribute("data-stage", "minimized");
+  await context.close();
+});
+
+test("window titles are at least 15 px on desktop", async ({ page }) => {
+  await page.goto(BASE_PATH, { waitUntil: "load" });
+  const title = page.locator('[data-window="hero-throw"] .title');
+  await expect(title).toBeVisible();
+  const size = await title.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+  expect(size).toBeGreaterThanOrEqual(15);
+});
+
+test("the first Dress-up skin looks different from the page's own windows", async ({ page }) => {
+  await page.goto(BASE_PATH, { waitUntil: "load" });
+  const own = page.locator('[data-window="hero-throw"] .body');
+  const dressed = page.locator('[data-window="dress-one"] .body');
+  await expect(dressed).toBeAttached();
+  await page.locator(".swatch").first().click();
+  const look = (node: Element) => {
+    const style = getComputedStyle(node);
+    return { background: style.backgroundColor, radius: style.borderTopLeftRadius };
+  };
+  const a = await own.evaluate(look);
+  const b = await dressed.evaluate(look);
+  expect(b.background).not.toBe(a.background);
+  expect(b.radius).not.toBe(a.radius);
+});
+
+test.describe("reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("nothing animates after scrolling the whole page", async ({ page }) => {
+    await page.goto(BASE_PATH, { waitUntil: "load" });
+    await expect(page.locator("[data-window]").first()).toBeVisible();
+    await page.evaluate(async () => {
+      const wait = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+      const height = document.documentElement.scrollHeight;
+      for (let y = 0; y <= height; y += 400) {
+        window.scrollTo(0, y);
+        await wait();
+      }
+      for (let y = height; y >= 0; y -= 400) {
+        window.scrollTo(0, y);
+        await wait();
+      }
+    });
+    await page.waitForTimeout(500);
+    const state = await page.evaluate(async () => {
+      const transforms = () =>
+        Array.from(document.querySelectorAll("*"), (node) => getComputedStyle(node).transform);
+      const first = transforms();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+      const second = transforms();
+      return {
+        animations: document.getAnimations().length,
+        changed: first.filter((value, index) => value !== second[index]).length,
+      };
+    });
+    expect(state.animations).toBe(0);
+    expect(state.changed).toBe(0);
+  });
+});

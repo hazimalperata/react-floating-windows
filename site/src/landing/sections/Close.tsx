@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { HONEST, INSTALL, LICENSE, LINKS } from "../facts";
+import { DOCS_HREF, EXAMPLES_HREF } from "../links";
 import { Mat } from "../mat/Mat";
 import { Shape } from "../mat/Shape";
 import type { WinSpec } from "../mat/types";
@@ -54,6 +55,12 @@ export function Close() {
       />
       <div className="closing">
         <div className="closing__links">
+          <a className="chunky-link chunky-link--blue" href={DOCS_HREF}>
+            Read the docs
+          </a>
+          <a className="chunky-link" href={EXAMPLES_HREF}>
+            Examples
+          </a>
           <a
             className="chunky-link chunky-link--red"
             href={LINKS.github}

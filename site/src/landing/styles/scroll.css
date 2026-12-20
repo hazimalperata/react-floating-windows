@@ -1,0 +1,107 @@
+/* Scroll moments. Each one is a scroll-driven CSS animation: it runs on the compositor, so the
+   page's own script does no work per scroll frame. Where `animation-timeline` is missing
+   (Firefox, today) nothing is declared and the page shows the finished state, which is the
+   designed one. Off under reduced motion (`data-motion`) and on phones. Transform properties
+   and nothing else. The animations are written as longhands: the build's minifier folds a full
+   set into the `animation` shorthand with the timeline inside, and browsers drop that. */
+@supports (animation-timeline: view()) {
+  @media (min-width: 701px) {
+    /* The badges arrive as a hand of cards and fan out into their places while the section
+       scrolls in. The timeline belongs to the list, so the cards move as one gesture. */
+    :root[data-motion="on"] .badges {
+      view-timeline: --fan block;
+    }
+
+    :root[data-motion="on"] .badge {
+      animation-name: badge-fan;
+      animation-duration: 1ms;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: --fan;
+      animation-range: entry 5% cover 38%;
+    }
+
+    .badge:nth-child(1) {
+      --fx: 150%;
+      --fy: 90px;
+      --fr: -9deg;
+    }
+    .badge:nth-child(2) {
+      --fx: 90%;
+      --fy: 70px;
+      --fr: 7deg;
+    }
+    .badge:nth-child(3) {
+      --fx: 30%;
+      --fy: 110px;
+      --fr: -5deg;
+    }
+    .badge:nth-child(4) {
+      --fx: -30%;
+      --fy: 60px;
+      --fr: 8deg;
+    }
+    .badge:nth-child(5) {
+      --fx: -90%;
+      --fy: 100px;
+      --fr: -7deg;
+    }
+    .badge:nth-child(6) {
+      --fx: -150%;
+      --fy: 70px;
+      --fr: 6deg;
+    }
+    .badge:nth-child(7) {
+      --fx: 40%;
+      --fy: 40px;
+      --fr: -8deg;
+    }
+
+    /* The shapes on every mat drift against the scroll, each at its own speed, so the floor has
+       depth. `translate` is its own property: it stacks with the shape field's transform. */
+    /* A plain `view()` on a shape would measure against the mat, which clips and so counts as a
+       scroll container that never scrolls. The mat names its own timeline against the page. */
+    :root[data-motion="on"] .mat {
+      view-timeline: --mat block;
+    }
+
+    :root[data-motion="on"] .shape {
+      animation-name: shape-drift;
+      animation-duration: 1ms;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: --mat;
+      animation-range: cover;
+    }
+
+    .shape:nth-child(4n + 1) {
+      --drift: 60;
+    }
+    .shape:nth-child(4n + 2) {
+      --drift: -90;
+    }
+    .shape:nth-child(4n + 3) {
+      --drift: 36;
+    }
+    .shape:nth-child(4n) {
+      --drift: -50;
+    }
+  }
+}
+
+@keyframes badge-fan {
+  from {
+    translate: var(--fx) var(--fy);
+    rotate: var(--fr);
+    scale: 0.9;
+  }
+}
+
+@keyframes shape-drift {
+  from {
+    translate: 0 calc(var(--drift) * 1px);
+  }
+  to {
+    translate: 0 calc(var(--drift) * -1px);
+  }
+}

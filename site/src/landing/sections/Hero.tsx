@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { INSTALL, TAGLINES } from "../facts";
+import { DOCS_HREF } from "../links";
 import { Mat, MatReset } from "../mat/Mat";
 import { Shape } from "../mat/Shape";
 import type { WinSpec } from "../mat/types";
@@ -51,6 +52,9 @@ export function Hero() {
         <div className="hero__row">
           <p className="hero__lede">{TAGLINES[3]}</p>
           <CopyPill text={INSTALL} />
+          <a className="chunky-link chunky-link--red" href={DOCS_HREF}>
+            Read the docs
+          </a>
         </div>
       </div>
 

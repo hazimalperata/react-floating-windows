@@ -10,8 +10,10 @@
 
 .topbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 12px 16px;
   padding: 20px 0 8px;
 }
 
@@ -34,6 +36,7 @@
 
 .topbar__links {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -95,6 +98,11 @@
 
 .chunky-link--red {
   background: var(--red);
+}
+
+.chunky-link--blue {
+  color: var(--paper);
+  background: var(--blue);
 }
 
 .chunky-link--yellow {
@@ -265,7 +273,12 @@
 /* Reveal of section headings, only where scroll driven animation exists and motion is on. */
 @supports (animation-timeline: view()) {
   :root[data-motion="on"] .section__head {
-    animation: head-in 1ms linear both;
+    /* Longhands on purpose: the build's minifier folds a full set into the `animation` shorthand
+       with `view()` inside, which browsers then drop. */
+    animation-name: head-in;
+    animation-duration: 1ms;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
     animation-timeline: view();
     animation-range: entry 0% entry 55%;
   }

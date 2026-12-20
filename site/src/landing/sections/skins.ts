@@ -3,33 +3,34 @@
  * in the code card, so what a visitor reads is what is running. They only use what the library
  * exposes: the `data-dragging` and `data-active` attributes of the frame.
  */
-export type SkinId = "blocks" | "paper" | "night";
+export type SkinId = "candy" | "paper" | "night";
 
 export const SKINS: Record<SkinId, { name: string; note: string; css: string }> = {
-  blocks: {
-    name: "Blocks",
-    note: "This page's look",
-    css: `[data-skin="blocks"] {
-  --floor: #ffc83d;
+  candy: {
+    name: "Candy",
+    note: "Soft pink, round",
+    css: `[data-skin="candy"] {
+  --floor: #bfe9ff;
 }
-[data-skin="blocks"] .window .body {
-  background: #faf6ec;
-  border: 3px solid #141414;
-  border-radius: 20px;
-  box-shadow: 6px 6px 0 #141414;
+[data-skin="candy"] .window .body {
+  background: #ffe3f1;
+  color: #3a1030;
+  border: 3px solid #c2257f;
+  border-radius: 34px;
+  box-shadow: 0 8px 0 #c2257f;
 }
-[data-skin="blocks"] .window[data-dragging] .body {
-  box-shadow: 12px 12px 0 #141414;
+[data-skin="candy"] .window[data-dragging] .body {
+  box-shadow: 0 16px 0 #c2257f;
 }
-[data-skin="blocks"] .window .titlebar {
-  background: #2b59ff;
-  color: #faf6ec;
-  border-bottom: 3px solid #141414;
+[data-skin="candy"] .window .titlebar {
+  background: #c2257f;
+  color: #fff;
+  border-bottom: 3px solid #c2257f;
 }
-[data-skin="blocks"] .window .wbtn {
-  background: #ffc83d;
-  color: #141414;
-  border: 3px solid #141414;
+[data-skin="candy"] .window .wbtn {
+  background: #fff;
+  color: #c2257f;
+  border: 3px solid #fff;
   border-radius: 50%;
 }`,
   },
@@ -98,4 +99,4 @@ export const SKINS: Record<SkinId, { name: string; note: string; css: string }> 
   },
 };
 
-export const SKIN_ORDER: SkinId[] = ["blocks", "paper", "night"];
+export const SKIN_ORDER: SkinId[] = ["candy", "paper", "night"];

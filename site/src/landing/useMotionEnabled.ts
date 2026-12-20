@@ -36,14 +36,6 @@ export function motionEnabled(): boolean {
   return typeof window !== "undefined" && read();
 }
 
-/**
- * Mirrors the gate onto `<html data-motion="on|off">`, so CSS can gate with
- * `:root[data-motion="on"]` instead of repeating the media query. Call once per page.
- */
-export function syncMotionAttribute(): () => void {
-  const apply = () => {
-    document.documentElement.dataset.motion = read() ? "on" : "off";
-  };
-  apply();
-  return subscribe(apply);
-}
+// Nothing here sets `<html data-motion="on|off">`: the inline script in
+// src/layouts/Base.astro does, before the first paint. It carries the same rule as `read` above
+// (the reduced-motion query and the `?motion=on|off` override), and the two must agree.
