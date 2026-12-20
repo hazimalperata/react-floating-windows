@@ -17,10 +17,13 @@ export type ManagerContextValue = {
   /** Frame elements by window id, for focusing. */
   frames: Map<string, HTMLElement>;
   /**
-   * The trigger that is about to open a window, by window id. Safari does not focus a button
-   * when it is clicked, so `document.activeElement` cannot tell which trigger it was.
+   * The element that asked to open a window, by window id. Safari does not focus a button when
+   * it is clicked, so `document.activeElement` cannot tell which trigger it was. A hint is a
+   * claim about one open: see `hintOpener`.
    */
   openerHints: Map<string, HTMLElement>;
+  /** Windows whose frame has a pointer press going on, so that activation does not move focus. */
+  presses: Set<string>;
   /** A no-op until the live region exists. */
   announce: (message: string) => void;
   /** The id of the title bar's help text, which title bars point `aria-describedby` at. */
@@ -33,6 +36,18 @@ export type ManagerContextValue = {
   /** Unique per manager root, so DOM ids built from window ids do not collide across managers. */
   idPrefix: string;
 };
+
+/**
+ * Records who asked to open a window. The next open of that window that the store reports
+ * uses it; if a task passes without one (a parent that refused, or decides later), it is
+ * dropped, and the open that comes then records whatever has focus at that moment.
+ */
+export function hintOpener(hints: Map<string, HTMLElement>, id: string, element: HTMLElement) {
+  hints.set(id, element);
+  setTimeout(() => {
+    if (hints.get(id) === element) hints.delete(id);
+  }, 0);
+}
 
 /** The DOM id of a window's frame. Triggers point `aria-controls` at it. */
 export function frameDomId(idPrefix: string, windowId: string): string {

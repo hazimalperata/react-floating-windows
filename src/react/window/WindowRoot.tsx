@@ -197,12 +197,12 @@ export function WindowRoot({
   }, [store, id]);
 
   const [titleId, setTitleId] = useState<string | undefined>(undefined);
-  const { noteOpener } = useWindowFocus(id);
+  const { requestOpener } = useWindowFocus(id);
 
   const requestOpen = useCallback(
     (next: boolean) => {
       // Before anything changes, while the trigger that was pressed still has focus.
-      if (next && findWindow(store.getSnapshot(), id)?.open !== true) noteOpener();
+      if (next && findWindow(store.getSnapshot(), id)?.open !== true) requestOpener();
       const callbacks = latest.current;
       if (callbacks.open === undefined) {
         if (next) store.open(id);
@@ -211,7 +211,7 @@ export function WindowRoot({
         callbacks.onOpenChange?.(next);
       }
     },
-    [store, id, noteOpener],
+    [store, id, requestOpener],
   );
 
   const value = useMemo<WindowContextValue>(

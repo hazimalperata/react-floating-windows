@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { ManagerState } from "../../core";
-import { findWindow, useManagerContext } from "../context";
+import { findWindow, hintOpener, useManagerContext } from "../context";
 import { useStoreSelector } from "../useStoreSelector";
 
 /**
@@ -9,14 +9,16 @@ import { useStoreSelector } from "../useStoreSelector";
  * knows what "after mount" means.
  *
  * - A window that becomes active after mount takes focus into its frame, unless focus is
- *   already inside it (a click on one of its fields has focused the field by then).
- * - The element that had focus when the window opened gets it back when the window closes.
+ *   already inside it, or the activation is the start of a pointer press inside the frame
+ *   (the browser then focuses what was pressed).
+ * - The element that had focus when the window opened gets it back when the window closes,
+ *   if focus is then nowhere or was inside the closing window.
  *
- * Returns `noteOpener`, which the code path that requests an open calls while the trigger is
- * still the focused element.
+ * Returns `requestOpener`, which the code path that asks for an open calls while the trigger
+ * is still the focused element.
  */
-export function useWindowFocus(id: string): { noteOpener: () => void } {
-  const { store, frames, openerHints } = useManagerContext("Window.Root");
+export function useWindowFocus(id: string): { requestOpener: () => void } {
+  const { store, surface, frames, openerHints, presses } = useManagerContext("Window.Root");
   const registered = useStoreSelector(
     store,
     useCallback((state: ManagerState) => findWindow(state, id) !== undefined, [id]),
@@ -33,38 +35,46 @@ export function useWindowFocus(id: string): { noteOpener: () => void } {
     ),
   );
 
+  /** The element to give focus back to: a claim about the current open, set by each open. */
   const opener = useRef<HTMLElement | null>(null);
+  /** Whether focus was inside the frame at the moment the window closed. */
+  const closedWithFocus = useRef(false);
 
-  const noteOpener = useCallback(() => {
-    // The trigger that asked for the open, when there was one: it is the right element even
-    // where a click does not focus a button.
-    const hint = openerHints.get(id);
-    openerHints.delete(id);
-    if (opener.current !== null) return;
-    if (hint !== undefined) {
-      opener.current = hint;
-      return;
-    }
+  /** The focused element, unless it is nothing, or the window's own. `null` otherwise. */
+  const focusedElsewhere = useCallback((): HTMLElement | null => {
     const frame = frames.get(id);
-    const doc = frame?.ownerDocument ?? document;
+    const doc = frame?.ownerDocument ?? surface?.ownerDocument;
+    if (doc === undefined) return null;
     const focused = doc.activeElement as HTMLElement | null;
-    // Nothing is focused, or focus is already inside this window: there is nothing to return to.
-    if (focused === null || focused === doc.body || focused === doc.documentElement) return;
-    if (frame?.contains(focused) === true) return;
-    opener.current = focused;
-  }, [frames, openerHints, id]);
+    if (focused === null || focused === doc.body || focused === doc.documentElement) return null;
+    return frame?.contains(focused) === true ? null : focused;
+  }, [frames, surface, id]);
 
-  // The store reports an open at the moment it happens, when a trigger that was clicked or
-  // pressed still has focus. A window that is opened by the store directly (not through a
-  // part of this library) is covered here.
+  // Called while the trigger still has focus, before the parent of a controlled window has
+  // decided. The hint is dropped a task later if no open came of it.
+  const requestOpener = useCallback(() => {
+    if (openerHints.has(id)) return;
+    const focused = focusedElsewhere();
+    if (focused !== null) hintOpener(openerHints, id, focused);
+  }, [openerHints, id, focusedElsewhere]);
+
+  // The store reports an open and a close at the moment they happen, when the element that
+  // caused them still has focus; a window opened through the store directly is covered too.
   useEffect(() => {
     let wasOpen = findWindow(store.getSnapshot(), id)?.open === true;
     return store.subscribe(() => {
       const isOpen = findWindow(store.getSnapshot(), id)?.open === true;
-      if (isOpen && !wasOpen) noteOpener();
+      if (isOpen && !wasOpen) {
+        const hint = openerHints.get(id);
+        openerHints.delete(id);
+        opener.current = hint ?? focusedElsewhere();
+      } else if (!isOpen && wasOpen) {
+        const frame = frames.get(id);
+        closedWithFocus.current = frame?.contains(frame.ownerDocument.activeElement) === true;
+      }
       wasOpen = isOpen;
     });
-  }, [store, id, noteOpener]);
+  }, [store, id, frames, openerHints, focusedElsewhere]);
 
   // `undefined` until the window is registered, which is how "open at mount" is told apart
   // from "opened later": the registration comes after the first commit, so the first commit
@@ -74,36 +84,34 @@ export function useWindowFocus(id: string): { noteOpener: () => void } {
   useEffect(() => {
     const was = lastOpen.current;
     lastOpen.current = registered ? open : undefined;
-    if (!registered) return;
-    if (was === false && open) {
-      // The store listener has normally recorded it already; this is the fallback.
-      noteOpener();
-    } else if (was === true && !open) {
-      const target = opener.current;
-      opener.current = null;
-      if (target === null) return;
-      // A microtask, so that it runs after the activation focus of whichever window became
-      // active because this one closed: the opener wins over that window.
-      queueMicrotask(() => {
-        const doc = target.ownerDocument;
-        if (!target.isConnected || (target as HTMLButtonElement).disabled === true) return;
-        const focused = doc.activeElement;
-        const nowhere = focused === null || focused === doc.body || focused === doc.documentElement;
-        const inOurFrames = [...frames.values()].some((frame) => frame.contains(focused));
-        if (nowhere || inOurFrames) target.focus();
-      });
-    }
-  }, [registered, open, noteOpener, frames]);
+    if (!registered || was !== true || open) return;
+    const target = opener.current;
+    const hadFocus = closedWithFocus.current;
+    opener.current = null;
+    closedWithFocus.current = false;
+    if (target === null) return;
+    // A microtask, so that it runs after the activation focus of whichever window became
+    // active because this one closed: the opener wins over that window.
+    queueMicrotask(() => {
+      const doc = target.ownerDocument;
+      if (!target.isConnected || (target as HTMLButtonElement).disabled === true) return;
+      const focused = doc.activeElement;
+      const nowhere = focused === null || focused === doc.body || focused === doc.documentElement;
+      // Focus somewhere else on the page (typing in another window, say) is not taken away.
+      if (nowhere || hadFocus) target.focus();
+    });
+  }, [registered, open]);
 
   const lastActive = useRef<boolean | undefined>(undefined);
   useEffect(() => {
     const was = lastActive.current;
     lastActive.current = registered ? active : undefined;
     if (!registered || was !== false || !active) return;
+    if (presses.has(id)) return;
     const frame = frames.get(id);
     if (frame === undefined || frame.contains(frame.ownerDocument.activeElement)) return;
     frame.focus({ preventScroll: true });
-  }, [registered, active, frames, id]);
+  }, [registered, active, frames, presses, id]);
 
-  return { noteOpener };
+  return { requestOpener };
 }

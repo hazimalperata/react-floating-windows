@@ -148,6 +148,7 @@ export function WindowManagerRoot({
 
   const [frames] = useState(() => new Map<string, HTMLElement>());
   const [openerHints] = useState(() => new Map<string, HTMLElement>());
+  const [presses] = useState(() => new Set<string>());
   const [labelWrappers] = useState(() => createLabelWrappers(labelsProp));
   const { wrappers } = labelWrappers;
   useIsomorphicLayoutEffect(() => {
@@ -176,6 +177,7 @@ export function WindowManagerRoot({
       setSurface,
       frames,
       openerHints,
+      presses,
       announce,
       helpId,
       snap: managerSnap,
@@ -189,6 +191,7 @@ export function WindowManagerRoot({
       setSurface,
       frames,
       openerHints,
+      presses,
       announce,
       helpId,
       managerSnap,

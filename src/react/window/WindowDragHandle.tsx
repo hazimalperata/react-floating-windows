@@ -22,6 +22,7 @@ export type WindowTitleBarProps = WindowDragHandleProps & {
 };
 
 const DEFAULT_KEYBOARD_STEP = 16;
+const DOUBLE_CLICK_GUARD_MS = 300;
 
 const ARROWS: Record<string, { x: number; y: number } | undefined> = {
   ArrowLeft: { x: -1, y: 0 },
@@ -34,18 +35,18 @@ function useDragPart(
   part: string,
   props: WindowDragHandleProps,
   ref: Ref<HTMLElement>,
-  extra?: HTMLProps,
+  extra?: (gesture: { endedWithin: (ms: number) => boolean }) => HTMLProps,
 ) {
   const { id, draggable } = useWindowContext(part);
   const state = useWindowPartState(id);
-  const { onPointerDown } = useGesture({
+  const { onPointerDown, endedWithin } = useGesture({
     kind: "move",
     enabled: draggable,
     threshold: 3,
     ignoreInteractive: true,
   });
   return useRenderElement("div", { ...props, ref }, state, {
-    props: { ...extra, onPointerDown },
+    props: { ...extra?.({ endedWithin }), onPointerDown },
     dataAttributes: stateAttributes(state),
     // Without it a touch drag scrolls the page instead of sending pointer moves.
     lockedStyle: { touchAction: "none" },
@@ -97,7 +98,7 @@ export const TitleBar = forwardRef<HTMLElement, WindowTitleBarProps>(function Ti
     // theirs, and so is a key that came up through a portal.
     if (event.target !== event.currentTarget) return;
     if (event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       toggleMaximize();
       return;
@@ -125,15 +126,15 @@ export const TitleBar = forwardRef<HTMLElement, WindowTitleBarProps>(function Ti
     }
   };
 
-  const onDoubleClick = (event: ReactMouseEvent<HTMLElement>) => {
-    if (isOnControl(event.currentTarget, event.target)) return;
-    toggleMaximize();
-  };
-
-  return useDragPart("Window.TitleBar", props, ref, {
+  return useDragPart("Window.TitleBar", props, ref, ({ endedWithin }) => ({
     tabIndex: 0,
     "aria-describedby": helpId,
     onKeyDown,
-    onDoubleClick,
-  });
+    onDoubleClick: (event: ReactMouseEvent<HTMLElement>) => {
+      if (isOnControl(event.currentTarget, event.target)) return;
+      // The press that ends a drag, then a quick second one: not a double click on the bar.
+      if (endedWithin(DOUBLE_CLICK_GUARD_MS)) return;
+      toggleMaximize();
+    },
+  }));
 });

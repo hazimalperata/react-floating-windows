@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { userEvent } from "vitest/browser";
 import { describe, expect, test, vi } from "vitest";
 import { Window, WindowManager, createWindowManager, useWindowManager } from "../../src";
-import { failOnConsoleError, renderApp, renderDesktop } from "./helpers";
+import { failOnConsoleError, flushFrame, pointer, renderApp, renderDesktop } from "./helpers";
 
 failOnConsoleError();
 
@@ -27,6 +27,8 @@ type DeskProps = {
   keyboardStep?: number;
   trigger?: boolean;
   inner?: ReactNode;
+  /** A plain button in the window's body. */
+  tool?: boolean;
   /** Whether the window is open at mount (`defaultOpen`). A controlled `open` goes in the props. */
   startOpen?: boolean;
 } & Partial<React.ComponentProps<typeof Window.Root>>;
@@ -39,6 +41,7 @@ function Desk({
   keyboardStep,
   trigger = false,
   inner,
+  tool = false,
   startOpen = true,
   ...props
 }: DeskProps) {
@@ -58,6 +61,11 @@ function Desk({
           <Window.Close data-testid={`close-${id}`} />
         </Window.TitleBar>
         <input data-testid={`field-${id}`} aria-label={`Field ${id}`} />
+        {tool ? (
+          <button data-testid={`tool-${id}`} type="button">
+            Tool {id}
+          </button>
+        ) : null}
       </Window.Frame>
     </Window.Root>
   );
@@ -67,6 +75,22 @@ const rectOf = (store: ReturnType<typeof createWindowManager>, id = "a") => {
   const rect = store.getSnapshot().windows[id]?.rect;
   if (rect === undefined) throw new Error(`no window ${id}`);
   return rect;
+};
+
+/** Every element that received focus, in order, seen in the capture phase. */
+function logFocus() {
+  const log: Element[] = [];
+  const on = (event: FocusEvent) => {
+    if (event.target instanceof Element) log.push(event.target);
+  };
+  document.addEventListener("focusin", on, true);
+  return { log, stop: () => document.removeEventListener("focusin", on, true) };
+}
+
+const keydown = (target: Element, init: KeyboardEventInit) => {
+  const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(event);
+  return event;
 };
 
 describe("title bar keys", () => {
@@ -181,6 +205,40 @@ describe("title bar keys", () => {
     await userEvent.keyboard("{ArrowRight}{Shift>}{ArrowDown}{/Shift}");
     expect(store.getSnapshot().windows.a?.stage).toBe("maximized");
     expect(rectOf(store)).toEqual(before);
+  });
+
+  test("Enter with any modifier held is not the maximize key", async () => {
+    const { store } = await renderDesktop(<Desk />);
+    bar().focus();
+    for (const init of [
+      { shiftKey: true },
+      { ctrlKey: true },
+      { altKey: true },
+      { metaKey: true },
+    ]) {
+      const event = keydown(bar(), { key: "Enter", ...init });
+      expect(event.defaultPrevented, JSON.stringify(init)).toBe(false);
+    }
+    expect(store.getSnapshot().windows.a?.stage).toBe("normal");
+  });
+
+  test("a double click right after a drag does not toggle maximize", async () => {
+    const { store, boundary } = await renderDesktop(<Desk />);
+    const p = pointer(bar(), boundary());
+    p.down({ x: 150, y: 110 });
+    p.move({ x: 190, y: 150 });
+    await flushFrame();
+    p.up();
+    await vi.waitFor(() => expect(store.getSnapshot().gesture).toBeNull());
+    bar().dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    expect(store.getSnapshot().windows.a?.stage).toBe("normal");
+    // Once the quiet period is over the same double click works.
+    await expect
+      .poll(() => {
+        bar().dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+        return store.getSnapshot().windows.a?.stage;
+      })
+      .toBe("maximized");
   });
 
   test("Enter on a button inside the title bar only activates that button", async () => {
@@ -350,10 +408,34 @@ describe("announcements", () => {
 
   test("a pointer move or a tile is not announced", async () => {
     const { store } = await renderDesktop(<Desk />);
-    store.moveBy("a", { x: 5, y: 5 });
-    store.tile();
-    await new Promise((resolve) => setTimeout(resolve, 700));
-    expect(announced()).toBe("");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const before = vi.getTimerCount();
+      store.moveBy("a", { x: 5, y: 5 });
+      store.tile();
+      expect(vi.getTimerCount()).toBe(before);
+      vi.advanceTimersByTime(1000);
+      expect(announced()).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("an announcement is cleared after 5 seconds", async () => {
+    await renderDesktop(<Desk />);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      keydown(bar(), { key: "ArrowRight" });
+      vi.advanceTimersByTime(500);
+      expect(announced()).toBe("Moved to 116, 100");
+      vi.advanceTimersByTime(4000);
+      expect(announced()).toBe("Moved to 116, 100");
+      vi.advanceTimersByTime(1100);
+      expect(announced()).toBe("");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("the live region is polite and atomic, and the help text is the label", async () => {
@@ -375,18 +457,18 @@ describe("announcements", () => {
   });
 
   test("the timers stop when the manager unmounts", async () => {
-    const clear = vi.spyOn(globalThis, "clearTimeout");
+    const { screen } = await renderDesktop(<Desk />);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      const { screen } = await renderDesktop(<Desk />);
-      bar().focus();
-      await userEvent.keyboard("{ArrowRight}");
-      const before = clear.mock.calls.length;
+      const baseline = vi.getTimerCount();
+      keydown(bar(), { key: "ArrowRight" });
+      expect(vi.getTimerCount()).toBe(baseline + 1);
       await screen.unmount();
-      expect(clear.mock.calls.length).toBeGreaterThan(before);
-      // Nothing throws after the unmount.
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      // A timer that survived the unmount would still be counted here, and would run below.
+      expect(vi.getTimerCount()).toBe(baseline);
+      vi.advanceTimersByTime(10_000);
     } finally {
-      clear.mockRestore();
+      vi.useRealTimers();
     }
   });
 
@@ -573,7 +655,7 @@ describe("focus", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  test("clicking an input inside an inactive window activates it and keeps focus in the input", async () => {
+  test("clicking an input inside an inactive window activates it and focus goes there directly", async () => {
     const { store } = await renderDesktop(
       <>
         <Desk />
@@ -582,12 +664,79 @@ describe("focus", () => {
     );
     // b was opened last, so it is the active one.
     expect(store.getSnapshot().activeId).toBe("b");
-    await userEvent.click(byId("field-a"));
-    expect(store.getSnapshot().activeId).toBe("a");
-    expect(document.activeElement).toBe(byId("field-a"));
-    // And it stays there after the effects have run.
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(document.activeElement).toBe(byId("field-a"));
+    const focus = logFocus();
+    try {
+      await userEvent.click(byId("field-a"));
+      expect(store.getSnapshot().activeId).toBe("a");
+      await flushFrame();
+      expect(document.activeElement).toBe(byId("field-a"));
+      // The frame never held focus on the way: a screen reader would announce the dialog first.
+      expect(focus.log).toEqual([byId("field-a")]);
+    } finally {
+      focus.stop();
+    }
+  });
+
+  test("clicking a button inside an inactive window does not pass through the frame", async () => {
+    const { store } = await renderDesktop(
+      <>
+        <Desk tool />
+        <Desk id="b" x={400} y={300} tool />
+      </>,
+    );
+    byId("field-b").focus();
+    byId("field-a").focus();
+    await vi.waitFor(() => expect(store.getSnapshot().activeId).toBe("a"));
+    const focus = logFocus();
+    try {
+      await userEvent.click(byId("tool-b"));
+      expect(store.getSnapshot().activeId).toBe("b");
+      await flushFrame();
+      // Where a click leaves focus differs by engine (Safari leaves a button unfocused and the
+      // frame may take it); the frame must not have taken it first and let go again.
+      expect(focus.log.slice(0, -1)).not.toContain(frameOf("b"));
+    } finally {
+      focus.stop();
+    }
+  });
+
+  test("clicking the title bar of an inactive window focuses the title bar, not the frame first", async () => {
+    const { store } = await renderDesktop(
+      <>
+        <Desk />
+        <Desk id="b" x={400} y={300} />
+      </>,
+    );
+    byId("field-a").focus();
+    await vi.waitFor(() => expect(store.getSnapshot().activeId).toBe("a"));
+    const focus = logFocus();
+    try {
+      await userEvent.click(bar("b"));
+      expect(store.getSnapshot().activeId).toBe("b");
+      await flushFrame();
+      expect(document.activeElement).toBe(bar("b"));
+      expect(focus.log).toEqual([bar("b")]);
+    } finally {
+      focus.stop();
+    }
+  });
+
+  test("a press on a part of the window that takes no focus leaves focus with the frame", async () => {
+    const { store } = await renderDesktop(
+      <>
+        <Desk inner={<span data-testid="label-a">Label</span>} />
+        <Desk id="b" x={400} y={300} />
+      </>,
+    );
+    byId("field-a").focus();
+    await vi.waitFor(() => expect(store.getSnapshot().activeId).toBe("a"));
+    await userEvent.click(bar("b"));
+    await vi.waitFor(() => expect(store.getSnapshot().activeId).toBe("b"));
+    // Back to a through a press on a static element inside its title bar.
+    await userEvent.click(byId("label-a"));
+    await vi.waitFor(() => expect(store.getSnapshot().activeId).toBe("a"));
+    await flushFrame();
+    expect(frameOf("a").contains(document.activeElement)).toBe(true);
   });
 
   test("closing the active window goes back to its opener, not to the window that became active", async () => {
@@ -668,7 +817,7 @@ describe("focus", () => {
     byId("field-b").focus();
     await vi.waitFor(() => expect(store.getSnapshot().activeId).toBe("b"));
     store.activate("b");
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await flushFrame();
     expect(document.activeElement).toBe(byId("field-b"));
   });
 
@@ -712,5 +861,157 @@ describe("focus", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(frameOf()));
     byId("close-a").click();
     await vi.waitFor(() => expect(document.activeElement).toBe(byId("open-a")));
+  });
+
+  test("a parent that refuses the open leaves no opener behind for a later open", async () => {
+    let openLater: () => void = () => undefined;
+    function Parent() {
+      const [open, setOpen] = useState(false);
+      useEffect(() => {
+        openLater = () => setOpen(true);
+      }, []);
+      // Refuses: the request is reported and ignored.
+      return (
+        <>
+          <button data-testid="other">Other</button>
+          <Desk
+            startOpen={false}
+            open={open}
+            onOpenChange={(next) => !next && setOpen(false)}
+            trigger
+          />
+        </>
+      );
+    }
+    await renderDesktop(<Parent />);
+    await userEvent.click(byId("open-a"));
+    // A task passes without the window opening.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    byId("other").focus();
+    openLater();
+    await vi.waitFor(() => expect(document.querySelector('[data-window="a"]')).not.toBeNull());
+    byId("close-a").click();
+    await vi.waitFor(() => expect(document.querySelector('[data-window="a"]')).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(byId("other")));
+  });
+
+  test("a parent that opens 50 ms later gets whatever is focused then, not the trigger", async () => {
+    function Parent() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button data-testid="other">Other</button>
+          <Desk
+            startOpen={false}
+            open={open}
+            onOpenChange={(next) => {
+              if (next) setTimeout(() => setOpen(true), 50);
+              else setOpen(false);
+            }}
+            trigger
+          />
+        </>
+      );
+    }
+    await renderDesktop(<Parent />);
+    await userEvent.click(byId("open-a"));
+    byId("other").focus();
+    await vi.waitFor(() => expect(document.querySelector('[data-window="a"]')).not.toBeNull());
+    byId("close-a").click();
+    await vi.waitFor(() => expect(document.querySelector('[data-window="a"]')).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(byId("other")));
+  });
+
+  test("a parent that opens inside onOpenChange still gets the trigger back", async () => {
+    function Parent() {
+      const [open, setOpen] = useState(false);
+      return <Desk startOpen={false} open={open} onOpenChange={setOpen} trigger />;
+    }
+    await renderDesktop(<Parent />);
+    await userEvent.click(byId("open-a"));
+    await vi.waitFor(() => expect(document.activeElement).toBe(frameOf()));
+    byId("close-a").click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(byId("open-a")));
+  });
+
+  test("closing a window by the store while the user types in another leaves focus alone", async () => {
+    const { store } = await renderDesktop(
+      <>
+        <Desk />
+        <Desk id="b" x={400} y={300} startOpen={false} trigger />
+      </>,
+    );
+    await userEvent.click(byId("open-b"));
+    await vi.waitFor(() => expect(document.activeElement).toBe(frameOf("b")));
+    await userEvent.click(byId("field-a"));
+    expect(document.activeElement).toBe(byId("field-a"));
+    store.close("b");
+    await vi.waitFor(() => expect(document.querySelector('[data-window="b"]')).toBeNull());
+    await flushFrame();
+    expect(document.activeElement).toBe(byId("field-a"));
+  });
+});
+
+describe("tab order", () => {
+  function Pane({ id, x }: { id: string; x: number }) {
+    return (
+      <Window.Root
+        id={id}
+        defaultOpen
+        defaultPosition={{ x, y: 50 }}
+        defaultSize={{ width: 250, height: 200 }}
+      >
+        <Window.Frame>
+          <Window.TitleBar data-testid={`bar-${id}`}>
+            <Window.Title>{id}</Window.Title>
+            <Window.Minimize data-testid={`min-${id}`} />
+            <Window.Close data-testid={`close-${id}`} />
+          </Window.TitleBar>
+          <input data-testid={`field-${id}`} aria-label={`Field ${id}`} />
+          {(["top", "right", "bottom-right"] as const).map((direction) => (
+            <Window.ResizeHandle key={direction} direction={direction} />
+          ))}
+        </Window.Frame>
+      </Window.Root>
+    );
+  }
+
+  const stops = [
+    "bar-a",
+    "min-a",
+    "close-a",
+    "field-a",
+    "bar-b",
+    "min-b",
+    "close-b",
+    "field-b",
+    "after",
+  ];
+  const current = () => document.activeElement?.getAttribute("data-testid");
+
+  test("Tab visits each window in turn and leaves after the last; Shift+Tab reverses", async () => {
+    const store = createWindowManager();
+    await renderApp(
+      <WindowManager.Root manager={store}>
+        <button data-testid="before">Before</button>
+        <WindowManager.Boundary style={{ width: 800, height: 600 }} />
+        <Pane id="a" x={20} />
+        <Pane id="b" x={320} />
+        <Pane id="c" x={20} />
+        <button data-testid="after">After</button>
+      </WindowManager.Root>,
+    );
+    store.minimize("c");
+    await vi.waitFor(() => expect(frameOf("c").getAttribute("data-stage")).toBe("minimized"));
+    // Start from a known place: the browser remembers where an earlier test left off.
+    byId("before").focus();
+    for (const stop of stops) {
+      await userEvent.tab();
+      expect(current()).toBe(stop);
+    }
+    for (let i = stops.length - 2; i >= 0; i--) {
+      await userEvent.tab({ shift: true });
+      expect(current()).toBe(stops[i]);
+    }
   });
 });

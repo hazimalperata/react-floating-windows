@@ -17,6 +17,8 @@ const VISUALLY_HIDDEN: CSSProperties = {
 const DEBOUNCE_MS = 400;
 /** Long enough for a screen reader to see the region empty, so a repeated text is read again. */
 const REFILL_MS = 50;
+/** A user who browses later must not read a message about something long past. */
+const CLEAR_MS = 5000;
 
 type Timer = ReturnType<typeof setTimeout>;
 
@@ -26,18 +28,22 @@ type Timer = ReturnType<typeof setTimeout>;
  */
 export function useAnnouncer() {
   const region = useRef<HTMLElement | null>(null);
-  const timers = useRef<{ wait?: Timer; refill?: Timer }>({});
+  const timers = useRef<{ wait?: Timer; refill?: Timer; clear?: Timer }>({});
 
   const announce = useCallback((message: string) => {
     const pending = timers.current;
     clearTimeout(pending.wait);
     clearTimeout(pending.refill);
+    clearTimeout(pending.clear);
     pending.wait = setTimeout(() => {
       const node = region.current;
       if (node === null) return;
       node.textContent = "";
       pending.refill = setTimeout(() => {
         node.textContent = message;
+        pending.clear = setTimeout(() => {
+          node.textContent = "";
+        }, CLEAR_MS);
       }, REFILL_MS);
     }, DEBOUNCE_MS);
   }, []);
@@ -47,6 +53,7 @@ export function useAnnouncer() {
     return () => {
       clearTimeout(pending.wait);
       clearTimeout(pending.refill);
+      clearTimeout(pending.clear);
     };
   }, []);
 

@@ -48,7 +48,7 @@ type BodyProps = {
 };
 
 function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps) {
-  const { store, frames, idPrefix, cycleKey } = useManagerContext("Window.Frame");
+  const { store, frames, idPrefix, cycleKey, presses } = useManagerContext("Window.Frame");
   const { id, titleId, closeOnEscape, requestOpen } = useWindowContext("Window.Frame");
   const element = useRef<HTMLElement | null>(null);
 
@@ -67,6 +67,16 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
 
   const activate = () => {
     if (store.getSnapshot().activeId !== id) store.activate(id);
+  };
+
+  // A press inside the window activates it, and the browser then puts focus where the press
+  // landed (a field, the title bar, or this frame). Moving focus to the frame in between would
+  // flash a focus ring and make a screen reader read the dialog before the field. The flag
+  // lives for the rest of the press' task: `pointerup` may never come.
+  const onPointerDownCapture = () => {
+    presses.add(id);
+    setTimeout(() => presses.delete(id), 0);
+    activate();
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -133,7 +143,7 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
       tabIndex: -1,
       style: OWN_STYLE,
       onKeyDown,
-      onPointerDownCapture: activate,
+      onPointerDownCapture,
       onFocusCapture: activate,
     },
     dataAttributes: { "data-window": id, ...stateAttributes(state) },

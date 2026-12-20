@@ -67,6 +67,8 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
   const { store, surface } = useManagerContext("A window handle");
   const { id } = useWindowContext("A window handle");
   const active = useRef<End | null>(null);
+  /** When a gesture of this handle last ended, so a double click after a drag can be told. */
+  const endedAt = useRef(0);
 
   useEffect(
     () => () => {
@@ -140,6 +142,7 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
         cancelFrame();
         pending = null;
       }
+      if (gesture !== null) endedAt.current = Date.now();
       if (how === "commit") gesture?.commit();
       else gesture?.cancel();
       unlock?.();
@@ -221,5 +224,8 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
     if (threshold <= 0) start();
   };
 
-  return { onPointerDown };
+  /** Whether a gesture of this handle ended within the last `ms` milliseconds. */
+  const endedWithin = (ms: number) => Date.now() - endedAt.current < ms;
+
+  return { onPointerDown, endedWithin };
 }

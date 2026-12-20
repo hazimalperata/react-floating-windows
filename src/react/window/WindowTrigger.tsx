@@ -3,6 +3,7 @@ import type { ManagerState } from "../../core";
 import {
   findWindow,
   frameDomId,
+  hintOpener,
   useManagerContext,
   useWindowPartState,
   WindowContext,
@@ -43,7 +44,7 @@ export const Trigger = forwardRef<HTMLElement, WindowTriggerProps>(function Trig
     const isOpen = findWindow(store.getSnapshot(), targetId)?.open === true;
     const next = action === "toggle" ? !isOpen : true;
     // Focus comes back to this button when the window closes.
-    if (next && !isOpen) openerHints.set(targetId, event.currentTarget);
+    if (next && !isOpen) hintOpener(openerHints, targetId, event.currentTarget);
     if (inRoot?.id === targetId) {
       // Inside its own root the window decides: a controlled one only reports the request.
       inRoot.requestOpen(next);
