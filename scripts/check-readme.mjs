@@ -1,9 +1,11 @@
-// Keeps the documentation honest. In README.md, and in docs/MIGRATION.md when it exists:
+// Keeps the documentation honest. In README.md and docs/MIGRATION.md:
 //   - a fenced block preceded by `<!-- example: <path> -->` must be equal to that file (line
 //     endings normalized, one trailing newline ignored). A block of code (ts, tsx, typescript,
 //     js, jsx, javascript, mjs, cjs, css, html) with no such line fails, unless the line before
 //     it is `<!-- snippet -->`: a deliberate exception for a few words of code that cannot be a
-//     file. Keep those to a minimum;
+//     file. Keep those to a minimum. In docs/MIGRATION.md only, `<!-- legacy -->` marks code of
+//     the old package, shown and never run; such a block must import from react-window-modals,
+//     so that new code cannot hide behind the marker;
 //   - every relative link and every example path points to a file that exists, and every
 //     `#anchor` to a heading of the same file.
 // In README.md only:
@@ -17,10 +19,6 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-
-// Files that a later piece of the documentation adds: a link to one of them is allowed to
-// dangle until then. Nothing else may.
-const NOT_WRITTEN_YET = new Set(["docs/MIGRATION.md", "docs/ARCHITECTURE.md", "CONTRIBUTING.md"]);
 
 // Blocks of these languages must be an example file or a marked snippet.
 const CODE_LANGUAGES = new Set([
@@ -37,9 +35,11 @@ const CODE_LANGUAGES = new Set([
 ]);
 const MARKER = /^<!--\s*example:\s*(\S+)\s*-->$/;
 const SNIPPET = /^<!--\s*snippet\s*-->$/;
+const LEGACY = /^<!--\s*legacy\s*-->$/;
+// What a legacy block must contain: the old package's name, as an import.
+const LEGACY_IMPORT = /\bfrom\s+["']react-window-modals["']/;
 
 const problems = [];
-const notes = [];
 
 const posix = (path) => path.split("\\").join("/");
 const normalize = (text) => text.replace(/\r\n?/g, "\n");
@@ -86,7 +86,7 @@ function slug(heading) {
     .replace(/ /g, "-");
 }
 
-function checkDocument(file, { checkNames }) {
+function checkDocument(file, { checkNames, allowLegacy = false }) {
   const path = join(root, file);
   const text = read(path);
   const { lines, blocks, prose } = parse(text, file);
@@ -101,6 +101,7 @@ function checkDocument(file, { checkNames }) {
       const line = lines[n].trim();
       if (line === "") continue;
       if (SNIPPET.test(line)) return { snippet: true, line: n + 1 };
+      if (LEGACY.test(line)) return { legacy: true, line: n + 1 };
       const match = MARKER.exec(line);
       return match === null ? null : { path: match[1], line: n + 1 };
     }
@@ -122,6 +123,17 @@ function checkDocument(file, { checkNames }) {
     }
     used.add(marker.line);
     if (marker.snippet === true) continue;
+    if (marker.legacy === true) {
+      if (!allowLegacy) {
+        fail(marker.line, "a legacy block is allowed in docs/MIGRATION.md only");
+      } else if (!LEGACY_IMPORT.test(block.body.join("\n"))) {
+        fail(
+          block.start,
+          'a legacy block must import from "react-window-modals": code that does not is new code, and belongs in a tested file from examples/',
+        );
+      }
+      continue;
+    }
     const exampleFile = join(root, marker.path);
     if (!existsSync(exampleFile)) {
       fail(marker.line, `the example file ${marker.path} does not exist`);
@@ -146,7 +158,7 @@ function checkDocument(file, { checkNames }) {
   lines.forEach((line, n) => {
     if (inBlock.has(n + 1)) return;
     const text = line.trim();
-    if (!MARKER.test(text) && !SNIPPET.test(text)) return;
+    if (!MARKER.test(text) && !SNIPPET.test(text) && !LEGACY.test(text)) return;
     if (used.has(n + 1)) return;
     fail(n + 1, `"${text}" is not followed by a block of code`);
   });
@@ -174,10 +186,6 @@ function checkDocument(file, { checkNames }) {
       const [pathPart] = target.split("#");
       const linked = posix(relative(root, resolve(dirname(path), decodeURIComponent(pathPart))));
       if (existsSync(join(root, linked))) continue;
-      if (NOT_WRITTEN_YET.has(linked)) {
-        notes.push(`${file}:${line}: ${linked} is linked and not written yet`);
-        continue;
-      }
       fail(line, `the link ${target} points to ${linked}, which does not exist`);
     }
   }
@@ -248,11 +256,8 @@ function inBlockLines(block) {
 }
 
 checkDocument("README.md", { checkNames: true });
-if (existsSync(join(root, "docs/MIGRATION.md"))) {
-  checkDocument("docs/MIGRATION.md", { checkNames: false });
-}
+checkDocument("docs/MIGRATION.md", { checkNames: false, allowLegacy: true });
 
-for (const note of notes) console.log(`note: ${note}`);
 if (problems.length > 0) {
   for (const { file, line, message } of problems) {
     console.error(`${file ?? "?"}:${line}: ${message}`);

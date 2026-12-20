@@ -28,7 +28,7 @@ Versions 0.x were published as `react-window-modals`.
 - The package is now named `react-floating-windows`.
 - The package is ESM only, and needs Node 22.18 or later.
 - The React peer dependency is now React 18 or 19.
-- The API is new and does not match 0.x. See `docs/MIGRATION.md` for how to move over.
+- The API is new and does not match 0.x. See the [migration guide](https://github.com/hazimalperata/react-floating-windows/blob/main/docs/MIGRATION.md) for how to move over.
 
 ### Removed
 
