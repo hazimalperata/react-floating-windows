@@ -66,12 +66,12 @@ function HandleBody({ props, direction, forwardedRef, state }: BodyProps) {
     ignoreInteractive: false,
   });
   return useRenderElement("div", { ...props, ref: forwardedRef }, state, {
-    props: { "aria-hidden": "true", onPointerDown },
+    // The cursor is a default: a consumer's style may replace it.
+    props: { "aria-hidden": "true", onPointerDown, style: { cursor: CURSORS[direction] } },
     dataAttributes: { ...stateAttributes(state), "data-direction": direction },
     lockedStyle: {
       position: "absolute",
       touchAction: "none",
-      cursor: CURSORS[direction],
       ...placement(direction),
     },
   });

@@ -63,20 +63,34 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
     if (!enabled || event.button !== 0 || !event.isPrimary) return;
     const win = findWindow(store.getSnapshot(), id);
     if (win === undefined || !win.open || win.stage === "minimized") return;
-    if (surface === null || active.current !== null) return;
+    if (surface === null) return;
     const element = event.currentTarget;
-    if (ignoreInteractive && event.target instanceof Element) {
-      const control = event.target.closest(INTERACTIVE);
-      if (control !== null && element.contains(control)) return;
+    // `closest` is checked instead of `instanceof Element`: a target in an iframe or popup
+    // document is an element of another realm.
+    const target = event.target as Partial<Element>;
+    if (ignoreInteractive && typeof target.closest === "function") {
+      const control = target.closest(INTERACTIVE);
+      // A target outside the handle's own DOM reached it through a React portal; any control
+      // on its way up is then the portal content's own.
+      if (
+        control !== null &&
+        (element.contains(control) || !element.contains(event.target as Node))
+      ) {
+        return;
+      }
     }
+    // A session whose end event never arrived (a missed release) must not lock the handle: a
+    // new press lands where the pointer is now, so the old drag ends where it stopped.
+    active.current?.("commit");
     const doc = element.ownerDocument;
     const defaultView = doc.defaultView;
     if (defaultView === null) return;
     // Declared after the check so the hoisted handlers below see it as non-null.
     const view: Window = defaultView;
 
-    // Cached once: the surface does not move while a pointer is held on it, and measuring on
-    // every move would force a layout per event.
+    // Cached once, since measuring on every move would force a layout per event. So the page or
+    // the surface scrolling during a drag is not followed, and `enabled` is read here: turning
+    // it off mid-drag lets the running gesture finish.
     const box = surface.getBoundingClientRect();
     const scaleX = surface.offsetWidth === 0 ? 1 : box.width / surface.offsetWidth;
     const scaleY = surface.offsetHeight === 0 ? 1 : box.height / surface.offsetHeight;
@@ -141,6 +155,13 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
         end("cancel");
         return false;
       }
+      // Captured only now, not at the press: a plain click on the handle, or on a child with its
+      // own click handler, must not be retargeted to the handle.
+      try {
+        element.setPointerCapture(pointerId);
+      } catch {
+        // A synthesized pointer id cannot be captured; the document listeners still work.
+      }
       unlock = lockSelection(doc.documentElement);
       // A window that closes, or a gesture the store ends by itself, ends this session too.
       unsubscribe = store.subscribe(() => {
@@ -151,6 +172,11 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
 
     function onMove(e: PointerEvent) {
       if (e.pointerId !== pointerId) return;
+      // A mouse that moves with no button down missed its release (outside the window, say).
+      if (e.pointerType === "mouse" && e.buttons === 0) {
+        end("commit");
+        return;
+      }
       if (gesture === null) {
         if (Math.hypot(e.clientX - downX, e.clientY - downY) < threshold) return;
         if (!start()) return;
@@ -168,7 +194,9 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
       if (e.pointerId === pointerId) end("cancel");
     }
     function onLost(e: PointerEvent) {
-      if (e.pointerId === pointerId) end("commit");
+      // Only the element this session captured on: a child that held an implicit touch capture
+      // loses it when the handle takes over, and that must not end the drag.
+      if (e.pointerId === pointerId && e.target === element) end("commit");
     }
     function onKey(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
@@ -181,12 +209,6 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
     }
 
     active.current = end;
-    // A synthesized pointer id cannot be captured; the document listeners still work.
-    try {
-      element.setPointerCapture(pointerId);
-    } catch {
-      // Not capturable.
-    }
     doc.addEventListener("pointermove", onMove, true);
     doc.addEventListener("pointerup", onUp, true);
     doc.addEventListener("pointercancel", onCancel, true);

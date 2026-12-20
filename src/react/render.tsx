@@ -26,6 +26,7 @@ export type PartProps<State, Tag extends "div" | "button" = "div"> = Omit<
 > & {
   className?: string | ((state: State) => string);
   style?: CSSProperties | ((state: State) => CSSProperties);
+  /** A component given here must pass its ref and props on to the element it renders. */
   render?: ReactElement | ((props: HTMLProps, state: State) => ReactElement);
 };
 

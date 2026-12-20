@@ -91,14 +91,21 @@ type PointerInit = {
   isPrimary?: boolean;
 };
 
+/** Each pointer type has its own id, as a real device does. */
+const POINTER_IDS = { mouse: 1, touch: 2, pen: 3 } as const;
+/** The `buttons` bit of a `button` value. */
+const buttonsOf = (button: number) => (button === 0 ? 1 : button === 2 ? 2 : button === 1 ? 4 : 0);
+
 /**
  * Dispatches real `PointerEvent`s on an element, as a captured pointer would deliver them (all
  * on the element, bubbling to the document). Coordinates are client coordinates, plus the
- * top-left of `origin` when one is given.
+ * top-left of `origin` when one is given. `buttons` follows the pressed button: it is set on
+ * `move` while pressed and 0 after `up`.
  */
-export function pointer(element: Element, origin?: Element, pointerId = 1) {
+export function pointer(element: Element, origin?: Element) {
   let type: "mouse" | "touch" | "pen" = "mouse";
   let primary = true;
+  let held = 0;
   let last = { x: 0, y: 0 };
   const offset = () => {
     const box = origin?.getBoundingClientRect();
@@ -109,7 +116,7 @@ export function pointer(element: Element, origin?: Element, pointerId = 1) {
       bubbles: true,
       cancelable: true,
       composed: true,
-      pointerId,
+      pointerId: POINTER_IDS[type],
       pointerType: type,
       isPrimary: primary,
       clientX: last.x,
@@ -124,21 +131,94 @@ export function pointer(element: Element, origin?: Element, pointerId = 1) {
     down({ x, y, pointerType = "mouse", button = 0, isPrimary = true }: PointerInit) {
       type = pointerType;
       primary = isPrimary;
+      held = buttonsOf(button);
       last = { x: x + offset().x, y: y + offset().y };
-      return fire("pointerdown", { button, buttons: 1 });
+      return fire("pointerdown", { button, buttons: held });
     },
-    move({ x, y }: { x: number; y: number }) {
+    /** `buttons` overrides what is reported, to simulate a release the page never saw. */
+    move({ x, y, buttons = held }: { x: number; y: number; buttons?: number }) {
       last = { x: x + offset().x, y: y + offset().y };
-      return fire("pointermove", { button: -1, buttons: 1 });
+      return fire("pointermove", { button: -1, buttons });
     },
     up() {
+      held = 0;
       return fire("pointerup", { button: 0, buttons: 0 });
     },
     cancel() {
+      held = 0;
       return fire("pointercancel", { button: -1, buttons: 0 });
     },
-    lostCapture() {
-      return fire("lostpointercapture", { button: -1, buttons: 0 });
+    /** Dispatched on `target` (default: the element), where the browser fires it. */
+    lostCapture(target: Element = element) {
+      const event = new PointerEvent("lostpointercapture", {
+        bubbles: true,
+        composed: true,
+        pointerId: POINTER_IDS[type],
+        pointerType: type,
+        isPrimary: primary,
+        view: window,
+      });
+      target.dispatchEvent(event);
+      return event;
+    },
+  };
+}
+
+type Registration = { type: string; listener: unknown; capture: boolean };
+
+/**
+ * Records the document listeners a gesture session adds and removes, for the types it uses.
+ * `balanced()` fails unless something was added and every addition has its removal.
+ */
+export function trackDocumentListeners() {
+  const types = new Set([
+    "pointermove",
+    "pointerup",
+    "pointercancel",
+    "lostpointercapture",
+    "keydown",
+  ]);
+  const added: Registration[] = [];
+  const removed: Registration[] = [];
+  const capture = (options: unknown) =>
+    typeof options === "object" && options !== null
+      ? Boolean((options as { capture?: boolean }).capture)
+      : Boolean(options);
+  const add = document.addEventListener.bind(document);
+  const remove = document.removeEventListener.bind(document);
+  const addSpy = vi
+    .spyOn(document, "addEventListener")
+    .mockImplementation((type: string, listener: unknown, options?: unknown) => {
+      if (types.has(type)) added.push({ type, listener, capture: capture(options) });
+      add(type, listener as EventListener, options as AddEventListenerOptions);
+    });
+  const removeSpy = vi
+    .spyOn(document, "removeEventListener")
+    .mockImplementation((type: string, listener: unknown, options?: unknown) => {
+      if (types.has(type)) removed.push({ type, listener, capture: capture(options) });
+      remove(type, listener as EventListener, options as EventListenerOptions);
+    });
+  return {
+    balanced() {
+      expect(added.length, "the session added no document listener").toBeGreaterThan(0);
+      const left = [...removed];
+      const missing = added.filter((entry) => {
+        const at = left.findIndex(
+          (r) =>
+            r.type === entry.type && r.listener === entry.listener && r.capture === entry.capture,
+        );
+        if (at < 0) return true;
+        left.splice(at, 1);
+        return false;
+      });
+      expect(
+        missing.map((entry) => entry.type),
+        "listeners never removed",
+      ).toEqual([]);
+    },
+    restore() {
+      addSpy.mockRestore();
+      removeSpy.mockRestore();
     },
   };
 }

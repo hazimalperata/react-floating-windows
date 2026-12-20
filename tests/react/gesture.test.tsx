@@ -1,9 +1,17 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { userEvent } from "vitest/browser";
+import { Profiler, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { cdp, userEvent } from "vitest/browser";
 import { describe, expect, test, vi } from "vitest";
 import { Window, WindowManager, createWindowManager, useWindow } from "../../src";
 import type { ResizeDirection } from "../../src";
-import { failOnConsoleError, flushFrame, pointer, renderApp, renderDesktop } from "./helpers";
+import {
+  failOnConsoleError,
+  flushFrame,
+  pointer,
+  renderApp,
+  renderDesktop,
+  trackDocumentListeners,
+} from "./helpers";
 
 failOnConsoleError();
 
@@ -64,7 +72,7 @@ function Desk({ children, ...props }: Extra) {
     >
       <Window.Frame>
         <Window.TitleBar data-testid="bar" style={{ height: 30 }}>
-          <Window.Title>Notes</Window.Title>
+          <Window.Title data-testid="title">Notes</Window.Title>
           <Window.Close data-testid="close" />
         </Window.TitleBar>
         {children}
@@ -163,7 +171,7 @@ describe("moving", () => {
     p.up();
     expect(boxIn(boundary())).toMatchObject({ x: 100, y: 100 });
     expect(store.getSnapshot().gesture).toBeNull();
-    closeButton.click();
+    await userEvent.click(closeButton);
     await vi.waitFor(() => expect(store.getSnapshot().windows.a?.open).toBe(false));
   });
 
@@ -213,29 +221,54 @@ describe("moving", () => {
     expect(rectText()).toBe("100,100,300,200");
   });
 
-  test("Escape during a drag cancels it and does not close a closeOnEscape window", async () => {
-    const { boundary, store } = await renderDesktop(<Desk closeOnEscape />);
-    const p = pointer(bar(), boundary());
-    p.down({ x: 150, y: 110 });
-    p.move({ x: 190, y: 160 });
-    await flushFrame();
-    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    document.body.dispatchEvent(escape);
-    expect(escape.defaultPrevented).toBe(true);
-    expect(boxIn(boundary())).toMatchObject({ x: 100, y: 100 });
-    expect(store.getSnapshot().gesture).toBeNull();
-    expect(store.getSnapshot().windows.a?.open).toBe(true);
-    // Later events of the same pointer do nothing.
-    p.move({ x: 300, y: 300 });
-    await flushFrame();
-    p.up();
-    expect(boxIn(boundary())).toMatchObject({ x: 100, y: 100 });
-    // Escape with no gesture is left alone.
-    const idle = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    document.body.dispatchEvent(idle);
-    expect(idle.defaultPrevented).toBe(false);
-  });
+  test("Escape during a drag cancels it, and nothing else sees that key press", async () => {
+    const onReactKey = vi.fn();
+    const onBodyKey = vi.fn();
+    document.body.addEventListener("keydown", onBodyKey);
+    try {
+      const { boundary, store } = await renderDesktop(
+        <div onKeyDown={onReactKey}>
+          <Desk closeOnEscape />
+        </div>,
+      );
+      const p = pointer(bar(), boundary());
+      p.down({ x: 150, y: 110 });
+      p.move({ x: 190, y: 160 });
+      await flushFrame();
+      // Another key during the drag is left alone.
+      const other = new KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true });
+      frameOf().dispatchEvent(other);
+      expect(other.defaultPrevented).toBe(false);
+      expect(onBodyKey).toHaveBeenCalledTimes(1);
+      expect(onReactKey).toHaveBeenCalledTimes(1);
+      expect(store.getSnapshot().gesture).not.toBeNull();
 
+      const escape = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      });
+      frameOf().dispatchEvent(escape);
+      expect(escape.defaultPrevented).toBe(true);
+      expect(onBodyKey).toHaveBeenCalledTimes(1);
+      expect(onReactKey).toHaveBeenCalledTimes(1);
+      expect(boxIn(boundary())).toMatchObject({ x: 100, y: 100 });
+      expect(store.getSnapshot().gesture).toBeNull();
+      expect(store.getSnapshot().windows.a?.open).toBe(true);
+      // Later events of the same pointer do nothing.
+      p.move({ x: 300, y: 300 });
+      await flushFrame();
+      p.up();
+      expect(boxIn(boundary())).toMatchObject({ x: 100, y: 100 });
+      // Escape with no gesture is left alone.
+      const idle = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      frameOf().dispatchEvent(idle);
+      expect(idle.defaultPrevented).toBe(false);
+      expect(onBodyKey).toHaveBeenCalledTimes(2);
+    } finally {
+      document.body.removeEventListener("keydown", onBodyKey);
+    }
+  });
   test("losing capture without an up commits the window where it is", async () => {
     const { boundary, store } = await renderDesktop(
       <Desk>
@@ -272,20 +305,17 @@ describe("moving", () => {
     await vi.waitFor(() => expect(rectText()).toBe("200,100,300,200"));
   });
 
-  test("rendering inside the window does not happen between the start and the end of a drag", async () => {
-    const renders = { count: 0 };
-    function Counter() {
-      useWindow();
-      // After every commit of this component, which is what a render costs.
-      useEffect(() => {
-        renders.count += 1;
-      });
-      return null;
-    }
+  test("a React state update per pointer move would show: no commit inside the frame between the first and last frame of a drag", async () => {
+    const commits = { count: 0 };
     const { boundary } = await renderDesktop(
-      <Desk>
-        <Counter />
-      </Desk>,
+      <Profiler
+        id="frame"
+        onRender={() => {
+          commits.count += 1;
+        }}
+      >
+        <Desk />
+      </Profiler>,
       { strict: false },
     );
     const p = pointer(bar(), boundary());
@@ -293,16 +323,17 @@ describe("moving", () => {
     p.move({ x: 170, y: 140 });
     await vi.waitFor(() => expect(frameOf().hasAttribute("data-dragging")).toBe(true));
     await flushFrame();
-    const during = renders.count;
-    for (let i = 1; i <= 10; i++) {
+    const during = commits.count;
+    for (let i = 1; i <= 8; i++) {
       p.move({ x: 170 + i * 5, y: 140 + i * 3 });
       await flushFrame();
     }
-    expect(renders.count).toBe(during);
+    expect(boxIn(boundary())).toMatchObject({ x: 160, y: 154 });
+    expect(commits.count).toBe(during);
     p.up();
     await vi.waitFor(() => expect(frameOf().hasAttribute("data-dragging")).toBe(false));
+    expect(commits.count).toBeGreaterThan(during);
   });
-
   test("user-select is none on the document during the drag and restored after", async () => {
     const root = document.documentElement;
     root.style.userSelect = "text";
@@ -445,6 +476,229 @@ describe("moving", () => {
     expect(store.getSnapshot().windows.a?.stage).toBe("normal");
   });
 
+  test("losing capture on a child of the handle does not end the drag; on the handle it does", async () => {
+    const { boundary, store } = await renderDesktop(
+      <Desk>
+        <Rect />
+      </Desk>,
+    );
+    const title = document.querySelector<HTMLElement>('[data-testid="title"]');
+    if (title === null) throw new Error("no title");
+    const at = centre(title);
+    const p = pointer(title);
+    p.down(at);
+    p.move({ x: at.x + 20, y: at.y + 30 });
+    await flushFrame();
+    p.lostCapture(title);
+    expect(store.getSnapshot().gesture).not.toBeNull();
+    p.move({ x: at.x + 30, y: at.y + 30 });
+    await flushFrame();
+    expect(boxIn(boundary())).toMatchObject({ x: 130, y: 130 });
+    p.lostCapture(bar());
+    expect(store.getSnapshot().gesture).toBeNull();
+    await vi.waitFor(() => expect(rectText()).toBe("130,130,300,200"));
+  });
+
+  test("a plain click on a child with its own click handler is not retargeted", async () => {
+    const onClick = vi.fn();
+    await renderDesktop(
+      <Window.Root
+        id="a"
+        defaultOpen
+        defaultPosition={{ x: 100, y: 100 }}
+        defaultSize={{ width: 300, height: 200 }}
+      >
+        <Window.Frame>
+          <Window.TitleBar data-testid="bar" style={{ height: 30 }}>
+            <Window.Title data-testid="title" onClick={onClick}>
+              Notes
+            </Window.Title>
+          </Window.TitleBar>
+        </Window.Frame>
+      </Window.Root>,
+    );
+    await userEvent.click(document.querySelector<HTMLElement>('[data-testid="title"]') ?? bar());
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  test("a new press ends a session whose release never came, committing it where it stopped", async () => {
+    const { boundary, store } = await renderDesktop(
+      <Desk>
+        <Rect />
+      </Desk>,
+    );
+    const spy = trackDocumentListeners();
+    try {
+      const p = pointer(bar(), boundary());
+      p.down({ x: 150, y: 110 });
+      p.move({ x: 170, y: 140 });
+      await flushFrame();
+      // No up. A second press on the handle, which now sits at 120, 130.
+      p.down({ x: 200, y: 140 });
+      await vi.waitFor(() => expect(rectText()).toBe("120,130,300,200"));
+      expect(store.getSnapshot().gesture).toBeNull();
+      p.move({ x: 230, y: 150 });
+      await flushFrame();
+      expect(boxIn(boundary())).toMatchObject({ x: 150, y: 140 });
+      p.up();
+      await vi.waitFor(() => expect(rectText()).toBe("150,140,300,200"));
+      expect(document.documentElement.style.userSelect).toBe("");
+      spy.balanced();
+    } finally {
+      spy.restore();
+    }
+  });
+
+  test("a mouse move with no button down ends the session, started or not", async () => {
+    const { boundary, store } = await renderDesktop(
+      <Desk>
+        <Rect />
+      </Desk>,
+    );
+    const p = pointer(bar(), boundary());
+    p.down({ x: 150, y: 110 });
+    p.move({ x: 170, y: 140 });
+    await flushFrame();
+    p.move({ x: 300, y: 300, buttons: 0 });
+    expect(store.getSnapshot().gesture).toBeNull();
+    await vi.waitFor(() => expect(rectText()).toBe("120,130,300,200"));
+    expect(document.documentElement.style.userSelect).toBe("");
+
+    // Before the threshold: nothing started, and a later move starts nothing either.
+    const q = pointer(bar(), boundary());
+    q.down({ x: 200, y: 140 });
+    q.move({ x: 201, y: 140, buttons: 0 });
+    q.move({ x: 260, y: 200 });
+    await flushFrame();
+    expect(store.getSnapshot().gesture).toBeNull();
+    expect(boxIn(boundary())).toMatchObject({ x: 120, y: 130 });
+  });
+
+  test("a handle rendered as a button starts nothing, and neither does an svg inside a button in it", async () => {
+    const { boundary, store } = await renderDesktop(
+      <Window.Root
+        id="a"
+        defaultOpen
+        defaultPosition={{ x: 100, y: 100 }}
+        defaultSize={{ width: 300, height: 200 }}
+      >
+        <Window.Frame>
+          <Window.DragHandle
+            data-testid="bar"
+            style={{ height: 30 }}
+            render={<button type="button" />}
+          />
+          <Window.TitleBar data-testid="bar2" style={{ height: 30, marginTop: 40 }}>
+            <button type="button">
+              <svg width="20" height="20" data-testid="svg">
+                <path d="M0 0L20 20" stroke="black" />
+              </svg>
+            </button>
+          </Window.TitleBar>
+        </Window.Frame>
+      </Window.Root>,
+    );
+    const tries: Element[] = [bar(), document.querySelector('[data-testid="svg"] path') ?? bar()];
+    for (const target of tries) {
+      const at = centre(target);
+      const p = pointer(target, boundary());
+      const box = boundary().getBoundingClientRect();
+      p.down({ x: at.x - box.left, y: at.y - box.top });
+      p.move({ x: at.x - box.left + 40, y: at.y - box.top + 40 });
+      await flushFrame();
+      p.up();
+      expect(boxIn(boundary())).toMatchObject({ x: 100, y: 100 });
+      expect(store.getSnapshot().gesture).toBeNull();
+    }
+  });
+
+  test("a press on a control in a portal into another document starts nothing", async () => {
+    const frame = document.createElement("iframe");
+    frame.srcdoc = "<!doctype html><body></body>";
+    const loaded = new Promise<void>((resolve) => frame.addEventListener("load", () => resolve()));
+    document.body.append(frame);
+    try {
+      await loaded;
+      const remote = frame.contentDocument;
+      if (remote === null) throw new Error("no iframe document");
+      const { boundary, store } = await renderDesktop(
+        <Window.Root
+          id="a"
+          defaultOpen
+          defaultPosition={{ x: 100, y: 100 }}
+          defaultSize={{ width: 300, height: 200 }}
+        >
+          <Window.Frame>
+            <Window.TitleBar data-testid="bar" style={{ height: 30 }}>
+              {createPortal(
+                <button type="button" data-testid="remote">
+                  x
+                </button>,
+                remote.body,
+              )}
+            </Window.TitleBar>
+          </Window.Frame>
+        </Window.Root>,
+      );
+      const button = remote.querySelector<HTMLElement>('[data-testid="remote"]');
+      if (button === null) throw new Error("no remote button");
+      // The press happens in the other document; the moves a captured pointer sends arrive on
+      // this one.
+      pointer(button, boundary()).down({ x: 150, y: 110 });
+      const p = pointer(bar(), boundary());
+      p.move({ x: 190, y: 150 });
+      await flushFrame();
+      expect(store.getSnapshot().gesture).toBeNull();
+      p.up();
+    } finally {
+      frame.remove();
+    }
+  });
+
+  test("a real touch that lands on the title text drags the window (Chromium, CDP)", async ({
+    skip,
+  }) => {
+    skip(
+      !/Chrome|Chromium/.test(navigator.userAgent) || navigator.userAgent.includes("Edg"),
+      "needs CDP touch input, which only Chromium has",
+    );
+    const { boundary } = await renderDesktop(
+      <Desk>
+        <Rect />
+      </Desk>,
+    );
+    const title = document.querySelector<HTMLElement>('[data-testid="title"]');
+    if (title === null) throw new Error("no title");
+    // The test runs in an iframe; CDP coordinates are those of the page that holds it.
+    const holder = window.frameElement?.getBoundingClientRect();
+    const scale = window.frameElement === null ? 1 : (holder?.width ?? 1) / window.innerWidth;
+    const at = centre(title);
+    const point = (dx: number, dy: number) => ({
+      x: (holder?.left ?? 0) + (at.x + dx) * scale,
+      y: (holder?.top ?? 0) + (at.y + dy) * scale,
+    });
+    const session = cdp();
+    await session.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    try {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [point(0, 0)],
+      });
+      for (let step = 1; step <= 6; step++) {
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [point(step * 10, step * 5)],
+        });
+        await flushFrame();
+      }
+      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await vi.waitFor(() => expect(rectText()).toBe("160,130,300,200"));
+      expect(boundary().getBoundingClientRect().width).toBeGreaterThan(0);
+    } finally {
+      await session.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    }
+  });
+
   test("the real mouse drags a window (Chromium)", async ({ skip }) => {
     // Playwright's mouse is the only way to send trusted pointer events; WebKit and Firefox
     // route them differently enough that the same drag is covered by the dispatched events.
@@ -467,6 +721,97 @@ describe("moving", () => {
   });
 });
 
+/** A window whose title bar can be removed, to unmount the handle alone. */
+function Toggle() {
+  const [shown, setShown] = useState(true);
+  return (
+    <>
+      <button type="button" data-testid="hide" onClick={() => setShown(false)} />
+      <Window.Root
+        id="a"
+        defaultOpen
+        defaultPosition={{ x: 100, y: 100 }}
+        defaultSize={{ width: 300, height: 200 }}
+      >
+        <Window.Frame>
+          {shown ? <Window.TitleBar data-testid="bar" style={{ height: 30 }} /> : null}
+        </Window.Frame>
+      </Window.Root>
+    </>
+  );
+}
+
+describe("a session leaves no document listener and no user-select behind", () => {
+  type Scene = {
+    p: ReturnType<typeof pointer>;
+    boundary: HTMLElement;
+    store: ReturnType<typeof createWindowManager>;
+    rerender: (next: ReactNode) => Promise<unknown>;
+    unmount: () => unknown;
+  };
+  const endings: Record<string, (scene: Scene) => Promise<void> | void> = {
+    up: ({ p }) => {
+      p.up();
+    },
+    cancel: ({ p }) => {
+      p.cancel();
+    },
+    Escape: () => {
+      frameOf().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    },
+    "lost capture": ({ p }) => {
+      p.lostCapture(bar());
+    },
+    "unmount of the handle": async () => {
+      document.querySelector<HTMLElement>('[data-testid="hide"]')?.click();
+      await vi.waitFor(() => expect(document.querySelector('[data-testid="bar"]')).toBeNull());
+    },
+    "unmount of the window root": async ({ rerender }) => {
+      await rerender(null);
+    },
+    "unmount of the manager": async ({ unmount }) => {
+      await unmount();
+    },
+    "the window closed by the store": ({ store }) => {
+      store.close("a");
+    },
+    "a new press after a missed release": ({ p }) => {
+      p.down({ x: 200, y: 140 });
+      p.up();
+    },
+    "a mouse move with no button": ({ p }) => {
+      p.move({ x: 300, y: 300, buttons: 0 });
+    },
+  };
+
+  test.each(Object.keys(endings))("%s", async (name) => {
+    const { boundary, store, rerender, screen } = await renderDesktop(<Toggle />);
+    const spy = trackDocumentListeners();
+    try {
+      const p = pointer(bar(), boundary());
+      p.down({ x: 150, y: 110 });
+      p.move({ x: 170, y: 140 });
+      await flushFrame();
+      expect(store.getSnapshot().gesture).not.toBeNull();
+      const end = endings[name];
+      if (end === undefined) throw new Error(name);
+      await end({
+        p,
+        boundary: boundary(),
+        store,
+        rerender,
+        unmount: () => screen.unmount(),
+      });
+      await flushFrame();
+      spy.balanced();
+      expect(document.documentElement.style.userSelect).toBe("");
+      expect(store.getSnapshot().gesture).toBeNull();
+    } finally {
+      spy.restore();
+    }
+  });
+});
+
 describe("resizing", () => {
   test("eight handles render with their direction, aria-hidden and cursor", async () => {
     await renderDesktop(<Desk />);
@@ -486,6 +831,25 @@ describe("resizing", () => {
       expect(node.getAttribute("aria-hidden")).toBe("true");
       expect(getComputedStyle(node).cursor).toBe(cursors[direction]);
     }
+  });
+
+  test("cursor is a default a consumer's style can replace; position, touch-action and placement are locked", async () => {
+    await renderDesktop(
+      <Window.Root id="a" defaultOpen>
+        <Window.Frame>
+          <Window.ResizeHandle
+            direction="right"
+            data-testid="h"
+            style={{ cursor: "crosshair", position: "static", touchAction: "auto", right: 50 }}
+          />
+        </Window.Frame>
+      </Window.Root>,
+    );
+    const style = getComputedStyle(handle("right"));
+    expect(style.cursor).toBe("crosshair");
+    expect(style.position).toBe("absolute");
+    expect(style.touchAction).toBe("none");
+    expect(handle("right").style.right).toBe("-4px");
   });
 
   test("dragging the right handle by 50 px makes the frame 350 wide", async () => {

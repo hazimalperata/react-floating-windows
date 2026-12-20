@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState, type ReactNode } from "react";
+import { StrictMode, forwardRef, useEffect, useState, type ReactNode } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { page, userEvent } from "vitest/browser";
@@ -1133,9 +1133,11 @@ describe("fix round 1", () => {
   });
 
   describe("a component render element inside a form", () => {
-    function DesignButton(props: React.ComponentProps<"button">) {
-      return <button {...props} />;
-    }
+    const DesignButton = forwardRef<HTMLButtonElement, React.ComponentProps<"button">>(
+      function DesignButton(props, ref) {
+        return <button {...props} ref={ref} />;
+      },
+    );
     test("Window.Trigger and Window.Close do not submit the form", async () => {
       const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
       // The boundary is inside the form, so the frame's DOM is too.
