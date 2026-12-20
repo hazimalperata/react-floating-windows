@@ -41,7 +41,9 @@ function useSurface(part: string, kind: Kind, props: SurfaceProps, forwardedRef:
 
   const style: CSSProperties =
     kind === "boundary"
-      ? { position: "relative", isolation: "isolate" }
+      ? // `clip` makes no scroll container, so focus moving into a part of a window that is outside
+        // the boundary cannot scroll it. Like the other defaults, the user's `style` replaces it.
+        { position: "relative", isolation: "isolate", overflow: "clip" }
       : { position: "fixed", inset: 0, isolation: "isolate", pointerEvents: "none" };
 
   return useRenderElement(

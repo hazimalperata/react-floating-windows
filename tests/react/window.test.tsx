@@ -814,6 +814,32 @@ describe("open state", () => {
     expect(last?.close).toBe(first?.close);
   });
 
+  test("reveal() from useWindow brings a window that sticks out back inside", async () => {
+    const seen: ReturnType<typeof useWindow>[] = [];
+    function Probe() {
+      seen.push(useWindow("a"));
+      return null;
+    }
+    const { store } = await renderDesktop(
+      <>
+        <Probe />
+        <Notes />
+      </>,
+    );
+    await vi.waitFor(() => expect(store.getSnapshot().windows.a?.placed).toBe(true));
+    store.setRect("a", { x: 700, y: 500, width: 300, height: 200 });
+    await vi.waitFor(() => expect(seen.at(-1)?.rect.x).toBe(700));
+    seen.at(-1)?.reveal();
+    await vi.waitFor(() =>
+      expect(store.getSnapshot().windows.a?.rect).toEqual({
+        x: 500,
+        y: 400,
+        width: 300,
+        height: 200,
+      }),
+    );
+  });
+
   test("useWindow() returns the same object while the window does not change, so an effect can depend on it", async () => {
     const runs = vi.fn();
     function Probe({ tick }: { tick: number }) {

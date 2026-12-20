@@ -1,19 +1,28 @@
 import { clampRect } from "./geometry/clamp";
 import { resizeDelta, resizeRect } from "./geometry/resize";
 import { snapMove, snapResize } from "./geometry/snap";
-import { dropTargetAt } from "./geometry/zones";
+import {
+  dragLines,
+  dropTargetAt,
+  linkedLines,
+  zoneRect,
+  type ZoneHolder,
+  type ZoneLine,
+} from "./geometry/zones";
 import type { GestureHandle, GestureState, WindowManagerState, WindowState } from "./manager-types";
 import {
   activateWindow,
   canBeActive,
   type Fit,
   fitRect,
+  fitSnapped,
   getWindow,
   maximizePatch,
+  enterZone,
   patchWindow,
-  snapPatch,
+  withZoneSplit,
 } from "./transitions";
-import type { DropTarget, Point, Rect, ResizeDirection, SnapOptions } from "./types";
+import type { DropTarget, Point, Rect, ResizeDirection, SnapOptions, ZoneSplit } from "./types";
 import { isObject, isSoundRect, mergeSnap } from "./validate";
 
 /** What a gesture reads on every frame; cached so that a frame never walks the whole state. */
@@ -27,6 +36,20 @@ export type GestureHost = {
   setLive(id: string, rect: Rect): void;
   fit(id: string): Fit;
   env(id: string): Env;
+  /** The snapped windows that are shown, with the limits that keep a line from crossing them. */
+  zoned(): ZoneHolder[];
+};
+
+/** A resize at a zone line: the lines it moves, and the snapped windows that follow them. */
+type Linked = {
+  lines: readonly ZoneLine[];
+  /** The lines as they were when the gesture began; the pointer's distance is added to these. */
+  from: ZoneSplit;
+  threshold: number;
+  holders: ZoneHolder[];
+  delta: Point;
+  /** The state's lines, with the session's own lines as the pointer puts them now. */
+  split: ZoneSplit;
 };
 
 type Session = {
@@ -45,6 +68,7 @@ type Session = {
   stale: boolean;
   rect: Rect;
   target: DropTarget | null;
+  linked: Linked | null;
 };
 
 /** What snapping may line up with: the other windows that are on the surface right now. */
@@ -116,12 +140,66 @@ function tornRect(s: Session, grab: Point, pointer: Point): Rect {
   );
 }
 
+/** `base` with the given lines taken from `source`; `base` itself when they already agree. */
+function withLines(base: ZoneSplit, lines: readonly ZoneLine[], source: ZoneSplit): ZoneSplit {
+  let next = base;
+  for (const line of lines)
+    if (next[line] !== source[line]) next = { ...next, [line]: source[line] };
+  return next;
+}
+
 export function createGestures(host: GestureHost) {
   let session: Session | null = null;
 
-  function update(s: Session, pointer: Point): void {
-    if (session !== s || !isPoint(pointer)) return;
+  /** Works the lines out again for the current state, and draws every window that follows them. */
+  function follow(s: Session, linked: Linked): void {
+    const { bounds } = s.env;
+    const dragged = dragLines(
+      linked.from,
+      linked.lines,
+      linked.delta,
+      bounds,
+      linked.holders,
+      linked.threshold,
+    );
+    linked.split = withLines(host.state().zoneSplit, linked.lines, dragged);
+    const { holders } = linked;
+    for (const { id, zone } of holders) {
+      // A listener may have ended the session; the rest is drawn by the store from the snapshot.
+      // One that changed the windows has had them drawn again by a nested refresh, which replaced
+      // the list: what is left of this one may name a window that no longer follows.
+      if (session !== s || linked.holders !== holders) return;
+      const rect = zoneRect(zone, bounds, linked.split);
+      host.setLive(id, rect);
+      if (id === s.id) s.rect = rect;
+    }
+  }
+
+  function updateLinked(s: Session, linked: Linked, pointer: Point): void {
+    const delta = { x: pointer.x - s.from.x, y: pointer.y - s.from.y };
+    // A pointer so far away that the distance overflows is skipped, as in any other frame.
+    if (!isPoint(delta)) return;
+    linked.delta = delta;
+    follow(s, linked);
+    // The live rectangles moved and the snapshot stays, so this commit changes nothing; it still
+    // runs so that an error a listener threw reaches the caller.
+    host.commit(host.state());
+  }
+
+  function update(s: Session, reported: Point): void {
+    if (session !== s || !isPoint(reported)) return;
+    if (s.linked !== null) return updateLinked(s, s.linked, reported);
     const { env } = s;
+    // A cursor cannot leave a screen, so a window that is dragged never takes the spot it was
+    // grabbed by off the surface: the user can always grab it there again. The same point finds
+    // the drop target, and a resize follows the pointer wherever it goes.
+    const pointer =
+      s.direction === null
+        ? {
+            x: Math.min(Math.max(reported.x, 0), env.bounds.width),
+            y: Math.min(Math.max(reported.y, 0), env.bounds.height),
+          }
+        : reported;
     // Worked out before the session changes, so that a frame that is dropped leaves no trace.
     const torn = s.direction === null && s.grab !== null ? tornRect(s, s.grab, pointer) : null;
     const release = s.direction !== null && !s.released && s.origin.stage === "snapped";
@@ -221,13 +299,16 @@ export function createGestures(host: GestureHost) {
     const ended = { ...state, gesture: null };
     const win = getWindow(ended, s.id);
     if (win === undefined) return host.commit(ended);
+    if (s.linked !== null) {
+      // Lines another action moved meanwhile stay as that action left them.
+      const merged = withLines(state.zoneSplit, s.linked.lines, s.linked.split);
+      return host.commit(fitSnapped(withZoneSplit(ended, merged)));
+    }
     // On a torn-off window `win.rect` is the torn rectangle, so the zone remembers that.
-    const landed =
-      s.target === null
-        ? null
-        : s.target === "maximize"
-          ? maximizePatch(win, state.bounds)
-          : snapPatch(win, s.target, state.bounds);
+    if (s.target !== null && s.target !== "maximize") {
+      return host.commit(enterZone(ended, s.id, s.target));
+    }
+    const landed = s.target === null ? null : maximizePatch(win, state.bounds);
     const rect = s.stale ? fitRect({ ...win, rect: s.rect }, host.fit(s.id)) : s.rect;
     host.commit(patchWindow(ended, s.id, landed ?? { rect }));
   }
@@ -244,12 +325,28 @@ export function createGestures(host: GestureHost) {
     if (direction === undefined || !isPoint(pointer)) return null;
     if (direction !== null && win.stage === "maximized") return null;
 
+    const env = host.env(id);
+    const lines =
+      direction !== null && win.stage === "snapped" && win.zone !== null
+        ? linkedLines(win.zone, direction)
+        : null;
+    const linked: Linked | null =
+      lines !== null && env.snap !== false && env.snap.linkedResize
+        ? {
+            lines,
+            from: state.zoneSplit,
+            threshold: env.snap.threshold,
+            holders: host.zoned(),
+            delta: { x: 0, y: 0 },
+            split: state.zoneSplit,
+          }
+        : null;
     const loose = direction === null && (win.stage === "maximized" || win.stage === "snapped");
     const s: Session = {
       id,
       direction,
       origin: win,
-      env: host.env(id),
+      env,
       start: win.rect,
       from: { x: pointer.x, y: pointer.y },
       grab: loose
@@ -263,6 +360,7 @@ export function createGestures(host: GestureHost) {
       stale: false,
       rect: win.rect,
       target: null,
+      linked,
     };
     session = s;
     host.commit({ ...activateWindow(state, id), gesture: gestureState(s) });
@@ -277,14 +375,22 @@ export function createGestures(host: GestureHost) {
     begin,
     cancel,
     running: (id: string) => session?.id === id,
+    /** Whether the gesture draws this window: its own, or one that follows its lines. */
+    drives: (id: string) =>
+      session?.id === id || session?.linked?.holders.some((holder) => holder.id === id) === true,
     /**
      * Re-reads what later frames snap to and fit in. `stale` says the bounds or the limits changed,
      * so the window is fitted again when it lands or is cancelled.
      */
     refresh(stale: boolean): void {
       if (session === null) return;
-      session.env = host.env(session.id);
-      if (stale) session.stale = true;
+      const s = session;
+      s.env = host.env(s.id);
+      if (stale) s.stale = true;
+      if (s.linked !== null) {
+        s.linked.holders = host.zoned();
+        follow(s, s.linked);
+      }
     },
   };
 }

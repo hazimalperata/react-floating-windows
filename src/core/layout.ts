@@ -1,8 +1,14 @@
 import type { Layout, LayoutEntry, WindowManagerState, WindowState } from "./manager-types";
 import type { ReadConfig } from "./meta";
 import { type Fit, fitRect, getWindow, sameRect } from "./transitions";
-import type { Rect, RestingStage, Stage } from "./types";
-import { isFiniteNumber, isObject, isZone } from "./validate";
+import {
+  DEFAULT_ZONE_SPLIT,
+  type Rect,
+  type RestingStage,
+  type Stage,
+  type ZoneSplit,
+} from "./types";
+import { isFiniteNumber, isObject, isZone, readZoneSplit } from "./validate";
 
 export type { Layout, LayoutEntry };
 
@@ -73,13 +79,14 @@ export type RememberedLayout = {
   entries: Map<string, LayoutEntry>;
   order: string[];
   activeId: string | null;
+  zoneSplit: ZoneSplit;
 };
 
 /** The valid parts of a layout option. A layout of another version or shape yields nothing. */
 export function readLayout(layout: unknown, version: number): RememberedLayout {
   const entries = new Map<string, LayoutEntry>();
   if (!isObject(layout) || layout.version !== version || !isPlainObject(layout.windows)) {
-    return { entries, order: [], activeId: null };
+    return { entries, order: [], activeId: null, zoneSplit: { ...DEFAULT_ZONE_SPLIT } };
   }
   for (const [id, raw] of Object.entries(layout.windows)) {
     const entry = parseLayoutEntry(raw);
@@ -94,6 +101,8 @@ export function readLayout(layout: unknown, version: number): RememberedLayout {
     entries,
     order,
     activeId: typeof activeId === "string" && entries.has(activeId) ? activeId : null,
+    // Lenient like the entries: a split that does not read leaves the lines at the middle.
+    zoneSplit: readZoneSplit(layout.zoneSplit) ?? { ...DEFAULT_ZONE_SPLIT },
   };
 }
 
@@ -106,6 +115,10 @@ export function parseLayout(value: unknown, version: number): Layout | null {
   const { order: listed, activeId } = value;
   if (!Array.isArray(listed)) return null;
   if (activeId !== undefined && activeId !== null && typeof activeId !== "string") return null;
+  // Absent means the middle; a split that is there and does not read rejects the layout.
+  const zoneSplit =
+    value.zoneSplit === undefined ? { ...DEFAULT_ZONE_SPLIT } : readZoneSplit(value.zoneSplit);
+  if (zoneSplit === null) return null;
 
   const entries: [string, LayoutEntry][] = [];
   const known = new Set<string>();
@@ -126,6 +139,7 @@ export function parseLayout(value: unknown, version: number): Layout | null {
     windows: Object.fromEntries(entries),
     order: [...order],
     activeId: typeof activeId === "string" && known.has(activeId) ? activeId : null,
+    zoneSplit,
   };
 }
 
@@ -292,5 +306,10 @@ export function buildLayout(
     windows,
     order: savedOrder(placedOrder(state), rank, remembered),
     activeId: activeId !== null && Object.hasOwn(windows, activeId) ? activeId : null,
+    zoneSplit: {
+      x: state.zoneSplit.x,
+      yLeft: state.zoneSplit.yLeft,
+      yRight: state.zoneSplit.yRight,
+    },
   };
 }

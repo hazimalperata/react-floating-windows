@@ -7,6 +7,7 @@ import {
   type Size,
   type SnapOptions,
   type SnapZone,
+  type ZoneSplit,
 } from "./types";
 
 // Everything a caller hands the store passes through here first. Callers may be untyped (plain
@@ -59,10 +60,13 @@ const MIN_GRID = 1e-6;
 export function mergeSnap(base: SnapOptions, patch: unknown): SnapOptions {
   if (!isObject(patch)) return base;
   const next = { ...base };
-  const { edges, grid, windows, zones, threshold } = patch;
+  const { edges, grid, windows, zones, threshold, linkedResize } = patch;
   if (edges !== undefined) next.edges = isBoolean(edges) ? edges : base.edges;
   if (windows !== undefined) next.windows = isBoolean(windows) ? windows : base.windows;
   if (zones !== undefined) next.zones = isBoolean(zones) ? zones : base.zones;
+  if (linkedResize !== undefined) {
+    next.linkedResize = isBoolean(linkedResize) ? linkedResize : base.linkedResize;
+  }
   if (grid !== undefined) next.grid = isFiniteNumber(grid) && grid >= MIN_GRID ? grid : null;
   if (threshold !== undefined) {
     next.threshold = isFiniteNumber(threshold) && threshold >= 0 ? threshold : base.threshold;
@@ -79,7 +83,7 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  keepInBounds: "full",
+  keepInBounds: "titlebar",
   grabArea: DEFAULT_GRAB_AREA,
   snap: DEFAULT_SNAP,
   cascadeOffset: DEFAULT_CASCADE_OFFSET,
@@ -109,6 +113,7 @@ export function sameSettings(a: Settings, b: Settings): boolean {
     a.snap.edges === b.snap.edges &&
     a.snap.windows === b.snap.windows &&
     a.snap.zones === b.snap.zones &&
+    a.snap.linkedResize === b.snap.linkedResize &&
     a.snap.grid === b.snap.grid &&
     a.snap.threshold === b.snap.threshold
   );
@@ -116,3 +121,13 @@ export function sameSettings(a: Settings, b: Settings): boolean {
 
 /** Layouts are matched by `===`, which NaN never passes, so only a finite version is kept. */
 export const readLayoutVersion = (value: unknown): number => (isFiniteNumber(value) ? value : 1);
+
+const isFraction = (value: unknown): value is number =>
+  isFiniteNumber(value) && value > 0 && value < 1;
+
+/** The lines of a zone split from outside, or `null`: all three must lie strictly inside the surface. */
+export function readZoneSplit(value: unknown): ZoneSplit | null {
+  if (!isObject(value)) return null;
+  const { x, yLeft, yRight } = value;
+  return isFraction(x) && isFraction(yLeft) && isFraction(yRight) ? { x, yLeft, yRight } : null;
+}

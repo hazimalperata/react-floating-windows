@@ -104,6 +104,16 @@ describe("snap options that are undefined or not numbers", () => {
     expect(m.getSnapshot().gesture?.dropTarget).toBeNull();
   });
 
+  it("keeps the default for a linked resize that is not a boolean, and takes false", () => {
+    const m = setup([at("a")], { snap: { linkedResize: "no" as never } });
+    expect(m.getOptions().snap.linkedResize).toBe(true);
+    m.setOptions({ snap: { linkedResize: false } });
+    expect(m.getOptions().snap.linkedResize).toBe(false);
+    const options = m.getOptions();
+    m.setOptions({ snap: { linkedResize: false } });
+    expect(m.getOptions()).toBe(options);
+  });
+
   it("applies the same rules to a window's own snap options", () => {
     const m = setup(
       [at("a", R, { snap: { grid: undefined, threshold: NaN, windows: "no" as never } })],
@@ -180,10 +190,10 @@ describe("other manager options that are numbers or sizes", () => {
     }
   });
 
-  it("uses full when keepInBounds is unknown, and keeps the previous value in setOptions", () => {
+  it("uses titlebar when keepInBounds is unknown, and keeps the previous value in setOptions", () => {
     const m = setup([at("a")], { keepInBounds: "nope" as never });
     m.moveTo("a", { x: 900, y: 10 });
-    expect(m.getSnapshot().windows.a?.rect.x).toBe(500);
+    expect(m.getSnapshot().windows.a?.rect.x).toBe(736);
 
     const t = setup([at("a")], { keepInBounds: "titlebar" });
     t.setOptions({ keepInBounds: "nope" as never });
@@ -250,17 +260,21 @@ describe("the last line of defence against rectangles that are not finite", () =
     expect(parseLayout(JSON.parse(JSON.stringify(m.getLayout())), 1)).not.toBeNull();
   });
 
-  it("skips a gesture frame that would produce a non-finite rectangle", () => {
+  it("keeps every rectangle of a gesture finite, whatever the pointer reports", () => {
     const m = setup([at("a")], { snap: { grid: 20 } });
     const gesture = m.beginGesture("a", "move", { x: -1e308, y: 110 });
-    const rects = vi.fn();
-    m.subscribeRect("a", rects);
-    // The delta overflows to Infinity and the grid turns it into NaN.
+    const finite = () => Object.values(m.getRect("a") ?? {}).every(Number.isFinite);
+    // A move reads the pointer clamped to the surface, so the delta stays a number; the grid
+    // would turn an infinite one into NaN, and such a frame is skipped.
     gesture?.update({ x: 1e308, y: 110 });
-    expect(rects).not.toHaveBeenCalled();
-    expect(m.getRect("a")).toEqual(R);
+    expect(finite()).toBe(true);
     gesture?.update({ x: -1e308 + 10, y: 110 });
     gesture?.commit();
+    expect(Object.values(m.getSnapshot().windows.a?.rect ?? {}).every(Number.isFinite)).toBe(true);
+    const resize = m.beginGesture("a", { resize: "right" }, { x: -1e308, y: 110 });
+    resize?.update({ x: 1e308, y: 110 });
+    expect(finite()).toBe(true);
+    resize?.commit();
     expect(Object.values(m.getSnapshot().windows.a?.rect ?? {}).every(Number.isFinite)).toBe(true);
   });
 

@@ -32,9 +32,9 @@ export const NUMBERS = {
   reactVersions: "React 18 and 19",
   engines: "Chromium, Firefox and WebKit",
   /** min + gzip, React and React DOM excluded, measured by the project's size check. */
-  reactEntryKb: 21.03,
+  reactEntryKb: 22.85,
   /** The framework-free core on its own, min + gzip. */
-  coreEntryKb: 9.33,
+  coreEntryKb: 11.09,
   dragThresholdPx: 3,
   defaultKeyboardStepPx: 16,
   snapThresholdPx: 12,
@@ -48,7 +48,7 @@ export const CAPABILITIES = [
       "Drag a window by its title bar or by any drag handle",
       "Resize from eight handles: four edges and four corners",
       "Minimum size, maximum size and aspect ratio per window",
-      "Windows stay inside their boundary, also when the boundary resizes",
+      "Windows may leave the boundary while part of their top edge stays on it, or stay entirely inside it",
     ],
   },
   {
@@ -56,6 +56,7 @@ export const CAPABILITIES = [
     items: [
       "Drop zones at the edges and corners: halves, quarters and maximize",
       "A snap preview that shows where the window will land",
+      "Snapped windows resize together when the line between them is dragged",
       "Windows snap flush to each other and to the boundary's edges",
       "A snap grid, used by drags and by the arrow keys",
     ],
@@ -231,6 +232,6 @@ manager.moveTo("a", { x: 100, y: 80 });`,
 export const HONEST = [
   "It ships no styles: the look is yours to write.",
   "These are not modal dialogs: no backdrop and no focus trap.",
-  "Snapping is off until you turn it on.",
+  "Snapping while dragging is off until you turn it on.",
   "Windows appear after hydration; the server renders the boundary and the triggers.",
 ] as const;

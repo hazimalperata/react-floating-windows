@@ -33,7 +33,7 @@ export const DEFAULT_LABELS: Labels = {
   maximized: "Maximized",
   restored: "Restored",
   minimized: "Minimized",
-  // "left" is a half, "top-left" a quarter.
+  // A side is a half and a corner a quarter, wherever the lines between the zones are.
   snapped: (zone) =>
-    `Snapped to the ${zone.replace("-", " ")} ${zone.includes("-") ? "quarter" : "half"}`,
+    `Snapped to the ${zone.replace("-", " ")} ${zone.includes("-") ? "corner" : "side"}`,
 };

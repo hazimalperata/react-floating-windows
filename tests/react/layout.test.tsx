@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { flushSync } from "react-dom";
 import { render } from "vitest-browser-react";
 import {
+  Window,
   WindowManager,
   createWindowManager,
   useWindowManager,
@@ -11,7 +12,7 @@ import {
   type Rect,
 } from "../../src";
 import { Win, barOf, dragBy, frameOf, rectOf, renderOwned } from "./desk";
-import { failOnConsoleError, renderApp, renderDesktop } from "./helpers";
+import { failOnConsoleError, flushFrame, pointer, renderApp, renderDesktop } from "./helpers";
 
 failOnConsoleError();
 
@@ -695,6 +696,7 @@ describe("what the manager makes of a controlled layout", () => {
       const [layout, setLayout] = useState(outside);
       return (
         <Owned
+          keepInBounds="full"
           layout={layout}
           onLayoutChange={(next) => {
             calls.push(next);
@@ -721,7 +723,7 @@ describe("what the manager makes of a controlled layout", () => {
       return (
         <>
           <button data-testid="far" onClick={() => setLayout(outside)} />
-          <Owned layout={layout} onLayoutChange={onChange} />
+          <Owned keepInBounds="full" layout={layout} onLayoutChange={onChange} />
         </>
       );
     }
@@ -771,7 +773,7 @@ describe("what the manager makes of a controlled layout", () => {
       useLayoutEffect(() => {
         setParent = setLayout;
       }, []);
-      return <Owned layout={layout} onLayoutChange={onChange} />;
+      return <Owned keepInBounds="full" layout={layout} onLayoutChange={onChange} />;
     }
     await renderApp(<Parent />);
     await vi.waitFor(() => expect(frameOf("a").style.getPropertyValue("--window-x")).toBe("500px"));
@@ -976,5 +978,67 @@ describe("persistence around unmount", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toContain("persist.version");
     warn.mockRestore();
+  });
+});
+
+describe("the zone split in the layout", () => {
+  const withSplit = (layout: Layout): Layout => ({
+    ...layout,
+    zoneSplit: { x: 0.6, yLeft: 0.5, yRight: 0.5 },
+  });
+  const plain = layoutOf({ a: { x: 10, y: 20, width: 300, height: 200 } });
+
+  test.each([
+    ["without a zoneSplit", plain],
+    ["with a zoneSplit", withSplit(plain)],
+  ])("a controlled layout %s mounts without reporting a change", async (_name, layout) => {
+    const onLayoutChange = vi.fn();
+    await renderApp(<Owned layout={layout} onLayoutChange={onLayoutChange} />);
+    await vi.waitFor(() => expect(frameOf("a").style.getPropertyValue("--window-x")).toBe("10px"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onLayoutChange).not.toHaveBeenCalled();
+  });
+
+  test("a linked resize reports once, after the release, with the new split", async () => {
+    const onLayoutChange = vi.fn();
+    const { store } = await renderOwned(
+      <>
+        <Win id="a">
+          <Window.ResizeHandle direction="right" />
+        </Win>
+        <Win id="b" defaultPosition={{ x: 450, y: 50 }} />
+      </>,
+      { onLayoutChange },
+    );
+    store.snap("a", "left");
+    store.snap("b", "right");
+    await vi.waitFor(() => {
+      expect(frameOf("a").style.getPropertyValue("--window-width")).toBe("400px");
+      expect(frameOf("b").style.getPropertyValue("--window-x")).toBe("400px");
+      expect((onLayoutChange.mock.lastCall?.[0] as Layout | undefined)?.windows.b?.zone).toBe(
+        "right",
+      );
+    });
+    onLayoutChange.mockClear();
+
+    const handle = document.querySelector<HTMLElement>('[data-direction="right"]');
+    if (handle === null) throw new Error("no right handle");
+    const box = handle.getBoundingClientRect();
+    const start = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    const p = pointer(handle);
+    p.down(start);
+    p.move({ x: start.x + 40, y: start.y });
+    await flushFrame();
+    p.move({ x: start.x + 80, y: start.y });
+    await flushFrame();
+    expect(frameOf("b").style.getPropertyValue("--window-x")).toBe("480px");
+    expect(onLayoutChange).not.toHaveBeenCalled();
+    p.up();
+    await vi.waitFor(() => expect(onLayoutChange).toHaveBeenCalledTimes(1));
+    const reported = onLayoutChange.mock.calls[0]?.[0] as Layout;
+    expect(reported.zoneSplit?.x).toBeCloseTo(0.6, 10);
+    expect(reported.windows.a?.rect).toEqual({ x: 0, y: 0, width: 480, height: 600 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onLayoutChange).toHaveBeenCalledTimes(1);
   });
 });

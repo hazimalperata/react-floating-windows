@@ -28,8 +28,10 @@ import {
   cascadeAll,
   chooseActive,
   cycle,
+  enterZone,
   type Fit,
   fitRect,
+  fitSnapped,
   getWindow,
   maximizePatch,
   minimizePatch,
@@ -38,10 +40,12 @@ import {
   raise,
   removeWindow,
   restorePatch,
+  sameSplit,
   sameWindow,
   settleActive,
-  snapPatch,
   tileAll,
+  withZoneSplit,
+  zoneHolders,
 } from "./transitions";
 import {
   initialRect,
@@ -56,7 +60,8 @@ import {
   sameLimits,
 } from "./meta";
 import type { Layout, LayoutEntry } from "./layout";
-import type { Rect, SnapOptions } from "./types";
+import { placeLine, resizeLines, type ZoneLine } from "./geometry/zones";
+import { DEFAULT_ZONE_SPLIT, type Rect, type SnapOptions, type ZoneSplit } from "./types";
 import {
   DEFAULT_SETTINGS,
   finite,
@@ -86,6 +91,7 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
     activeId: null,
     bounds: { width: 0, height: 0 },
     gesture: null,
+    zoneSplit: { ...DEFAULT_ZONE_SPLIT },
   };
   const given: WindowManagerOptions = isObject(options) ? options : {};
   let settings = readSettings(given, DEFAULT_SETTINGS);
@@ -101,6 +107,7 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
   const layoutVersion = readLayoutVersion(given.layoutVersion);
   const frozenSnap = (snap: SnapOptions): Readonly<SnapOptions> => Object.freeze({ ...snap });
   const initial = readLayout(given.layout, layoutVersion);
+  state = { ...state, zoneSplit: initial.zoneSplit };
   for (const [id, entry] of initial.entries) pending.set(id, entry);
   /**
    * Remembered stacking positions, by id: those of a layout, and those of windows when they
@@ -178,12 +185,15 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
     unpublished = false;
     // Snapping must not line up with a window that closed, minimized or left meanwhile, and a
     // running gesture works with the bounds and limits that hold now.
+    // A line moves only together with the windows that sit at it (or after the gesture ended), so
+    // `changed` already covers it.
     if (refresh !== null || changed) gestures.refresh(refresh === "stale");
     if (quiet) return;
     const moved: [string, Rect][] = [];
     for (const id of next.ids) {
       // A window under a gesture is drawn from its live rectangle; the snapshot catches up when it lands.
-      if (id === next.gesture?.id) continue;
+      // So is every snapped window that follows its lines.
+      if (gestures.drives(id)) continue;
       const rect = getWindow(next, id)?.rect;
       if (rect !== undefined && emitter.setLive(id, rect)) moved.push([id, rect]);
     }
@@ -202,6 +212,7 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
 
   const fitFor = (s: WindowManagerState, id: string): Fit => ({
     bounds: s.bounds,
+    split: s.zoneSplit,
     mode: settings.keepInBounds,
     grab: settings.grabArea,
     limits: normalizeLimits({
@@ -223,6 +234,7 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
       snap: effectiveSnap(settings.snap, metas.get(id)?.snap),
       others: otherRects(state, id),
     }),
+    zoned: () => zoneHolders(state, (id) => fitFor(state, id).limits),
   });
 
   /**
@@ -286,7 +298,7 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
 
   /** Direct geometry changes would fight the pointer, so they wait until the gesture is over. */
   function updateFree(id: string, recipe: (win: WindowState) => WindowManagerState): void {
-    if (!gestures.running(id)) updatePlaced(id, recipe);
+    if (!gestures.drives(id)) updatePlaced(id, recipe);
   }
 
   const withPatch = (id: string, patch: Partial<WindowState> | null) =>
@@ -315,7 +327,8 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
 
   /** `base` with the entries of a layout applied to the registered windows, and its order and focus. */
   function withEntries(base: WindowManagerState, parsed: Layout): WindowManagerState {
-    let next = base;
+    // Under the layout's own lines, as saved, so that the entries are fitted to them.
+    let next = withZoneSplit(base, parsed.zoneSplit ?? DEFAULT_ZONE_SPLIT);
     for (const [id, entry] of Object.entries(parsed.windows)) {
       const win = getWindow(next, id);
       if (win === undefined || !metas.has(id)) continue;
@@ -325,7 +338,7 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
         win.placed ? placedEntryPatch(win, entry, fitFor(next, id)) : entryPatch(entry),
       );
     }
-    return chooseActive(applyOrder(next, parsed.order), parsed.activeId);
+    return fitSnapped(chooseActive(applyOrder(next, parsed.order), parsed.activeId));
   }
 
   const manager: WindowManagerStore = {
@@ -441,6 +454,7 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
           edges: false,
           windows: false,
           zones: false,
+          linkedResize: false,
           grid: null,
           threshold: base.threshold,
         });
@@ -506,9 +520,7 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
       // An unknown zone would be stored and make every later layout fail to parse.
       if (!isZone(zone)) return;
       cancelThen(id, () =>
-        updatePlaced(id, (win) =>
-          win.stage === "minimized" ? state : withPatch(id, snapPatch(win, zone, state.bounds)),
-        ),
+        updatePlaced(id, (win) => (win.stage === "minimized" ? state : enterZone(state, id, zone))),
       );
     },
 
@@ -542,15 +554,23 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
       ),
 
     resizeBy: (id, delta) =>
-      updateFree(id, (win) =>
-        isObject(delta) && finite(delta.width, delta.height)
-          ? applyRect(win, {
-              ...win.rect,
-              width: win.rect.width + delta.width,
-              height: win.rect.height + delta.height,
-            })
-          : state,
-      ),
+      updateFree(id, (win) => {
+        if (!isObject(delta) || !finite(delta.width, delta.height)) return state;
+        const snap = effectiveSnap(settings.snap, metas.get(id)?.snap);
+        if (win.open && win.stage === "snapped" && win.zone !== null) {
+          if (snap !== false && snap.linkedResize) {
+            // At a line the resize moves the line, and the neighbours follow it.
+            const holders = zoneHolders(state, (other) => fitFor(state, other).limits);
+            const next = resizeLines(state.zoneSplit, win.zone, delta, state.bounds, holders);
+            if (next !== null) return fitSnapped(withZoneSplit(state, next));
+          }
+        }
+        return applyRect(win, {
+          ...win.rect,
+          width: win.rect.width + delta.width,
+          height: win.rect.height + delta.height,
+        });
+      }),
 
     setRect: (id, rect) =>
       updateFree(id, (win) =>
@@ -558,6 +578,15 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
           ? applyRect(win, { x: rect.x, y: rect.y, width: rect.width, height: rect.height })
           : state,
       ),
+
+    reveal: (id) =>
+      updateFree(id, (win) => {
+        if (win.stage !== "normal") return state;
+        const fit = fitFor(state, id);
+        return withPatch(id, {
+          rect: clampRect(win.rect, fit.bounds, "full", fit.limits, fit.grab),
+        });
+      }),
 
     beginGesture: gestures.begin,
 
@@ -611,6 +640,26 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
         else if (!win.placed) meta.entryRect = usableRect(entry);
       }
       commit(next);
+    },
+
+    setZoneSplit(patch) {
+      if (!isObject(patch) || !measured(state.bounds)) return;
+      const limitsOf = (id: string) => fitFor(state, id).limits;
+      // Each line is placed against the windows as they are after the lines before it.
+      const moved = (from: ZoneSplit): ZoneSplit => {
+        let split = from;
+        for (const line of ["x", "yLeft", "yRight"] as const satisfies readonly ZoneLine[]) {
+          const wanted = patch[line];
+          if (typeof wanted !== "number") continue;
+          const holders = zoneHolders({ ...state, zoneSplit: split }, limitsOf);
+          split = placeLine(split, line, wanted, state.bounds, holders);
+        }
+        return split;
+      };
+      if (sameSplit(moved(state.zoneSplit), state.zoneSplit)) return;
+      quietCancel();
+      // Worked out again: ending the gesture may have changed which windows are snapped.
+      commit(fitSnapped(withZoneSplit(state, moved(state.zoneSplit))));
     },
   };
   return manager;

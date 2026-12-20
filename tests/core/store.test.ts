@@ -336,7 +336,7 @@ describe("stages", () => {
   });
 
   it("pulls a normal window back inside shrinking bounds", () => {
-    const m = setup([at("a")]);
+    const m = setup([at("a")], { keepInBounds: "full" });
     m.setBounds({ width: 300, height: 250 });
     expect(m.getSnapshot().windows.a?.rect).toEqual({ x: 0, y: 50, width: 300, height: 200 });
   });
@@ -357,7 +357,7 @@ describe("stages", () => {
 
 describe("programmatic geometry", () => {
   it("clamps moveTo to the bounds", () => {
-    const m = setup([at("a")]);
+    const m = setup([at("a")], { keepInBounds: "full" });
     m.moveTo("a", { x: 900, y: -50 });
     expect(m.getSnapshot().windows.a?.rect).toMatchObject({ x: 500, y: 0 });
   });
@@ -845,5 +845,83 @@ describe("listeners that run actions or throw", () => {
     m.activate("a");
     expect(later).toHaveBeenCalledTimes(1);
     expect(m.getSnapshot().activeId).toBe("b");
+  });
+});
+
+describe("reveal", () => {
+  function revealSetup() {
+    const m = setup([at("a")]);
+    m.setBounds({ width: 1000, height: 600 });
+    const listener = vi.fn();
+    m.subscribe(listener);
+    return { m, listener };
+  }
+
+  it("lets a window leave the area by default and brings it back", () => {
+    const { m, listener } = revealSetup();
+    expect(m.getOptions().keepInBounds).toBe("titlebar");
+    m.moveTo("a", { x: 700, y: 500 });
+    expect(m.getSnapshot().windows.a?.rect).toEqual({ x: 700, y: 500, width: 300, height: 200 });
+    listener.mockClear();
+    m.reveal("a");
+    expect(m.getSnapshot().windows.a?.rect).toEqual({ x: 700, y: 400, width: 300, height: 200 });
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("shrinks a window that is larger than the area", () => {
+    const { m } = revealSetup();
+    m.setRect("a", { x: 0, y: 0, width: 1200, height: 800 });
+    m.reveal("a");
+    expect(m.getSnapshot().windows.a?.rect).toEqual({ x: 0, y: 0, width: 1000, height: 600 });
+  });
+
+  it("keeps the snapshot of a window that is already inside", () => {
+    const { m, listener } = revealSetup();
+    const before = m.getSnapshot();
+    m.reveal("a");
+    expect(m.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("does nothing for a snapped, maximized or minimized window or an unknown id", () => {
+    const { m, listener } = revealSetup();
+    m.snap("a", "left");
+    listener.mockClear();
+    let before = m.getSnapshot();
+    m.reveal("a");
+    expect(m.getSnapshot()).toBe(before);
+    m.maximize("a");
+    listener.mockClear();
+    before = m.getSnapshot();
+    m.reveal("a");
+    expect(m.getSnapshot()).toBe(before);
+    m.minimize("a");
+    listener.mockClear();
+    before = m.getSnapshot();
+    m.reveal("a");
+    m.reveal("missing");
+    expect(m.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("does nothing during the window's own gesture", () => {
+    const { m } = revealSetup();
+    const gesture = m.beginGesture("a", "move", { x: 150, y: 150 });
+    gesture?.update({ x: 850, y: 550 });
+    const live = m.getRect("a");
+    const before = m.getSnapshot();
+    m.reveal("a");
+    expect(m.getSnapshot()).toBe(before);
+    expect(m.getRect("a")).toEqual(live);
+    gesture?.cancel();
+  });
+
+  it("does nothing for a window that is not placed yet", () => {
+    const m = createWindowManager();
+    m.register(at("a"));
+    expect(m.getSnapshot().windows.a?.placed).toBe(false);
+    const before = m.getSnapshot();
+    m.reveal("a");
+    expect(m.getSnapshot()).toBe(before);
   });
 });

@@ -11,6 +11,7 @@ import type {
   SnapOptions,
   SnapZone,
   Stage,
+  ZoneSplit,
 } from "./types";
 
 // Every rectangle, point and size in these types is in CSS pixels, in the coordinates of the
@@ -40,6 +41,11 @@ export type Layout = {
   order: string[];
   /** The focused window, or `null` if it had no entry. Missing in older layouts: read as `null`. */
   activeId: string | null;
+  /**
+   * Where the lines between the snap zones run. Optional so that layouts written by hand and by
+   * earlier builds still type-check; a layout without it puts the lines at the middle.
+   */
+  zoneSplit?: ZoneSplit;
 };
 
 /** What the function returned by `register` accepts. */
@@ -135,16 +141,18 @@ export type WindowManagerState = {
   bounds: Size;
   /** The running drag or resize, or `null`. */
   gesture: GestureState | null;
+  /** Where the lines between the snap zones run; snapped windows fill their zones under them. */
+  zoneSplit: ZoneSplit;
 };
 
 /** Options of `createWindowManager`. An invalid value falls back to its default. */
 export type WindowManagerOptions = {
   /**
    * `"full"` keeps every window inside the surface. `"titlebar"` lets a window leave it as long
-   * as its grab area stays on the surface, so it can be dragged back. Default `"full"`.
+   * as its grab area stays on the surface, so it can be dragged back. Default `"titlebar"`.
    */
   keepInBounds?: KeepInBounds;
-  /** The part of a window, from its top-left corner, that stays reachable in `"titlebar"` mode. */
+  /** The size of the part of a window's top edge that stays on the surface in `"titlebar"` mode. */
   grabArea?: Size;
   /** Snapping for all windows; each key left out keeps its default (see `DEFAULT_SNAP`). */
   snap?: Partial<SnapOptions>;
@@ -300,14 +308,28 @@ export type WindowManagerStore = {
   moveBy(id: string, delta: Point): void;
   /** Resizes a window from its top-left corner; see `moveTo`. A negative size is ignored. */
   resizeTo(id: string, size: Size): void;
-  /** Resizes a window by `delta` from its top-left corner; see `moveTo`. */
+  /**
+   * Resizes a window by `delta` from its top-left corner; see `moveTo`. A snapped window that is
+   * open, with `linkedResize` on, moves the zone lines it touches instead (the width moves the
+   * vertical line, the height the line of its side) and the snapped windows on both sides follow,
+   * all as one change; it stays snapped. A height on a half has no line, so it frees the window.
+   */
   resizeBy(id: string, delta: Size): void;
   /** Moves and resizes a window at once; see `moveTo`. A negative size is ignored. */
   setRect(id: string, rect: Rect): void;
   /**
+   * Brings a window that sticks out of the surface back inside it, as `"full"` would place it.
+   * It does nothing for a window that is already inside, is snapped, maximized or minimized,
+   * is not placed or unknown, or is in its own gesture.
+   */
+  reveal(id: string): void;
+  /**
    * Starts a drag or a resize and focuses the window; `pointer` is the start point. Returns
    * `null` for a window that is unknown, closed, minimized or not placed, while another gesture
    * runs, for a resize of a maximized window, and for a kind or pointer it does not understand.
+   * A resize of a snapped window at an edge it shares with a neighbour (and `linkedResize` on)
+   * moves the zone line: the neighbours' live rectangles follow, only the end of the gesture
+   * changes the snapshot, and the window stays snapped. Any other resize frees it from its zone.
    * Closing, unregistering, stage actions, `tile`, `cascade` and `setLayout` end the gesture as
    * a cancel; the handle then does nothing.
    */
@@ -345,4 +367,13 @@ export type WindowManagerStore = {
    * maximized or snapped window without a `restoreRect` gets its own rectangle as one.
    */
   setLayout(layout: Layout): void;
+  /**
+   * Moves the lines between the snap zones, and every snapped window with them, also the closed
+   * and minimized ones, which come back in their zone under the new lines. Each key of `patch` is
+   * a fraction of the surface strictly between 0 and 1; one that is not is ignored, and one that
+   * would squeeze a snapped window past its limits stops at them; a side with no window holds the
+   * line at the default minimum size. Does nothing while the surface is not measured. Ends a
+   * running gesture when it changes something.
+   */
+  setZoneSplit(patch: Partial<ZoneSplit>): void;
 };

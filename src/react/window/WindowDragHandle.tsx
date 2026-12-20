@@ -102,7 +102,7 @@ export const TitleBar = forwardRef<HTMLElement, WindowTitleBarProps>(function Ti
     const snapshot = store.getSnapshot();
     const win = getWindow(snapshot, id);
     // A maximized window fills the surface: an arrow key would only take it out of that.
-    // A snapped one is freed by the store, the same as by a drag.
+    // A snapped one is resized by the store, the same as by a drag: at a zone line the line moves.
     if (win === undefined || !win.open || win.stage === "minimized" || win.stage === "maximized") {
       return;
     }

@@ -1,11 +1,17 @@
 import { cascadePosition, tileRects } from "./geometry/arrange";
 import { clampRect, normalizeLimits } from "./geometry/clamp";
-import { zoneRect } from "./geometry/zones";
+import { type ZoneHolder, zoneLines, zoneRect } from "./geometry/zones";
 import type { WindowManagerState, WindowState } from "./manager-types";
-import type { KeepInBounds, Rect, Size, SizeLimits, SnapZone } from "./types";
+import type { KeepInBounds, Rect, Size, SizeLimits, SnapZone, ZoneSplit } from "./types";
 
 /** Everything needed to decide where a window may sit. */
-export type Fit = { bounds: Size; mode: KeepInBounds; grab: Size; limits: SizeLimits };
+export type Fit = {
+  bounds: Size;
+  mode: KeepInBounds;
+  grab: Size;
+  limits: SizeLimits;
+  split: ZoneSplit;
+};
 
 export function sameRect(a: Rect, b: Rect): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
@@ -99,9 +105,9 @@ export function activateWindow(state: WindowManagerState, id: string): WindowMan
 }
 
 /** Where a window belongs for its stage: the bounds, a snap zone, or its own rectangle clamped. */
-export function fitRect(win: WindowState, { bounds, mode, grab, limits }: Fit): Rect {
+export function fitRect(win: WindowState, { bounds, mode, grab, limits, split }: Fit): Rect {
   if (win.stage === "maximized") return { x: 0, y: 0, ...bounds };
-  if (win.stage === "snapped" && win.zone !== null) return zoneRect(win.zone, bounds);
+  if (win.stage === "snapped" && win.zone !== null) return zoneRect(win.zone, bounds, split);
   return clampRect(win.rect, bounds, mode, limits, grab);
 }
 
@@ -116,13 +122,100 @@ export function maximizePatch(win: WindowState, bounds: Size): Partial<WindowSta
   };
 }
 
-export function snapPatch(win: WindowState, zone: SnapZone, bounds: Size): Partial<WindowState> {
+export function snapPatch(
+  win: WindowState,
+  zone: SnapZone,
+  bounds: Size,
+  split: ZoneSplit,
+): Partial<WindowState> {
   return {
     stage: "snapped",
     zone,
     restoreRect: win.restoreRect ?? win.rect,
-    rect: zoneRect(zone, bounds),
+    rect: zoneRect(zone, bounds, split),
   };
+}
+
+export function sameSplit(a: ZoneSplit, b: ZoneSplit): boolean {
+  return a.x === b.x && a.yLeft === b.yLeft && a.yRight === b.yRight;
+}
+
+/** The state with these lines; the same state when they are the ones it has. */
+export function withZoneSplit(state: WindowManagerState, split: ZoneSplit): WindowManagerState {
+  return sameSplit(state.zoneSplit, split) ? state : { ...state, zoneSplit: split };
+}
+
+/**
+ * Every snapped window back in its zone under the current lines, also the closed ones, so that
+ * they come back where the lines are now. Minimized ones are fitted when they are restored.
+ */
+export function fitSnapped(state: WindowManagerState): WindowManagerState {
+  if (state.bounds.width <= 0 || state.bounds.height <= 0) return state;
+  return state.ids.reduce((next, id) => {
+    const win = getWindow(next, id);
+    if (win === undefined || !win.placed || win.stage !== "snapped" || win.zone === null) {
+      return next;
+    }
+    return patchWindow(next, id, { rect: zoneRect(win.zone, next.bounds, next.zoneSplit) });
+  }, state);
+}
+
+/** The snapped windows that are shown, with the limits that keep a line from crossing them. */
+export function zoneHolders(
+  state: WindowManagerState,
+  limitsOf: (id: string) => SizeLimits,
+): ZoneHolder[] {
+  return state.ids.flatMap((id) => {
+    const win = getWindow(state, id);
+    return win !== undefined &&
+      win.placed &&
+      win.open &&
+      win.stage === "snapped" &&
+      win.zone !== null
+      ? [{ id, zone: win.zone, limits: limitsOf(id) }]
+      : [];
+  });
+}
+
+/**
+ * The lines a window entering `zone` finds. A line that another registered window holds (one
+ * that is open and snapped, or minimized out of a snapped stage, at a zone that touches it)
+ * stays where it is, since moving it would drag that window along. A closed window holds nothing:
+ * closing is how a window is put away, and it is fitted again under the lines when it reopens.
+ * The others start at the middle. A window that is already in `zone` changes nothing.
+ */
+export function entrySplit(state: WindowManagerState, id: string, zone: SnapZone): ZoneSplit {
+  const self = getWindow(state, id);
+  if (self?.stage === "snapped" && self.zone === zone) return state.zoneSplit;
+  const held = new Set<string>();
+  for (const other of state.ids) {
+    const win = other === id ? undefined : getWindow(state, other);
+    if (win === undefined || win.zone === null || !win.open) continue;
+    const snapped =
+      win.stage === "snapped" || (win.stage === "minimized" && win.prevStage === "snapped");
+    if (snapped) for (const line of zoneLines(win.zone)) held.add(line);
+  }
+  const next = { ...state.zoneSplit };
+  for (const line of zoneLines(zone)) if (!held.has(line)) next[line] = 0.5;
+  return sameSplit(next, state.zoneSplit) ? state.zoneSplit : next;
+}
+
+/** Where a window would land in `zone` if it were dropped there now. */
+export function landingRect(state: WindowManagerState, id: string, zone: SnapZone): Rect {
+  return zoneRect(zone, state.bounds, entrySplit(state, id, zone));
+}
+
+/** Snaps a window into a zone under the lines it finds there, and fits the other snapped windows. */
+export function enterZone(
+  state: WindowManagerState,
+  id: string,
+  zone: SnapZone,
+): WindowManagerState {
+  const win = getWindow(state, id);
+  if (win === undefined) return state;
+  const split = entrySplit(state, id, zone);
+  const next = withZoneSplit(state, split);
+  return fitSnapped(patchWindow(next, id, snapPatch(win, zone, next.bounds, split)));
 }
 
 export function minimizePatch(win: WindowState): Partial<WindowState> | null {
@@ -176,7 +269,7 @@ export function arrange(
  * A window's rectangle for its cell: its own limits apply, with the maximum capped at the cell, so
  * a window stays inside its cell unless its minimum size forbids it.
  */
-function fitCell(cell: Rect, { bounds, mode, grab, limits }: Fit): Rect {
+function fitCell(cell: Rect, { bounds, grab, limits }: Fit): Rect {
   const inCell = normalizeLimits({
     minSize: limits.minSize,
     maxSize: {
@@ -185,7 +278,9 @@ function fitCell(cell: Rect, { bounds, mode, grab, limits }: Fit): Rect {
     },
     aspectRatio: limits.aspectRatio,
   });
-  return clampRect(cell, bounds, mode, inCell, grab);
+  // Always "full": arranging exists to put every window on the surface, whatever the manager lets
+  // a free window do.
+  return clampRect(cell, bounds, "full", inCell, grab);
 }
 
 export function tileAll(

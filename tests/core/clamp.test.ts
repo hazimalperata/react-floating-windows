@@ -5,6 +5,35 @@ import type { Rect, Size } from "../../src/core/types";
 const L = normalizeLimits();
 const B: Size = { width: 800, height: 600 };
 
+describe("fitting a rectangle that already fits", () => {
+  const ratios = [1.3, 2, 16 / 9, 0.7, 1 / 3];
+  const rects: Rect[] = [
+    { x: 100, y: 100, width: 132.6, height: 102 },
+    { x: 10, y: 20, width: 260, height: 200 },
+    { x: 0, y: 0, width: 333.3, height: 400 },
+    { x: 500, y: 300, width: 250.5, height: 150.7 },
+    { x: -40, y: 700, width: 900, height: 700 },
+  ];
+  const cases = ratios.flatMap((ratio) =>
+    rects.flatMap((rect) =>
+      (["full", "titlebar"] as const).map((mode) => [ratio, rect, mode] as const),
+    ),
+  );
+  it.each(cases)("is idempotent with ratio %s for %j in %s mode", (ratio, rect, mode) => {
+    const limits = normalizeLimits({ aspectRatio: ratio });
+    const once = clampRect(rect, B, mode, limits);
+    expect(clampRect(once, B, mode, limits)).toEqual(once);
+  });
+
+  it("returns the numbers of a rectangle that satisfies ratio, limits and bounds", () => {
+    const rect = { x: 100, y: 100, width: 132.6, height: 102 };
+    const limits = normalizeLimits({ aspectRatio: 1.3, minSize: { width: 50, height: 40 } });
+    for (const mode of ["full", "titlebar"] as const) {
+      expect(clampRect(rect, B, mode, limits)).toEqual(rect);
+    }
+  });
+});
+
 describe("normalizeLimits", () => {
   it("fills the default minimum and no maximum", () => {
     expect(L).toEqual({

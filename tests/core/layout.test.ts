@@ -330,7 +330,7 @@ describe("setLayout", () => {
   });
 
   it("clamps a rectangle outside the surface instead of applying it", () => {
-    const m = setup([at("a")]);
+    const m = setup([at("a")], { keepInBounds: "full" });
     m.setLayout({
       version: 1,
       windows: { a: entryAt({ x: 5000, y: 5000, width: 300, height: 200 }) as never },
@@ -378,6 +378,7 @@ describe("parseLayout", () => {
     windows: { a: entryAt(R) as never },
     order: ["a"],
     activeId: null,
+    zoneSplit: { x: 0.5, yLeft: 0.5, yRight: 0.5 },
   });
 
   const rejected: [string, unknown][] = [
@@ -829,5 +830,113 @@ describe("forgetting a window", () => {
     for (let i = 0; i < 1000; i++) m.register(at(`doc-${i}`))({ forget: true });
     expect(Object.keys(m.getLayout().windows)).toHaveLength(0);
     expect(m.getLayout().order).toHaveLength(0);
+  });
+});
+
+describe("the lines between the snap zones in a layout", () => {
+  const W: Size = { width: 1000, height: 600 };
+  const MIDDLE = { x: 0.5, yLeft: 0.5, yRight: 0.5 };
+  const empty = { version: 1, windows: {}, order: [], activeId: null };
+
+  function wide(configs: WindowConfig[] = [], options?: WindowManagerOptions) {
+    const manager = createWindowManager(options);
+    manager.setBounds(W);
+    for (const config of configs) manager.register(config);
+    return manager;
+  }
+
+  it("reads a layout without zoneSplit as one with the lines at the middle", () => {
+    const parsed = parseLayout(empty, 1);
+    expect(parsed).toEqual({ ...empty, zoneSplit: MIDDLE });
+    expect(Object.keys(parsed ?? {})).toEqual([
+      "version",
+      "windows",
+      "order",
+      "activeId",
+      "zoneSplit",
+    ]);
+  });
+
+  it("keeps only the three lines, in a fixed order", () => {
+    const parsed = parseLayout(
+      { ...empty, zoneSplit: { yRight: 0.7, x: 0.6, yLeft: 0.25, extra: 1 } },
+      1,
+    );
+    expect(parsed?.zoneSplit).toEqual({ x: 0.6, yLeft: 0.25, yRight: 0.7 });
+    expect(Object.keys(parsed?.zoneSplit ?? {})).toEqual(["x", "yLeft", "yRight"]);
+  });
+
+  it.each([
+    ["null", null],
+    ["a string", "half"],
+    ["a line at 0", { x: 0, yLeft: 0.5, yRight: 0.5 }],
+    ["a line at 1", { x: 1, yLeft: 0.5, yRight: 0.5 }],
+    ["a line that is NaN", { x: NaN, yLeft: 0.5, yRight: 0.5 }],
+    ["a missing line", { x: 0.5, yLeft: 0.5 }],
+  ])("rejects a zoneSplit of %s", (_name, zoneSplit) => {
+    expect(parseLayout({ ...empty, zoneSplit }, 1)).toBeNull();
+  });
+
+  it("round-trips as the same JSON text, with zoneSplit last", () => {
+    const m = wide([at("a")]);
+    m.snap("a", "left");
+    m.setZoneSplit({ x: 0.6 });
+    const layout = m.getLayout();
+    expect(Object.keys(layout).at(-1)).toBe("zoneSplit");
+    expect(layout.zoneSplit).toEqual({ x: 0.6, yLeft: 0.5, yRight: 0.5 });
+    expect(JSON.stringify(parseLayout(layout, 1))).toBe(JSON.stringify(layout));
+    const listener = vi.fn();
+    m.subscribe(listener);
+    m.setLayout(layout);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("moves the lines for a layout that changes them, closed windows included", () => {
+    const m = wide([at("a"), at("b", R)]);
+    m.snap("a", "left");
+    m.snap("b", "right");
+    m.close("b");
+    const layout = m.getLayout();
+    const listener = vi.fn();
+    m.subscribe(listener);
+    m.setLayout({ ...layout, zoneSplit: { ...MIDDLE, x: 0.7 } });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(m.getSnapshot().windows.a?.rect).toEqual({ x: 0, y: 0, width: 700, height: 600 });
+    m.open("b");
+    expect(m.getSnapshot().windows.b?.rect).toEqual({ x: 700, y: 0, width: 300, height: 600 });
+
+    const without: Partial<Layout> = m.getLayout();
+    delete without.zoneSplit;
+    m.setLayout(without as Layout);
+    expect(m.getSnapshot().zoneSplit.x).toBe(0.5);
+  });
+
+  describe("as the layout option", () => {
+    const snapped = (zoneSplit: unknown) => ({
+      version: 1,
+      windows: {
+        a: entryAt({ x: 0, y: 0, width: 500, height: 600 }, { stage: "snapped", zone: "left" }),
+      },
+      order: ["a"],
+      activeId: null,
+      zoneSplit,
+    });
+
+    it("fits a snapped window to the saved lines", () => {
+      const m = createWindowManager({
+        layout: snapped({ x: 0.6, yLeft: 0.5, yRight: 0.5 }) as never,
+      });
+      m.setBounds(W);
+      m.register({ id: "a" });
+      expect(m.getSnapshot().windows.a?.rect).toEqual({ x: 0, y: 0, width: 600, height: 600 });
+    });
+
+    it("keeps the entries and the default lines when the lines do not read", () => {
+      const m = createWindowManager({ layout: snapped({ x: 2 }) as never });
+      m.setBounds(W);
+      m.register({ id: "a" });
+      expect(m.getSnapshot().zoneSplit).toEqual(MIDDLE);
+      expect(m.getSnapshot().windows.a).toMatchObject({ stage: "snapped", zone: "left" });
+    });
   });
 });

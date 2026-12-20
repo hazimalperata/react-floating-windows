@@ -49,6 +49,56 @@ describe("the preview", () => {
     expect(rectOf(store, "a")).toEqual({ x: 0, y: 0, width: 400, height: 600 });
   });
 
+  test("a half previews the space the line leaves, and lands there", async () => {
+    const { boundary, store } = await renderOwned(
+      <>
+        <Win id="a" />
+        <Win id="b" defaultPosition={{ x: 450, y: 50 }} />
+        <Preview />
+      </>,
+      { snap: { zones: true } },
+    );
+    store.snap("a", "left");
+    store.setZoneSplit({ x: 0.6 });
+    await vi.waitFor(() =>
+      expect(rectOf(store, "a")).toEqual({ x: 0, y: 0, width: 480, height: 600 }),
+    );
+
+    const p = await dragBy("b", boundary(), { x: 500, y: 60 }, { x: 792, y: 300 });
+    await vi.waitFor(() => expect(preview()).not.toBeNull());
+    expect(previewOrFail().getAttribute("data-zone")).toBe("right");
+    expect(boxIn(boundary(), previewOrFail())).toEqual({ x: 480, y: 0, width: 320, height: 600 });
+    p.up();
+    await vi.waitFor(() => expect(preview()).toBeNull());
+    expect(store.getSnapshot().windows.b).toMatchObject({ stage: "snapped", zone: "right" });
+    expect(rectOf(store, "b")).toEqual({ x: 480, y: 0, width: 320, height: 600 });
+  });
+
+  test("a lone half dragged to the other side previews the reset line, not the old one", async () => {
+    const { boundary, store } = await renderOwned(
+      <>
+        <Win id="a" />
+        <Preview />
+      </>,
+      { snap: { zones: true } },
+    );
+    store.snap("a", "left");
+    store.setZoneSplit({ x: 0.6 });
+    await vi.waitFor(() =>
+      expect(rectOf(store, "a")).toEqual({ x: 0, y: 0, width: 480, height: 600 }),
+    );
+
+    const p = await dragBy("a", boundary(), { x: 100, y: 15 }, { x: 792, y: 300 });
+    await vi.waitFor(() => expect(preview()).not.toBeNull());
+    expect(previewOrFail().getAttribute("data-zone")).toBe("right");
+    expect(boxIn(boundary(), previewOrFail())).toEqual({ x: 400, y: 0, width: 400, height: 600 });
+    p.up();
+    await vi.waitFor(() => expect(preview()).toBeNull());
+    expect(store.getSnapshot().windows.a).toMatchObject({ stage: "snapped", zone: "right" });
+    expect(rectOf(store, "a")).toEqual({ x: 400, y: 0, width: 400, height: 600 });
+    expect(store.getSnapshot().zoneSplit.x).toBe(0.5);
+  });
+
   test("the top edge offers maximize with the whole boundary", async () => {
     const { boundary } = await renderOwned(
       <>

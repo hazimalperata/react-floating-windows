@@ -19,6 +19,7 @@ import {
   type Size,
   type SnapOptions,
   type SnapZone,
+  type ZoneSplit,
 } from "../../src/core/types";
 
 // A seeded random walk over the store's public API. After every action it checks what must
@@ -92,6 +93,7 @@ actions:\n${lines}`);
     if (chance(0.5)) s.edges = chance(0.5);
     if (chance(0.5)) s.windows = chance(0.5);
     if (chance(0.5)) s.zones = chance(0.5);
+    if (chance(0.5)) s.linkedResize = chance(0.5);
     // `undefined` and NaN are type-legal values a caller passes when a prop is unset or broken.
     // Grids too small to divide by are what the soundness path has to survive.
     if (chance(0.4)) s.grid = pick([null, 8, 20, 50, undefined, NaN, 1e-320, 1e-7, 1e-6, 0.001]);
@@ -283,6 +285,19 @@ actions:\n${lines}`);
       [
         0.03,
         () => {
+          const values = [0.3, 0.5, 0.62, 0, 1, -0.2, 1.5, NaN, undefined];
+          const patch: Partial<ZoneSplit> = {};
+          for (const key of ["x", "yLeft", "yRight"] as const) {
+            if (chance(0.5)) patch[key] = pick(values);
+          }
+          m.setZoneSplit(patch);
+          return `setZoneSplit ${JSON.stringify(patch)}`;
+        },
+      ],
+      [0.03, () => `reveal ${id1((id) => m.reveal(id))}`],
+      [
+        0.03,
+        () => {
           const id = anyId();
           const p = { x: int(-500, 1500), y: int(-500, 1200) };
           m.moveTo(id, p);
@@ -314,6 +329,35 @@ actions:\n${lines}`);
           const p = { width: int(-300, 300), height: int(-300, 300) };
           m.resizeBy(id, p);
           return `resizeBy ${id} ${JSON.stringify(p)}`;
+        },
+      ],
+      [
+        0.03,
+        () => {
+          // A snapped window is where a resize moves a line, so it gets its own actions.
+          const snapped = s.ids.filter((id) => s.windows[id]?.stage === "snapped");
+          if (snapped.length === 0) return "resize snapped: none";
+          const id = pick(snapped);
+          const axis = [-60, 0, 40] as const;
+          const p = { width: pick(axis), height: pick(axis) };
+          m.resizeBy(id, p);
+          return `resizeBy snapped ${id} ${JSON.stringify(p)}`;
+        },
+      ],
+      [
+        0.03,
+        () => {
+          const snapped = s.ids.filter((id) => s.windows[id]?.stage === "snapped");
+          if (snapped.length === 0) return "begin resize snapped: none";
+          const id = pick(snapped);
+          const kind = { resize: pick(DIRECTIONS) };
+          const p = { x: between(0, B.width), y: between(0, B.height) };
+          const g = m.beginGesture(id, kind, p);
+          if (g !== null) {
+            if (handle !== null) staleHandles.push(handle);
+            handle = { id, g };
+          }
+          return `beginGesture snapped ${id} ${JSON.stringify(kind)} ${JSON.stringify(p)} -> ${g !== null}`;
         },
       ],
       [
@@ -455,6 +499,9 @@ actions:\n${lines}`);
 
   for (let i = 0; i < steps; i++) {
     const before = m.getSnapshot();
+    // Serialised only for `forget` steps below: doing it on every step made the test time out
+    // under load.
+    const layoutBefore = m.getLayout();
     deepFreeze(before);
     events = [];
     log.push("(running)");
@@ -471,7 +518,14 @@ actions:\n${lines}`);
 
     if (mode === "clean") {
       if (s !== before && stateCalls !== 1) fail(`changed with ${stateCalls} notifications`);
-      if (s === before && stateCalls !== 0) fail(`unchanged with ${stateCalls} notifications`);
+      // `forget` of a pending entry keeps the snapshot but tells listeners, because `getLayout()`
+      // answers differently (documented on the action).
+      const forgotLayout =
+        desc.startsWith("forget ") &&
+        JSON.stringify(m.getLayout()) !== JSON.stringify(layoutBefore);
+      if (s === before && stateCalls !== 0 && !forgotLayout) {
+        fail(`unchanged with ${stateCalls} notifications`);
+      }
       const firstState = events.indexOf("state");
       if (firstState !== -1 && events.slice(firstState).some((e) => e.startsWith("rect:"))) {
         fail("a rectangle listener was called after the state listener", events);
@@ -524,6 +578,12 @@ actions:\n${lines}`);
       handle = null;
     }
 
+    for (const line of ["x", "yLeft", "yRight"] as const) {
+      const at = s.zoneSplit[line];
+      if (!Number.isFinite(at) || at <= 0 || at >= 1)
+        fail("a zone line outside the surface", s.zoneSplit);
+    }
+
     for (const id of s.ids) {
       const w = s.windows[id];
       if (w === undefined) continue;
@@ -540,7 +600,14 @@ actions:\n${lines}`);
       if (resting === "normal" && w.restoreRect !== null) fail("restoreRect on a normal window", w);
 
       const underGesture = s.gesture?.id === id;
-      if (!underGesture && !isDeepStrictEqual(live, w.rect)) {
+      // A linked resize moves the live rectangles of every open snapped window, not only its own.
+      const gestureWindow = s.gesture === null ? undefined : s.windows[s.gesture.id];
+      const followsLine =
+        s.gesture?.kind === "resize" &&
+        gestureWindow?.stage === "snapped" &&
+        w.open &&
+        w.stage === "snapped";
+      if (!underGesture && !followsLine && !isDeepStrictEqual(live, w.rect)) {
         fail("live rect differs from the snapshot outside a gesture", { id, live, w });
       }
       if (lastRect.has(id) && !isDeepStrictEqual(lastRect.get(id), live)) {
@@ -555,7 +622,8 @@ actions:\n${lines}`);
         fail("a maximized window does not fill the bounds", { id, w, bounds: s.bounds });
       }
       if (w.stage === "snapped" && w.zone !== null) {
-        if (!isDeepStrictEqual(w.rect, zoneRect(w.zone, s.bounds))) fail("snapped off its zone", w);
+        if (!isDeepStrictEqual(w.rect, zoneRect(w.zone, s.bounds, s.zoneSplit)))
+          fail("snapped off its zone", w);
       }
       const l = limits.get(id);
       if (w.stage !== "normal" || l === undefined) continue;
@@ -586,6 +654,40 @@ actions:\n${lines}`);
           rect.y < -EPS ||
           rect.y > Math.max(0, s.bounds.height - gh) + EPS;
         if (real && lost) fail("title bar out of reach", { id, rect, bounds: s.bounds, grab });
+      }
+    }
+
+    // Open snapped windows meet at the lines, in the snapshot and while a linked resize moves them
+    // on live rectangles: every window on the left ends where every window on the right begins,
+    // and the quarters of a side share their line. A follower that was not redrawn breaks this.
+    // The window under the gesture is left out: when the bounds change, it keeps its old rectangle
+    // until the next frame, which is as it should be.
+    if (measured(s.bounds)) {
+      const holders = s.ids.flatMap((id) => {
+        const w = s.windows[id];
+        return w !== undefined &&
+          w.placed &&
+          w.open &&
+          w.stage === "snapped" &&
+          w.zone !== null &&
+          s.gesture?.id !== id
+          ? [{ id, zone: w.zone, rect: m.getRect(id) ?? w.rect }]
+          : [];
+      });
+      for (const a of holders) {
+        for (const b of holders) {
+          if (
+            a.zone.endsWith("left") &&
+            b.zone.endsWith("right") &&
+            a.rect.x + a.rect.width !== b.rect.x
+          ) {
+            fail("the left and right windows do not meet at the line", { a, b });
+          }
+          const sameSide = a.zone.startsWith("top-") && a.zone.slice(4) === b.zone.slice(7);
+          if (sameSide && b.zone.startsWith("bottom-") && a.rect.y + a.rect.height !== b.rect.y) {
+            fail("the quarters of a side do not meet at their line", { a, b });
+          }
+        }
       }
     }
 

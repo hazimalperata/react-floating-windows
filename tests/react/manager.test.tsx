@@ -1,7 +1,20 @@
-import { StrictMode, memo, useEffect, useLayoutEffect, type ReactNode } from "react";
+import {
+  StrictMode,
+  memo,
+  useEffect,
+  useLayoutEffect,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { hydrateRoot } from "react-dom/client";
 import { describe, expect, test, vi } from "vitest";
-import { createWindowManager, useWindowManager, useWindows, WindowManager } from "../../src";
+import {
+  createWindowManager,
+  useWindowManager,
+  useWindows,
+  Window,
+  WindowManager,
+} from "../../src";
 import type { Labels, WindowInfo, WindowManagerStore as Store } from "../../src";
 import { useManagerContext } from "../../src/react/context";
 import { useStoreSelector } from "../../src/react/useStoreSelector";
@@ -181,7 +194,41 @@ describe("Boundary", () => {
     expect(element.hasAttribute("data-window-surface")).toBe(true);
     expect(element.style.position).toBe("relative");
     expect(element.style.isolation).toBe("isolate");
+    expect(element.style.overflow).toBe("clip");
     expect(element.hasAttribute("data-dragging")).toBe(false);
+  });
+
+  const scroll = () => {
+    const page = document.scrollingElement as HTMLElement;
+    return { width: page.scrollWidth, height: page.scrollHeight };
+  };
+
+  /** A window much larger than the page, with its top left corner at the boundary's last pixels. */
+  async function farAway(style?: CSSProperties) {
+    const store = createWindowManager();
+    await renderApp(
+      <WindowManager.Root manager={store}>
+        <WindowManager.Boundary style={{ width: 300, height: 200, ...style }} />
+        <Window.Root id="a" defaultOpen defaultSize={{ width: 3000, height: 3000 }}>
+          <Window.Frame />
+        </Window.Root>
+      </WindowManager.Root>,
+    );
+    await expect.poll(() => store.getSnapshot().windows.a?.placed).toBe(true);
+    const before = scroll();
+    store.moveTo("a", { x: 5000, y: 5000 });
+    await expect.poll(() => store.getSnapshot().windows.a?.rect.x).toBeGreaterThan(200);
+    return { before, after: scroll };
+  }
+
+  test("clips what leaves it, so a window moved far away does not grow the page", async () => {
+    const { before, after } = await farAway();
+    expect(after()).toEqual(before);
+  });
+
+  test("lets its own style replace the clipping", async () => {
+    const { before, after } = await farAway({ overflow: "visible" });
+    expect(after().width).toBeGreaterThan(before.width);
   });
 
   test("hidden at mount: no bounds; shown later: the bounds arrive and windows are placed", async () => {
@@ -235,6 +282,24 @@ describe("Viewport", () => {
     await expect.poll(() => store.getSnapshot().bounds.width).toBe(element.clientWidth);
     expect(store.getSnapshot().bounds.width).toBeGreaterThan(0);
     expect(store.getSnapshot().bounds.height).toBe(element.clientHeight);
+  });
+
+  test("a window far past its right and bottom edge does not make the page scroll", async () => {
+    const store = createWindowManager();
+    await renderApp(
+      <WindowManager.Root manager={store}>
+        <WindowManager.Viewport />
+        <Window.Root id="a" defaultOpen defaultSize={{ width: 3000, height: 3000 }}>
+          <Window.Frame />
+        </Window.Root>
+      </WindowManager.Root>,
+    );
+    await expect.poll(() => store.getSnapshot().windows.a?.placed).toBe(true);
+    const page = document.scrollingElement as HTMLElement;
+    const before = { width: page.scrollWidth, height: page.scrollHeight };
+    store.moveTo("a", { x: 5000, y: 5000 });
+    await expect.poll(() => store.getSnapshot().windows.a?.rect.x).toBeGreaterThan(200);
+    expect({ width: page.scrollWidth, height: page.scrollHeight }).toEqual(before);
   });
 });
 

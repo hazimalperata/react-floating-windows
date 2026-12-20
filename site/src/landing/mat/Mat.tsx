@@ -95,6 +95,7 @@ export function Mat(props: MatProps) {
   return (
     <WindowManager.Root
       snap={props.snap}
+      keepInBounds="full"
       persist={props.persistKey ? { key: props.persistKey } : undefined}
       onLayoutChange={props.onLayoutChange}
     >

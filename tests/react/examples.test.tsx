@@ -246,7 +246,7 @@ describe("example interactions", () => {
     await shown("notes");
     const live = () => document.querySelector("[role=status]")?.textContent;
     await userEvent.click(buttonIn(frameOf("notes"), "Snap right"));
-    await expect.poll(live).toBe("Snapped to the right half");
+    await expect.poll(live).toBe("Snapped to the right side");
     await userEvent.click(buttonIn(frameOf("notes"), "Maximize"));
     await expect.poll(live).toBe("Maximized");
   });

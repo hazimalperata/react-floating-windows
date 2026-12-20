@@ -30,7 +30,7 @@ Floating windows for React: draggable, resizable, snappable and usable from the 
 - **Drag and resize.** Drag a window by its title bar and resize it from any of eight edges and corners. Mouse, touch and pen all work.
 - **Keyboard.** Arrow keys on the title bar move a window, Shift and the arrow keys resize it, F6 moves between windows. Moves, resizes and stage changes are announced to screen readers.
 - **Stages.** Minimize, maximize, restore and close. Windows stack, and a window can stay above all others.
-- **Snapping.** Snap to the edges of the area, to other windows, to a grid, or into a half or a quarter of the area, with a preview while you drag.
+- **Snapping.** Snap to the edges of the area, to other windows, to a grid, or into a half or a quarter of the area, with a preview while you drag. Snapped windows resize together when the line between them is dragged.
 - **Focus.** Focus moves into a window when it opens and comes back when it closes or minimizes.
 - **Layouts.** Save the arrangement to storage, or hold it in your own state and change it from code.
 - **Unstyled.** The parts are plain elements. They report their state as data attributes and CSS variables, and each one can render your own element through a `render` prop.
@@ -95,7 +95,7 @@ Every part that renders an element accepts the props of its element (`Window.Fra
 | Part                        | What it renders                                                                                                                  | Main props                                                                                                                                                                                                                                                                                                        |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `WindowManager.Root`        | No element of its own. After mount it adds a visually hidden live region and the title bar's help text.                          | `snap`, `keepInBounds`, `grabArea`, `cascadeOffset`, `layout`, `defaultLayout`, `onLayoutChange`, `persist`, `cycleKey`, `labels`, `manager`                                                                                                                                                                      |
-| `WindowManager.Boundary`    | A positioned `div` inside your page. Windows stay within it.                                                                     |                                                                                                                                                                                                                                                                                                                   |
+| `WindowManager.Boundary`    | A positioned `div` inside your page. Windows are placed in it and clipped by it; how far they may leave it is `keepInBounds`.    |                                                                                                                                                                                                                                                                                                                   |
 | `WindowManager.Viewport`    | A `div` fixed over the whole viewport, rendered into `document.body` once mounted. Use it instead of a boundary.                 |                                                                                                                                                                                                                                                                                                                   |
 | `WindowManager.SnapPreview` | A `div` that shows where a dragged window would land. Nothing is rendered while there is no drop target.                         |                                                                                                                                                                                                                                                                                                                   |
 | `Window.Root`               | No element of its own. Registers a window and owns its open state.                                                               | `id`, `title`, `open`, `defaultOpen`, `onOpenChange`, `defaultPosition`, `defaultSize`, `minSize`, `maxSize`, `aspectRatio`, `alwaysOnTop`, `snap`, `draggable`, `resizable`, `closeOnEscape`, `keepMounted`, `forgetOnUnmount`, `initialFocus`, `finalFocus`, `onRectChange`, `onRectChangeEnd`, `onStageChange` |
@@ -120,7 +120,7 @@ Options of `Window.Root`, with their defaults:
 
 On `WindowManager.Root`, `cascadeOffset` (default 32) is the step in pixels between windows that have no position. The types the options use (`Layout`, `Rect`, `Stage`, `SnapZone`, `ResizeDirection`, `WindowInfo`, `UseWindowResult` and others) are exported from the main entry.
 
-A window from `Window.Root` starts closed, at a cascaded position, 480 by 320 pixels, with a minimum of 120 by 80. Positions and sizes are in CSS pixels or a percentage of the area, and a position can be `"center"`. A window is kept inside the area (`keepInBounds="full"`); with `"titlebar"` it may leave the area as long as its top-left `grabArea` stays on it.
+A window from `Window.Root` starts closed, at a cascaded position, 480 by 320 pixels, with a minimum of 120 by 80. Positions and sizes are in CSS pixels or a percentage of the area, and a position can be `"center"`. By default (`keepInBounds="titlebar"`) a window may leave the area on the left, right and bottom, as long as a `grabArea`-sized part of its top edge stays on it. It never goes above the top. With `keepInBounds="full"` it is kept entirely inside. `reveal()` on a window brings one that sticks out back inside; it acts on a window in the normal stage and not during its own gesture. The boundary clips what leaves it (`overflow: clip`, which its `style` can replace). A window dragged with the pointer keeps the point it was grabbed by on the area, so it can always be grabbed there again. If you move windows from code, make `grabArea` wider than the title bar's buttons.
 
 Window ids must be unique within one manager. In development a second `Window.Root` with an id already in use throws. In production it logs an error and renders nothing until the first one unmounts.
 
@@ -148,11 +148,11 @@ The props include the part's event handlers, its ARIA attributes, its data attri
 
 Hooks work inside `WindowManager.Root`.
 
-| Hook                 | Returns                                                                                                                                                                                                                                                                                                              |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useWindows()`       | Every registered window, in registration order, as `{ id, title, isOpen, isActive, stage }`. Use it for a taskbar.                                                                                                                                                                                                   |
-| `useWindow(id?)`     | One window's state (`isOpen`, `isActive`, `isDragging`, `isResizing`, `stage`, `zone`, `rect`) and its actions (`open`, `close`, `toggle`, `minimize`, `maximize`, `restore`, `snap`, `moveBy`, `resizeBy` and more). Without an id it is the window of the enclosing `Window.Root`.                                 |
-| `useWindowManager()` | The manager itself, for everything that is not about one window: `open(id)`, `toggle(id)`, `tile(gap)`, `cascade()`, `getLayout()`, `setLayout(layout)`, `forget(id)`. `tile(gap)` splits the area into a grid for the open windows, with `gap` pixels between them; `cascade()` staircases them at their own sizes. |
+| Hook                 | Returns                                                                                                                                                                                                                                                                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useWindows()`       | Every registered window, in registration order, as `{ id, title, isOpen, isActive, stage }`. Use it for a taskbar.                                                                                                                                                                                                                          |
+| `useWindow(id?)`     | One window's state (`isOpen`, `isActive`, `isDragging`, `isResizing`, `stage`, `zone`, `rect`) and its actions (`open`, `close`, `toggle`, `minimize`, `maximize`, `restore`, `snap`, `moveBy`, `resizeBy`, `reveal` and more). Without an id it is the window of the enclosing `Window.Root`.                                              |
+| `useWindowManager()` | The manager itself, for everything that is not about one window: `open(id)`, `toggle(id)`, `tile(gap)`, `cascade()`, `getLayout()`, `setLayout(layout)`, `setZoneSplit(patch)`, `forget(id)`. `tile(gap)` splits the area into a grid for the open windows, with `gap` pixels between them; `cascade()` staircases them at their own sizes. |
 
 A taskbar is one button per window. `open(id)` also brings a minimized window back, so one click is enough. `activate(id)` does nothing for a minimized window, and `toggle(id)` closes a window that is shown.
 
@@ -437,7 +437,7 @@ This stylesheet styles the window from the quick start, with a variant for a dar
 | Escape               | During a drag or a resize            | Cancel it and put the window back.                                                                         |
 | Escape               | Inside a window with `closeOnEscape` | Close the window.                                                                                          |
 
-Arrow keys do nothing to a maximized or a minimized window. A snapped window is freed from its zone by the first arrow key, as it is by a drag.
+Arrow keys do nothing to a maximized or a minimized window. A snapped window is freed from its zone by an arrow key, as it is by a drag. The exception is Shift and an arrow key, which resize a snapped window as they do any window: Shift and Right make it wider and Shift and Left narrower, whichever side its line is on, and the window stays snapped. On a quarter, Shift and Down make it taller and Shift and Up shorter in the same way, moving the line of its side; on a half, Shift and Up or Down free the window (see [Snapping](#snapping)).
 
 **Focus.**
 
@@ -469,7 +469,7 @@ Arrow keys do nothing to a maximized or a minimized window. A snapped window is 
 | `moved(rect)`                        | `Moved to 40, 40`                                                                                        |
 | `resized(rect)`                      | `Resized to 300 by 200`                                                                                  |
 | `maximized`, `restored`, `minimized` | `Maximized`, `Restored`, `Minimized`                                                                     |
-| `snapped(zone)`                      | `Snapped to the left half`, `Snapped to the top left quarter`                                            |
+| `snapped(zone)`                      | `Snapped to the left side`, `Snapped to the top left corner`                                             |
 
 A set of buttons for the window's own actions, for people who cannot drag, is built from `useWindow()` for moving and resizing, and from `Window.Snap` and `Window.Maximize` for the actions that announce themselves:
 
@@ -525,21 +525,24 @@ export default function KeyboardMenu() {
 
 ## Snapping
 
-Snapping is off until you turn it on with `snap` on `WindowManager.Root`. Each key you leave out keeps its default.
+Snapping while you drag is off until you turn it on with `snap` on `WindowManager.Root`; resizing snapped windows together is on. Each key you leave out keeps its default.
 
-| Key         | Default | What it does                                                                     |
-| ----------- | ------- | -------------------------------------------------------------------------------- |
-| `edges`     | `false` | Snap to the edges of the area.                                                   |
-| `windows`   | `false` | Snap to the edges of other open windows.                                         |
-| `grid`      | `null`  | Snap to a grid of this many pixels when nothing else is near.                    |
-| `zones`     | `false` | Offer drop targets when the pointer reaches an edge of the area, with a preview. |
-| `threshold` | `12`    | How close, in pixels, an edge or the pointer must come to snap.                  |
+| Key            | Default | What it does                                                                     |
+| -------------- | ------- | -------------------------------------------------------------------------------- |
+| `edges`        | `false` | Snap to the edges of the area.                                                   |
+| `windows`      | `false` | Snap to the edges of other open windows.                                         |
+| `grid`         | `null`  | Snap to a grid of this many pixels when nothing else is near.                    |
+| `zones`        | `false` | Offer drop targets when the pointer reaches an edge of the area, with a preview. |
+| `threshold`    | `12`    | How close, in pixels, an edge or the pointer must come to snap.                  |
+| `linkedResize` | `true`  | Resizing a snapped window at a zone line moves the line.                         |
 
 With `zones`, releasing a window with the pointer at the left or right edge puts it in that half. Near the top or the bottom of that edge it goes in a quarter instead, and at the top edge it maximizes. The zones are `left`, `right`, `top-left`, `top-right`, `bottom-left` and `bottom-right`. Add `<WindowManager.SnapPreview />` to show the target while dragging. `snap` on a `Window.Root` changes the settings for that window, and `snap={false}` turns snapping off for it. `Window.Snap` and `snap(id, zone)` put a window in a zone without dragging.
 
+The zones are cut by three lines: a vertical one, `x`, and one horizontal line on each side of it, `yLeft` and `yRight`, for the quarters. Each is a fraction of the area, and all three start at one half. With `linkedResize`, dragging a snapped window's edge on a line moves that line, and every snapped window on it follows in the same frame, so two halves, or a half and two quarters, stay side by side. The window stays snapped. An edge on the border of the area, or an edge that is not on a line, frees the window as before, and `linkedResize: false` frees it at every edge, as does `snap={false}` on the window you resize. The other snapped windows on the line still follow, also when their own `snap` is `false`. The line is held by the size limits of the windows on it, and it snaps to the middle within `threshold`. Escape puts everything back. Shift and an arrow key move the same lines from the keyboard, without the snap to the middle. The space that is left is where the next snap goes, and the preview shows it: with the left half at 60%, a window dropped on the right edge takes the other 40%. A line goes back to the middle when a window enters a zone on it, by a drop, `snap(id, zone)` or `Window.Snap`, and no other open window that is snapped or minimized from snapped is on that line; a closed window does not hold a line. `setZoneSplit(patch)` is for one-off changes from code, a preset or a reset button. A side with no window holds the line at the default minimum size (120 by 80), values that are not between 0 and 1 are ignored, and it ends a running gesture when it changes something.
+
 ## Saving the layout
 
-`persist` saves the arrangement of every window under a key after each change, and restores it when the root mounts. What is saved is each window's open state, place, size, stage and stacking order, not what is inside it.
+`persist` saves the arrangement of every window under a key after each change, and restores it when the root mounts. What is saved is each window's open state, place, size, stage and stacking order, not what is inside it. It also holds the three zone lines, as `zoneSplit`. A layout saved without it loads with the lines in the middle, and a `zoneSplit` that is not three numbers between 0 and 1 makes the layout invalid.
 
 <!-- example: examples/persist.tsx -->
 
@@ -635,7 +638,7 @@ The package's entry file has no `"use client"` directive, and the files that hol
 
 ## Using the core without React
 
-`react-floating-windows/core` has no React import. It holds the window manager, `parseLayout`, the geometry helpers (`clampRect`, `resizeRect`, `snapMove`, `zoneRect`, `tileRects` and others) and the default values, for another renderer or for tests.
+`react-floating-windows/core` has no React import. It holds the window manager, `parseLayout`, the geometry helpers (`clampRect`, `resizeRect`, `snapMove`, `zoneRect`, `tileRects` and others) and the default values, such as `DEFAULT_ZONE_SPLIT`. `zoneRect(zone, bounds, split)` takes the three lines as its third argument. `landingRect(state, id, zone)` is the rectangle a window would land in if it entered a zone now, which is what another renderer draws as the snap preview: it is not the zone's own rectangle when a line is not in the middle.
 
 <!-- example: examples/core.ts -->
 
@@ -659,7 +662,7 @@ How the two layers fit together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 - ESM only: there is no CommonJS build.
 - Node 22.18 or newer (the `engines` field of the package).
 - The tests run in Chromium, Firefox and WebKit.
-- Size, minified and gzipped, React not included: the React entry is 21.03 kB, and that includes the core; the core entry on its own is 9.33 kB. Measured at the time of writing.
+- Size, minified and gzipped, React not included: the React entry is 22.85 kB, and that includes the core; the core entry on its own is 11.09 kB. Measured at the time of writing.
 
 ## Known limits
 

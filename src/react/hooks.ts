@@ -86,6 +86,7 @@ export type UseWindowResult = {
   resizeTo: (size: Size) => void;
   resizeBy: (delta: Size) => void;
   setRect: (rect: Rect) => void;
+  reveal: () => void;
 };
 
 type WindowReading = Omit<
@@ -104,6 +105,7 @@ type WindowReading = Omit<
   | "resizeTo"
   | "resizeBy"
   | "setRect"
+  | "reveal"
 >;
 
 const ZERO_RECT: Rect = { x: 0, y: 0, width: 0, height: 0 };
@@ -172,6 +174,7 @@ export function useWindow(id?: string): UseWindowResult {
       resizeTo: (size: Size) => store.resizeTo(windowId, size),
       resizeBy: (delta: Size) => store.resizeBy(windowId, delta),
       setRect: (rect: Rect) => store.setRect(windowId, rect),
+      reveal: () => store.reveal(windowId),
     }),
     [store, windowId],
   );
