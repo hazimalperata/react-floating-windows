@@ -50,7 +50,7 @@ export function zoneRect(zone: SnapZone, bounds: Size, split: ZoneSplit): Rect {
   const width = isRight ? bounds.width - left : left;
 
   if (zone === "left" || zone === "right") return { x, y: 0, width, height: bounds.height };
-  const top = linePosition(bounds.height, split[isRight ? "right" : "left"]);
+  const top = linePosition(bounds.height, split[isRight ? "yRight" : "yLeft"]);
   const isBottom = zone.startsWith("bottom");
   return {
     x,
@@ -69,7 +69,7 @@ export type ZoneHolder = { id: string; zone: SnapZone; limits: SizeLimits };
 /** The lines a zone touches. */
 export function zoneLines(zone: SnapZone): readonly ZoneLine[] {
   if (zone === "left" || zone === "right") return ["x"];
-  return ["x", zone.endsWith("right") ? "right" : "left"];
+  return ["x", zone.endsWith("right") ? "yRight" : "yLeft"];
 }
 
 /** Whether a holder sits before the line (left of `x`, above a horizontal line) or after it. */
@@ -143,10 +143,10 @@ export function placeLine(
 const LINKED: Partial<Record<SnapZone, Partial<Record<ResizeDirection, readonly ZoneLine[]>>>> = {
   left: { right: ["x"] },
   right: { left: ["x"] },
-  "top-left": { right: ["x"], bottom: ["left"], "bottom-right": ["x", "left"] },
-  "bottom-left": { right: ["x"], top: ["left"], "top-right": ["x", "left"] },
-  "top-right": { left: ["x"], bottom: ["right"], "bottom-left": ["x", "right"] },
-  "bottom-right": { left: ["x"], top: ["right"], "top-left": ["x", "right"] },
+  "top-left": { right: ["x"], bottom: ["yLeft"], "bottom-right": ["x", "yLeft"] },
+  "bottom-left": { right: ["x"], top: ["yLeft"], "top-right": ["x", "yLeft"] },
+  "top-right": { left: ["x"], bottom: ["yRight"], "bottom-left": ["x", "yRight"] },
+  "bottom-right": { left: ["x"], top: ["yRight"], "top-left": ["x", "yRight"] },
 };
 
 /**
@@ -200,7 +200,7 @@ export function resizeLines(
     next = placeLine(next, "x", (next.x * bounds.width + signed) / bounds.width, bounds, holders);
   }
   if (delta.height !== 0) {
-    const line = zone.endsWith("right") ? "right" : "left";
+    const line = zone.endsWith("right") ? "yRight" : "yLeft";
     const signed = zone.startsWith("top") ? delta.height : -delta.height;
     next = placeLine(
       next,

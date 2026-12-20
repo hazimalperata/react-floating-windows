@@ -128,6 +128,6 @@ const isFraction = (value: unknown): value is number =>
 /** The lines of a zone split from outside, or `null`: all three must lie strictly inside the surface. */
 export function readZoneSplit(value: unknown): ZoneSplit | null {
   if (!isObject(value)) return null;
-  const { x, left, right } = value;
-  return isFraction(x) && isFraction(left) && isFraction(right) ? { x, left, right } : null;
+  const { x, yLeft, yRight } = value;
+  return isFraction(x) && isFraction(yLeft) && isFraction(yRight) ? { x, yLeft, yRight } : null;
 }

@@ -74,13 +74,13 @@ describe("zoneRect", () => {
   });
 
   it("cuts the halves at the vertical line", () => {
-    const split = { x: 0.6, left: 0.5, right: 0.5 };
+    const split = { x: 0.6, yLeft: 0.5, yRight: 0.5 };
     expect(zoneRect("left", W, split)).toEqual(r(0, 0, 600, 600));
     expect(zoneRect("right", W, split)).toEqual(r(600, 0, 400, 600));
   });
 
   it("cuts each side's quarters at that side's line", () => {
-    const split = { x: 0.6, left: 0.25, right: 0.7 };
+    const split = { x: 0.6, yLeft: 0.25, yRight: 0.7 };
     expect(zoneRect("top-left", W, split)).toEqual(r(0, 0, 600, 150));
     expect(zoneRect("bottom-left", W, split)).toEqual(r(0, 150, 600, 450));
     expect(zoneRect("top-right", W, split)).toEqual(r(600, 0, 400, 420));
@@ -88,20 +88,20 @@ describe("zoneRect", () => {
   });
 
   it("rounds the line down and gives the odd pixel to the right", () => {
-    const split = { x: 0.3, left: 0.5, right: 0.5 };
+    const split = { x: 0.3, yLeft: 0.5, yRight: 0.5 };
     const odd = { width: 801, height: 601 };
     expect(zoneRect("left", odd, split)).toEqual(r(0, 0, 240, 601));
     expect(zoneRect("right", odd, split)).toEqual(r(240, 0, 561, 601));
   });
 
   it("keeps the odd pixel on the right when the line is a true half pixel", () => {
-    const split = { x: 0.5, left: 0.5, right: 0.5 };
+    const split = { x: 0.5, yLeft: 0.5, yRight: 0.5 };
     expect(zoneRect("left", { width: 801, height: 600 }, split)).toEqual(r(0, 0, 400, 600));
     expect(zoneRect("right", { width: 801, height: 600 }, split)).toEqual(r(400, 0, 401, 600));
   });
 
   it("does not round a position that is only almost whole up: 459.9 pixels floor to 459", () => {
-    const split = { x: 459.9 / 800, left: 0.5, right: 0.5 };
+    const split = { x: 459.9 / 800, yLeft: 0.5, yRight: 0.5 };
     expect(zoneRect("left", { width: 800, height: 600 }, split)).toEqual(r(0, 0, 459, 600));
   });
 
@@ -125,10 +125,10 @@ describe("zoneRect", () => {
       const failing: string[] = [];
       for (let p = 1; p < length; p++) {
         const size = { width: 800, height: length };
-        const l = zoneRect("top-left", size, { ...DEFAULT_ZONE_SPLIT, left: p / length });
-        const lb = zoneRect("bottom-left", size, { ...DEFAULT_ZONE_SPLIT, left: p / length });
-        const rt = zoneRect("top-right", size, { ...DEFAULT_ZONE_SPLIT, right: p / length });
-        const rb = zoneRect("bottom-right", size, { ...DEFAULT_ZONE_SPLIT, right: p / length });
+        const l = zoneRect("top-left", size, { ...DEFAULT_ZONE_SPLIT, yLeft: p / length });
+        const lb = zoneRect("bottom-left", size, { ...DEFAULT_ZONE_SPLIT, yLeft: p / length });
+        const rt = zoneRect("top-right", size, { ...DEFAULT_ZONE_SPLIT, yRight: p / length });
+        const rb = zoneRect("bottom-right", size, { ...DEFAULT_ZONE_SPLIT, yRight: p / length });
         if (l.height !== p || lb.y !== p || lb.height !== length - p) failing.push(`left ${p}`);
         if (rt.height !== p || rb.y !== p || rb.height !== length - p) failing.push(`right ${p}`);
       }
@@ -138,7 +138,7 @@ describe("zoneRect", () => {
 
   it.each([799, 800, 801])("leaves no gap between the halves of %i pixels", (width) => {
     for (const x of [0.3, 0.5, 0.61]) {
-      const split = { x, left: 0.5, right: 0.5 };
+      const split = { x, yLeft: 0.5, yRight: 0.5 };
       const left = zoneRect("left", { width, height: 600 }, split);
       const right = zoneRect("right", { width, height: 600 }, split);
       expect(left.width + right.width).toBe(width);
@@ -148,7 +148,7 @@ describe("zoneRect", () => {
 
   it.each([599, 600, 601])("leaves no gap between the quarters of %i pixels", (height) => {
     for (const left of [0.3, 0.5, 0.61]) {
-      const split = { x: 0.5, left, right: 0.5 };
+      const split = { x: 0.5, yLeft: left, yRight: 0.5 };
       const top = zoneRect("top-left", { width: 800, height }, split);
       const bottom = zoneRect("bottom-left", { width: 800, height }, split);
       expect(top.height + bottom.height).toBe(height);
@@ -161,10 +161,10 @@ describe("zoneLines", () => {
   it.each([
     ["left", ["x"]],
     ["right", ["x"]],
-    ["top-left", ["x", "left"]],
-    ["bottom-left", ["x", "left"]],
-    ["top-right", ["x", "right"]],
-    ["bottom-right", ["x", "right"]],
+    ["top-left", ["x", "yLeft"]],
+    ["bottom-left", ["x", "yLeft"]],
+    ["top-right", ["x", "yRight"]],
+    ["bottom-right", ["x", "yRight"]],
   ] as const)("%s touches %j", (zone, lines) => {
     expect(zoneLines(zone)).toEqual(lines);
   });
@@ -199,7 +199,7 @@ describe("lineRange", () => {
 
   it("counts a side without a window as one with the default minimum", () => {
     expect(lineRange("x", W, DEFAULT_ZONE_SPLIT, [holder("left")])).toEqual({ lo: 120, hi: 880 });
-    expect(lineRange("left", W, DEFAULT_ZONE_SPLIT, [])).toEqual({ lo: 80, hi: 520 });
+    expect(lineRange("yLeft", W, DEFAULT_ZONE_SPLIT, [])).toEqual({ lo: 80, hi: 520 });
   });
 
   it("is null when the limits leave no room", () => {
@@ -231,8 +231,8 @@ describe("placeLine", () => {
   it("places a line inside its range at the fraction itself", () => {
     expect(placeLine(DEFAULT_ZONE_SPLIT, "x", 0.6, W, both)).toEqual({
       x: 0.6,
-      left: 0.5,
-      right: 0.5,
+      yLeft: 0.5,
+      yRight: 0.5,
     });
   });
 
@@ -252,7 +252,7 @@ describe("placeLine", () => {
   });
 
   it("places a horizontal line without holders", () => {
-    expect(placeLine(DEFAULT_ZONE_SPLIT, "left", 0.7, W, []).left).toBe(0.7);
+    expect(placeLine(DEFAULT_ZONE_SPLIT, "yLeft", 0.7, W, []).yLeft).toBe(0.7);
   });
 });
 
@@ -260,10 +260,10 @@ describe("linkedLines", () => {
   const table: [SnapZone, Partial<Record<ResizeDirection, string[]>>][] = [
     ["left", { right: ["x"] }],
     ["right", { left: ["x"] }],
-    ["top-left", { right: ["x"], bottom: ["left"], "bottom-right": ["x", "left"] }],
-    ["bottom-left", { right: ["x"], top: ["left"], "top-right": ["x", "left"] }],
-    ["top-right", { left: ["x"], bottom: ["right"], "bottom-left": ["x", "right"] }],
-    ["bottom-right", { left: ["x"], top: ["right"], "top-left": ["x", "right"] }],
+    ["top-left", { right: ["x"], bottom: ["yLeft"], "bottom-right": ["x", "yLeft"] }],
+    ["bottom-left", { right: ["x"], top: ["yLeft"], "top-right": ["x", "yLeft"] }],
+    ["top-right", { left: ["x"], bottom: ["yRight"], "bottom-left": ["x", "yRight"] }],
+    ["bottom-right", { left: ["x"], top: ["yRight"], "top-left": ["x", "yRight"] }],
   ];
   const directions: ResizeDirection[] = [
     "top",
@@ -325,10 +325,10 @@ describe("resizeLines", () => {
       resizeLines(DEFAULT_ZONE_SPLIT, "bottom-right", { width: 20, height: 20 }, W, [
         holder("bottom-right"),
       ]),
-    ).toEqual({ x: 0.48, left: 0.5, right: 280 / 600 });
+    ).toEqual({ x: 0.48, yLeft: 0.5, yRight: 280 / 600 });
     expect(
       resizeLines(DEFAULT_ZONE_SPLIT, "top-left", { width: 0, height: 30 }, W, [holder("top-left")])
-        ?.left,
+        ?.yLeft,
     ).toBe(330 / 600);
   });
 

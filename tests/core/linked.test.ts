@@ -105,7 +105,7 @@ describe("a linked resize", () => {
     expect(m.getRect("b")).toEqual(r(600, 0, 400, 300));
     expect(m.getRect("d")).toEqual(r(600, 300, 400, 300));
     g.commit();
-    expect(m.getSnapshot().zoneSplit).toEqual({ x: 0.6, left: 0.6, right: 0.5 });
+    expect(m.getSnapshot().zoneSplit).toEqual({ x: 0.6, yLeft: 0.6, yRight: 0.5 });
   });
 
   it.each<ResizeDirection>(["left", "top"])(
@@ -268,13 +268,13 @@ describe("actions during a linked resize", () => {
     const m = setup([at("a"), at("b"), at("c"), at("d")]);
     m.snap("a", "left");
     m.snap("d", "bottom-right");
-    m.setZoneSplit({ right: 0.7 });
+    m.setZoneSplit({ yRight: 0.7 });
     const g = begin(m, "a", "right");
     g.update({ x: 600, y: 300 });
     m.restore("d");
     m.snap("c", "top-right");
     g.commit();
-    expect(m.getSnapshot().zoneSplit).toEqual({ x: 0.6, left: 0.5, right: 0.5 });
+    expect(m.getSnapshot().zoneSplit).toEqual({ x: 0.6, yLeft: 0.5, yRight: 0.5 });
     expect(snapshotRect(m, "c")).toEqual(r(600, 0, 400, 300));
   });
 });

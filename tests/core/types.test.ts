@@ -15,6 +15,6 @@ describe("core defaults", () => {
   });
 
   it("puts every line between the snap zones at the middle", () => {
-    expect(DEFAULT_ZONE_SPLIT).toEqual({ x: 0.5, left: 0.5, right: 0.5 });
+    expect(DEFAULT_ZONE_SPLIT).toEqual({ x: 0.5, yLeft: 0.5, yRight: 0.5 });
   });
 });

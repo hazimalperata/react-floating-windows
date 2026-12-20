@@ -287,7 +287,7 @@ actions:\n${lines}`);
         () => {
           const values = [0.3, 0.5, 0.62, 0, 1, -0.2, 1.5, NaN, undefined];
           const patch: Partial<ZoneSplit> = {};
-          for (const key of ["x", "left", "right"] as const) {
+          for (const key of ["x", "yLeft", "yRight"] as const) {
             if (chance(0.5)) patch[key] = pick(values);
           }
           m.setZoneSplit(patch);
@@ -578,7 +578,7 @@ actions:\n${lines}`);
       handle = null;
     }
 
-    for (const line of ["x", "left", "right"] as const) {
+    for (const line of ["x", "yLeft", "yRight"] as const) {
       const at = s.zoneSplit[line];
       if (!Number.isFinite(at) || at <= 0 || at >= 1)
         fail("a zone line outside the surface", s.zoneSplit);

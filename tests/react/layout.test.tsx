@@ -984,7 +984,7 @@ describe("persistence around unmount", () => {
 describe("the zone split in the layout", () => {
   const withSplit = (layout: Layout): Layout => ({
     ...layout,
-    zoneSplit: { x: 0.6, left: 0.5, right: 0.5 },
+    zoneSplit: { x: 0.6, yLeft: 0.5, yRight: 0.5 },
   });
   const plain = layoutOf({ a: { x: 10, y: 20, width: 300, height: 200 } });
 

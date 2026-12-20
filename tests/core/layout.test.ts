@@ -378,7 +378,7 @@ describe("parseLayout", () => {
     windows: { a: entryAt(R) as never },
     order: ["a"],
     activeId: null,
-    zoneSplit: { x: 0.5, left: 0.5, right: 0.5 },
+    zoneSplit: { x: 0.5, yLeft: 0.5, yRight: 0.5 },
   });
 
   const rejected: [string, unknown][] = [
@@ -835,7 +835,7 @@ describe("forgetting a window", () => {
 
 describe("the lines between the snap zones in a layout", () => {
   const W: Size = { width: 1000, height: 600 };
-  const MIDDLE = { x: 0.5, left: 0.5, right: 0.5 };
+  const MIDDLE = { x: 0.5, yLeft: 0.5, yRight: 0.5 };
   const empty = { version: 1, windows: {}, order: [], activeId: null };
 
   function wide(configs: WindowConfig[] = [], options?: WindowManagerOptions) {
@@ -859,20 +859,20 @@ describe("the lines between the snap zones in a layout", () => {
 
   it("keeps only the three lines, in a fixed order", () => {
     const parsed = parseLayout(
-      { ...empty, zoneSplit: { right: 0.7, x: 0.6, left: 0.25, extra: 1 } },
+      { ...empty, zoneSplit: { yRight: 0.7, x: 0.6, yLeft: 0.25, extra: 1 } },
       1,
     );
-    expect(parsed?.zoneSplit).toEqual({ x: 0.6, left: 0.25, right: 0.7 });
-    expect(Object.keys(parsed?.zoneSplit ?? {})).toEqual(["x", "left", "right"]);
+    expect(parsed?.zoneSplit).toEqual({ x: 0.6, yLeft: 0.25, yRight: 0.7 });
+    expect(Object.keys(parsed?.zoneSplit ?? {})).toEqual(["x", "yLeft", "yRight"]);
   });
 
   it.each([
     ["null", null],
     ["a string", "half"],
-    ["a line at 0", { x: 0, left: 0.5, right: 0.5 }],
-    ["a line at 1", { x: 1, left: 0.5, right: 0.5 }],
-    ["a line that is NaN", { x: NaN, left: 0.5, right: 0.5 }],
-    ["a missing line", { x: 0.5, left: 0.5 }],
+    ["a line at 0", { x: 0, yLeft: 0.5, yRight: 0.5 }],
+    ["a line at 1", { x: 1, yLeft: 0.5, yRight: 0.5 }],
+    ["a line that is NaN", { x: NaN, yLeft: 0.5, yRight: 0.5 }],
+    ["a missing line", { x: 0.5, yLeft: 0.5 }],
   ])("rejects a zoneSplit of %s", (_name, zoneSplit) => {
     expect(parseLayout({ ...empty, zoneSplit }, 1)).toBeNull();
   });
@@ -883,7 +883,7 @@ describe("the lines between the snap zones in a layout", () => {
     m.setZoneSplit({ x: 0.6 });
     const layout = m.getLayout();
     expect(Object.keys(layout).at(-1)).toBe("zoneSplit");
-    expect(layout.zoneSplit).toEqual({ x: 0.6, left: 0.5, right: 0.5 });
+    expect(layout.zoneSplit).toEqual({ x: 0.6, yLeft: 0.5, yRight: 0.5 });
     expect(JSON.stringify(parseLayout(layout, 1))).toBe(JSON.stringify(layout));
     const listener = vi.fn();
     m.subscribe(listener);
@@ -924,7 +924,7 @@ describe("the lines between the snap zones in a layout", () => {
 
     it("fits a snapped window to the saved lines", () => {
       const m = createWindowManager({
-        layout: snapped({ x: 0.6, left: 0.5, right: 0.5 }) as never,
+        layout: snapped({ x: 0.6, yLeft: 0.5, yRight: 0.5 }) as never,
       });
       m.setBounds(W);
       m.register({ id: "a" });

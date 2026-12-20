@@ -55,7 +55,7 @@ describe("setZoneSplit", () => {
     const listener = vi.fn();
     m.subscribe(listener);
     m.setZoneSplit({ x: 0.6 });
-    m.setZoneSplit({ x: NaN, left: 0, right: 1 });
+    m.setZoneSplit({ x: NaN, yLeft: 0, yRight: 1 });
     m.setZoneSplit({ x: 1.5 });
     m.setZoneSplit({ x: -0.1 });
     m.setZoneSplit(null as never);
@@ -66,8 +66,8 @@ describe("setZoneSplit", () => {
 
   it("applies the keys that read and drops the others", () => {
     const m = four();
-    m.setZoneSplit({ x: 0.7, left: 2 });
-    expect(m.getSnapshot().zoneSplit).toEqual({ x: 0.7, left: 0.5, right: 0.5 });
+    m.setZoneSplit({ x: 0.7, yLeft: 2 });
+    expect(m.getSnapshot().zoneSplit).toEqual({ x: 0.7, yLeft: 0.5, yRight: 0.5 });
   });
 
   it("does nothing before the surface is measured", () => {
@@ -182,17 +182,17 @@ describe("entering a zone", () => {
   it("resets a horizontal line only when no other window on that side holds it", () => {
     const m = four();
     m.snap("a", "top-left");
-    m.setZoneSplit({ left: 0.25 });
+    m.setZoneSplit({ yLeft: 0.25 });
     m.snap("b", "bottom-left");
-    expect(m.getSnapshot().zoneSplit.left).toBe(0.25);
+    expect(m.getSnapshot().zoneSplit.yLeft).toBe(0.25);
     expect(rectOf(m, "b")).toEqual(r(0, 150, 500, 450));
 
     const n = four();
     n.snap("a", "top-left");
-    n.setZoneSplit({ left: 0.25 });
+    n.setZoneSplit({ yLeft: 0.25 });
     n.restore("a");
     n.snap("b", "bottom-left");
-    expect(n.getSnapshot().zoneSplit.left).toBe(0.5);
+    expect(n.getSnapshot().zoneSplit.yLeft).toBe(0.5);
   });
 
   it("changes nothing for a window that is already in the zone", () => {

@@ -306,6 +306,10 @@ export function buildLayout(
     windows,
     order: savedOrder(placedOrder(state), rank, remembered),
     activeId: activeId !== null && Object.hasOwn(windows, activeId) ? activeId : null,
-    zoneSplit: { x: state.zoneSplit.x, left: state.zoneSplit.left, right: state.zoneSplit.right },
+    zoneSplit: {
+      x: state.zoneSplit.x,
+      yLeft: state.zoneSplit.yLeft,
+      yRight: state.zoneSplit.yRight,
+    },
   };
 }

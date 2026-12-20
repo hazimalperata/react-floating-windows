@@ -648,7 +648,7 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
       // Each line is placed against the windows as they are after the lines before it.
       const moved = (from: ZoneSplit): ZoneSplit => {
         let split = from;
-        for (const line of ["x", "left", "right"] as const satisfies readonly ZoneLine[]) {
+        for (const line of ["x", "yLeft", "yRight"] as const satisfies readonly ZoneLine[]) {
           const wanted = patch[line];
           if (typeof wanted !== "number") continue;
           const holders = zoneHolders({ ...state, zoneSplit: split }, limitsOf);

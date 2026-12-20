@@ -87,14 +87,14 @@ export type ZoneSplit = {
   /** The vertical line between the left and the right zones, as a fraction of the width. */
   x: number;
   /** The horizontal line between the two left quarters, as a fraction of the height. */
-  left: number;
+  yLeft: number;
   /** The horizontal line between the two right quarters, as a fraction of the height. */
-  right: number;
+  yRight: number;
 };
 
 /** The zones meet at the middle of the surface until a line is moved. */
 export const DEFAULT_ZONE_SPLIT: Readonly<ZoneSplit> = Object.freeze({
   x: 0.5,
-  left: 0.5,
-  right: 0.5,
+  yLeft: 0.5,
+  yRight: 0.5,
 });

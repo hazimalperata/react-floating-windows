@@ -137,7 +137,7 @@ export function snapPatch(
 }
 
 export function sameSplit(a: ZoneSplit, b: ZoneSplit): boolean {
-  return a.x === b.x && a.left === b.left && a.right === b.right;
+  return a.x === b.x && a.yLeft === b.yLeft && a.yRight === b.yRight;
 }
 
 /** The state with these lines; the same state when they are the ones it has. */
