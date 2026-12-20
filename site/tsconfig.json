@@ -1,0 +1,15 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
+    "noUncheckedIndexedAccess": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "paths": {
+      "react-floating-windows": ["../src/index.ts"],
+      "react-floating-windows/core": ["../src/core/index.ts"]
+    }
+  },
+  "include": [".astro/types.d.ts", "src", "tests", "astro.config.mjs", "playwright.config.ts"]
+}

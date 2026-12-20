@@ -1,0 +1,30 @@
+---
+interface Page {
+  title: string;
+  href: string;
+}
+
+interface Props {
+  previous?: Page;
+  next?: Page;
+}
+
+const { previous, next } = Astro.props;
+---
+
+<nav class="prev-next" data-pagefind-ignore aria-label="Previous and next page">
+  {previous ? (
+    <a class="press prev-next__link prev-next__link--previous" href={previous.href} rel="prev">
+      <span class="prev-next__kicker">Previous</span>
+      <span class="prev-next__title">{previous.title}</span>
+    </a>
+  ) : (
+    <span />
+  )}
+  {next && (
+    <a class="press prev-next__link prev-next__link--next" href={next.href} rel="next">
+      <span class="prev-next__kicker">Next</span>
+      <span class="prev-next__title">{next.title}</span>
+    </a>
+  )}
+</nav>

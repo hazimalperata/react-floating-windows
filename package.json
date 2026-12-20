@@ -12,7 +12,7 @@
   "bugs": {
     "url": "https://github.com/hazimalperata/react-floating-windows/issues"
   },
-  "homepage": "https://github.com/hazimalperata/react-floating-windows#readme",
+  "homepage": "https://hazimalperata.github.io/react-floating-windows/",
   "type": "module",
   "sideEffects": false,
   "packageManager": "pnpm@12.30.1",

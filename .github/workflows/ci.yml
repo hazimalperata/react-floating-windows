@@ -43,6 +43,32 @@ jobs:
       - run: pnpm check:readme
       - run: pnpm size
 
+  # The documentation site in site/, which is its own package with its own lockfile: generate the
+  # pages, format, types, unit tests, the sizes it states against the built package, the build,
+  # its links, and the browser tests (Chromium only). All of it is `pnpm check` in site/.
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            site/pnpm-lock.yaml
+      # The root is built because the size check measures dist/.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm install --frozen-lockfile
+        working-directory: site
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: site
+      - run: pnpm check
+        working-directory: site
+
   # Real browsers (Chromium, Firefox, WebKit), against both React majors the package supports.
   browser:
     runs-on: ubuntu-latest

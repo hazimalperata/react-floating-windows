@@ -1,0 +1,82 @@
+/* Toy Box, the examples page: a wide column with one block per example. The mats and the code cards
+   are in docs-code.css; the chrome is in docs.css. */
+.examples {
+  width: min(980px, calc(100% - var(--gutter) * 2));
+  margin: 28px auto 0;
+}
+
+.examples .kicker {
+  color: var(--paper);
+  background: var(--blue);
+}
+
+.examples__lede {
+  max-width: 60ch;
+  margin: 0 0 28px;
+  font-size: 19px;
+  line-height: 1.55;
+}
+
+/* A row of pills that jump to each example. */
+.examples__index ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.examples__index a {
+  display: inline-block;
+  text-decoration: none;
+}
+
+.example-block {
+  margin-top: 72px;
+  scroll-margin-top: 20px;
+}
+
+.example-block h2 {
+  position: relative;
+  padding-left: 30px;
+  font-size: clamp(1.4rem, 1.8vw + 0.9rem, 2rem);
+}
+
+.example-block h2::before {
+  content: "";
+  position: absolute;
+  top: 0.18em;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  background: var(--red);
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  transform: rotate(12deg);
+}
+
+.example-block:nth-of-type(3n + 2) h2::before {
+  background: var(--blue);
+}
+
+.example-block:nth-of-type(3n) h2::before {
+  background: var(--yellow);
+}
+
+.example-block > p {
+  max-width: 64ch;
+  margin: 12px 0 28px;
+  font-size: 18px;
+  line-height: 1.55;
+}
+
+@media (max-width: 700px) {
+  .examples {
+    margin-top: 20px;
+  }
+
+  .example-block {
+    margin-top: 56px;
+  }
+}

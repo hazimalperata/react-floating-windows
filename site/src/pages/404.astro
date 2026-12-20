@@ -1,0 +1,44 @@
+---
+import "@fontsource-variable/unbounded/wght.css";
+import "@fontsource-variable/familjen-grotesk/wght.css";
+import "@fontsource-variable/jetbrains-mono/wght.css";
+import "../styles/tokens.css";
+import "../styles/docs.css";
+import "../landing/styles/kit.css";
+import "../styles/notfound.css";
+import Footer from "../components/Footer.astro";
+import { NotFoundMat } from "../components/NotFoundMat";
+import TopBar from "../components/TopBar.astro";
+import Base from "../layouts/Base.astro";
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+---
+
+<Base
+  title="Page not found | react-floating-windows"
+  description="There is nothing at this address. Go back to the start or read the documentation."
+  path="404.html"
+  noindex
+>
+  <a class="skip-link" href="#content">
+    Skip to the page
+  </a>
+  <TopBar />
+  <main class="lost" id="content">
+    <p class="kicker kicker--red">404</p>
+    <h1 class="lost__title">This page fell off the desk.</h1>
+    <p class="lost__lede">Put it back by going somewhere that exists.</p>
+    <p class="lost__links">
+      <a class="chunky-link chunky-link--red" href={`${base}/`}>
+        Back to the start
+      </a>
+      <a class="chunky-link chunky-link--blue" href={`${base}/docs/`}>
+        Read the docs
+      </a>
+    </p>
+    <div class="lost__mat">
+      <NotFoundMat client:load />
+    </div>
+  </main>
+  <Footer />
+</Base>

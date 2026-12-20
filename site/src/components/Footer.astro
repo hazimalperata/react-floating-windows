@@ -1,0 +1,24 @@
+---
+import { LICENSE, LINKS, NAME } from "../landing/facts";
+---
+
+<footer class="footer-docs">
+  <p class="footer-docs__name">{NAME}</p>
+  <ul>
+    <li>
+      <a href={`${LINKS.github}/blob/main/LICENSE`} target="_blank" rel="noreferrer">
+        {LICENSE} licence<span class="sr-only"> (opens in a new tab)</span>
+      </a>
+    </li>
+    <li>
+      <a href={LINKS.github} target="_blank" rel="noreferrer">
+        Repository<span class="sr-only"> (opens in a new tab)</span>
+      </a>
+    </li>
+    <li>
+      <a href={LINKS.npm} target="_blank" rel="noreferrer">
+        npm<span class="sr-only"> (opens in a new tab)</span>
+      </a>
+    </li>
+  </ul>
+</footer>

@@ -1,0 +1,14 @@
+---
+import Base from "../layouts/Base.astro";
+import { App } from "../landing/App";
+---
+
+<Base
+  title="react-floating-windows: floating windows for React"
+  description="A window manager for React: draggable, resizable, snappable and keyboard-accessible floating windows, with no styles of their own."
+  path=""
+>
+  <div id="root">
+    <App client:load />
+  </div>
+</Base>

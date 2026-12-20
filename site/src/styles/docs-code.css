@@ -1,0 +1,278 @@
+/* Toy Box, documentation: code cards, table cards and the play mats of the live examples. */
+
+/* Code card: an outlined card with a hard shadow, a bar with the file label and the copy button. */
+.code-card {
+  max-width: 100%;
+  margin: 0 0 1.6em;
+  background: var(--code-background);
+  border: var(--line);
+  border-radius: 18px;
+  box-shadow: var(--pop);
+  overflow: hidden;
+}
+
+.code-card__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 10px 8px 14px;
+  background: var(--paper);
+  border-bottom: var(--line);
+}
+
+.code-card__label {
+  min-width: 0;
+  font: 600 13px/1.2 var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.code-card__label--file {
+  padding: 5px 12px;
+  font-weight: 700;
+  background: var(--yellow);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+}
+
+.code-card__copy {
+  margin-left: auto;
+  min-width: 78px;
+  padding-block: 9px;
+}
+
+.code-card__copy[data-copied] {
+  background: var(--green);
+}
+
+.code-card pre {
+  margin: 0;
+  padding: 18px 20px;
+  overflow-x: auto;
+  font: 500 14px/1.7 var(--mono);
+  background: transparent !important;
+  tab-size: 2;
+}
+
+.code-card pre:focus-visible {
+  outline-offset: -3px;
+}
+
+.code-card pre code {
+  font: inherit;
+}
+
+/* Table card: scrolls sideways inside its own outline, so the page never does. */
+.table-card {
+  max-width: 100%;
+  margin: 0 0 1.6em;
+  overflow-x: auto;
+  background: var(--paper);
+  border: var(--line);
+  border-radius: 18px;
+  box-shadow: var(--pop);
+}
+
+.table-card table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.table-card th {
+  padding: 12px 16px;
+  font: 700 13px/1.2 var(--display);
+  text-align: left;
+  white-space: nowrap;
+  background: var(--yellow);
+  border-bottom: var(--line);
+}
+
+.table-card code {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.table-card td {
+  padding: 12px 16px;
+  vertical-align: top;
+  border-top: 2px solid rgb(20 20 20 / 0.18);
+}
+
+.table-card tbody tr:first-child td {
+  border-top: 0;
+}
+
+/* Play mat: the example on a coloured floor, with the dots and the quarter circle of the landing
+   page. The example inside is untouched; only this box and its floor are ours. */
+.example {
+  margin: 0 0 1.6em;
+}
+
+.example__source {
+  margin-top: 28px;
+}
+
+.example__source > .code-card {
+  margin-bottom: 0;
+}
+
+.example-mat {
+  background: var(--paper);
+  border: var(--line);
+  border-radius: 24px;
+  box-shadow: 8px 8px 0 var(--ink);
+  overflow: hidden;
+}
+
+.example-mat__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 12px 10px 14px;
+  border-bottom: var(--line);
+}
+
+.example-mat__file {
+  padding: 5px 12px;
+  font: 700 13px/1.2 var(--mono);
+  background: var(--yellow);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+}
+
+.example-mat__note {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.example-mat__bar .press {
+  margin-left: auto;
+}
+
+/* The padding keeps the example's own elements, such as its trigger button, clear of the mat's
+   outline and rounded corners. The example itself is never styled. */
+.example-mat__floor {
+  position: relative;
+  min-height: 420px;
+  padding: 28px 28px 32px;
+  background: var(--yellow);
+  isolation: isolate;
+}
+
+.example-mat[data-tone="blue"] .example-mat__floor {
+  background: var(--blue);
+}
+
+.example-mat[data-tone="red"] .example-mat__floor {
+  background: var(--red);
+}
+
+.example-mat__dots,
+.example-mat__quarter {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.example-mat__dots {
+  top: 20px;
+  right: 22px;
+  width: 132px;
+  height: 100px;
+  background: radial-gradient(circle, var(--ink) 3.5px, transparent 4px) 0 0 / 22px 22px;
+}
+
+.example-mat__quarter {
+  right: 0;
+  bottom: 0;
+  width: 170px;
+  height: 170px;
+  background: var(--red);
+  border-top: var(--line);
+  border-left: var(--line);
+  border-top-left-radius: 100%;
+}
+
+.example-mat[data-tone="blue"] .example-mat__quarter {
+  background: var(--yellow);
+}
+
+.example-mat[data-tone="red"] .example-mat__quarter {
+  background: var(--blue);
+}
+
+/* The decorations are there from the first paint. When the mat hydrates, which is when it comes
+   into view, they settle once with a short slide and fade. That is all the motion they have. */
+:root[data-motion="on"] .example-mat[data-settle] .example-mat__dots {
+  animation: mat-settle-dots 280ms ease-out;
+}
+
+:root[data-motion="on"] .example-mat[data-settle] .example-mat__quarter {
+  animation: mat-settle-quarter 280ms ease-out;
+}
+
+@keyframes mat-settle-dots {
+  from {
+    transform: translate(10px, -10px);
+  }
+}
+
+@keyframes mat-settle-quarter {
+  from {
+    transform: translate(24px, 24px);
+  }
+}
+
+/* The examples page: a source that starts closed behind a native disclosure. */
+.example__summary {
+  display: inline-block;
+  list-style: none;
+}
+
+.example__summary::-webkit-details-marker {
+  display: none;
+}
+
+.example__hide,
+details[open] > .example__summary .example__show {
+  display: none;
+}
+
+details[open] > .example__summary .example__hide {
+  display: inline;
+}
+
+details.example__source > .code-card {
+  margin-top: 16px;
+}
+
+@media (max-width: 700px) {
+  .example-mat__floor {
+    padding: 20px 16px 24px;
+  }
+
+  .example-mat {
+    border-radius: 20px;
+    box-shadow: 6px 6px 0 var(--ink);
+  }
+
+  .example-mat__quarter {
+    width: 120px;
+    height: 120px;
+  }
+
+  .example-mat__dots {
+    width: 88px;
+    height: 66px;
+  }
+
+  .code-card pre {
+    font-size: 13px;
+  }
+}

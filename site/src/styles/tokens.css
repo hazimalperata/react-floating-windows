@@ -1,0 +1,98 @@
+/* Toy Box: the values and the page frame shared by the landing page and the documentation. */
+:root {
+  --paper: #faf6ec;
+  --ink: #141414;
+  --red: #f0442e;
+  --blue: #2b59ff;
+  --yellow: #ffc83d;
+  --green: #19a974;
+  --display: "Unbounded Variable", "Unbounded", system-ui, sans-serif;
+  --body: "Familjen Grotesk Variable", "Familjen Grotesk", system-ui, sans-serif;
+  --mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+  --line: 3px solid var(--ink);
+  --pop: 6px 6px 0 var(--ink);
+  --gutter: 24px;
+  --measure: 1240px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--paper);
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 18px/1.5 var(--body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.page {
+  overflow-x: clip;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}
+
+a {
+  color: inherit;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.82em;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+}
+
+/* The code colours of the documentation, on the code card's pale background. Every token colour is
+   at least 4.5 to 1 on --code-background. The names are the ones Shiki's CSS variables theme reads. */
+:root {
+  --code-background: #fffcf3;
+  --code-foreground: #141414;
+  --code-token-comment: #6a6455;
+  --code-token-keyword: #c2210d;
+  --code-token-string: #0a7350;
+  --code-token-string-expression: #0a7350;
+  --code-token-constant: #2b59ff;
+  --code-token-function: #4a3fc7;
+  --code-token-parameter: #8a4b00;
+  --code-token-punctuation: #55504a;
+  --code-token-link: #2b59ff;
+}
+
+/* One structural rule for "reduce motion": every page loads this file, so a hover or press
+   transition added anywhere is covered without being gated by hand. */
+:root[data-motion="off"] *,
+:root[data-motion="off"] ::before,
+:root[data-motion="off"] ::after {
+  transition-duration: 0s !important;
+}

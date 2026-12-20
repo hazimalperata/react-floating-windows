@@ -1,0 +1,106 @@
+/* Scroll moments. Each one is a scroll-driven CSS animation: it runs on the compositor, so the
+   page's own script does no work per scroll frame. Where `animation-timeline` is missing
+   (Firefox, today) nothing is declared and the page shows the finished state, which is the
+   designed one. Off under reduced motion (`data-motion`) and on phones. Transform properties
+   and nothing else. The animations are written as longhands: the build's minifier folds a full
+   set into the `animation` shorthand with the timeline inside, and browsers drop that. */
+@supports (animation-timeline: view()) {
+  @media (min-width: 701px) {
+    /* The badges settle into their places with a small drop and tilt while the list scrolls in,
+       and have landed by the time it is fully on screen. Fixed pixel offsets, not percentages
+       of a card's own width: the wide cards would otherwise travel off the screen. The timeline
+       belongs to the list, so the cards move as one gesture. */
+    :root[data-motion="on"] .badges {
+      view-timeline: --fan block;
+    }
+
+    :root[data-motion="on"] .badge {
+      animation-name: badge-fan;
+      animation-duration: 1ms;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: --fan;
+      animation-range: entry 0% entry 100%;
+    }
+
+    /* Every card drops straight down, and a later card drops further than an earlier one. The
+       list wraps differently at every width, so which cards are neighbours is not known here:
+       with these two rules the gap between any two cards can only grow while they move. The
+       tilt is small enough that a wide card's corners stay inside the row gap. */
+    .badge:nth-child(1) {
+      --fy: 40px;
+      --fr: -2deg;
+    }
+    .badge:nth-child(2) {
+      --fy: 46px;
+      --fr: 2deg;
+    }
+    .badge:nth-child(3) {
+      --fy: 52px;
+      --fr: -1.5deg;
+    }
+    .badge:nth-child(4) {
+      --fy: 58px;
+      --fr: 2deg;
+    }
+    .badge:nth-child(5) {
+      --fy: 64px;
+      --fr: -2deg;
+    }
+    .badge:nth-child(6) {
+      --fy: 70px;
+      --fr: 1.5deg;
+    }
+    .badge:nth-child(7) {
+      --fy: 76px;
+      --fr: -2deg;
+    }
+
+    /* The shapes on every mat drift against the scroll, each at its own speed, so the floor has
+       depth. `translate` is its own property: it stacks with the shape field's transform. */
+    /* A plain `view()` on a shape would measure against the mat, which clips and so counts as a
+       scroll container that never scrolls. The mat names its own timeline against the page. */
+    :root[data-motion="on"] .mat {
+      view-timeline: --mat block;
+    }
+
+    :root[data-motion="on"] .shape {
+      animation-name: shape-drift;
+      animation-duration: 1ms;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: --mat;
+      animation-range: cover;
+    }
+
+    .shape:nth-child(4n + 1) {
+      --drift: 60;
+    }
+    .shape:nth-child(4n + 2) {
+      --drift: -90;
+    }
+    .shape:nth-child(4n + 3) {
+      --drift: 36;
+    }
+    .shape:nth-child(4n) {
+      --drift: -50;
+    }
+  }
+}
+
+@keyframes badge-fan {
+  from {
+    translate: 0 var(--fy);
+    rotate: var(--fr);
+    scale: 0.96;
+  }
+}
+
+@keyframes shape-drift {
+  from {
+    translate: 0 calc(var(--drift) * 1px);
+  }
+  to {
+    translate: 0 calc(var(--drift) * -1px);
+  }
+}

@@ -1,0 +1,544 @@
+/* Toy Box, documentation: the page chrome and the text. Code cards, tables and the example mats are
+   in docs-code.css. The values are the ones in tokens.css. Reading comes first: the playful part
+   is the chrome, the cards and the mats, never the paragraphs. */
+
+/* Chunky press: a control that sits up on its hard shadow and goes down when it is pressed. The
+   transition is only there while motion is on; the pressed look itself is not motion. */
+.press {
+  box-shadow: 4px 4px 0 var(--ink);
+  cursor: pointer;
+}
+
+.press:active {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+/* The lift on hover is motion, so it follows the gate. The current page's tab stays pressed. */
+@media (hover: hover) {
+  :root[data-motion="on"] .press:hover:not(:active):not([aria-current="page"]) {
+    transform: translate(-1px, -1px);
+    box-shadow: 5px 5px 0 var(--ink);
+  }
+}
+
+:root[data-motion="on"] .press {
+  transition:
+    transform 180ms ease-out,
+    box-shadow 180ms ease-out,
+    background-color 150ms;
+}
+
+:root[data-motion="on"] .press:active {
+  transition-duration: 120ms;
+}
+
+.press--small {
+  padding: 8px 16px;
+  font: 700 13px/1 var(--display);
+  color: var(--ink);
+  background: var(--paper);
+  border: var(--line);
+  border-radius: 999px;
+}
+
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 10;
+  padding: 10px 18px;
+  font: 700 14px/1 var(--display);
+  background: var(--yellow);
+  border: var(--line);
+  border-radius: 999px;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  transform: none;
+}
+
+/* Top bar: the landing page's, with a place for the search button. */
+.topbar-docs {
+  width: min(1320px, calc(100% - var(--gutter) * 2));
+  margin-inline: auto;
+}
+
+.topbar-docs__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 20px 0 8px;
+}
+
+.topbar-docs__name {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  gap: 10px;
+  font: 700 14px/1 var(--display);
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.topbar-docs__dot {
+  width: 16px;
+  height: 16px;
+  background: var(--red);
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  transform: rotate(12deg);
+}
+
+.topbar-docs__links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar-docs__links a {
+  padding: 7px 16px;
+  font: 700 14px/1 var(--display);
+  text-decoration: none;
+  background: var(--paper);
+  border: var(--line);
+  border-radius: 999px;
+}
+
+.topbar-docs__links a:hover {
+  background: var(--yellow);
+}
+
+/* The three columns: pages, text, and this page's own headings. */
+.docs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px 56px;
+  width: min(1320px, calc(100% - var(--gutter) * 2));
+  margin: 28px auto 0;
+}
+
+.docs__main {
+  min-width: 0;
+}
+
+.docs__aside {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .docs {
+    grid-template-columns: 236px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .docs__side {
+    position: sticky;
+    top: 20px;
+  }
+}
+
+@media (min-width: 1240px) {
+  .docs {
+    grid-template-columns: 236px minmax(0, 760px) 208px;
+    justify-content: center;
+  }
+
+  .docs__aside {
+    display: block;
+    position: sticky;
+    top: 20px;
+  }
+}
+
+/* The page list: chunky tabs beside the text, a disclosure on a phone. */
+.page-list summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  font: 700 15px/1 var(--display);
+  list-style: none;
+  cursor: pointer;
+  background: var(--yellow);
+  border: var(--line);
+  border-radius: 16px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.page-list summary::-webkit-details-marker {
+  display: none;
+}
+
+.page-list summary::after {
+  content: "+";
+  font-size: 22px;
+}
+
+.page-list[open] summary::after {
+  content: "\2212";
+}
+
+.page-list ul,
+.on-page ul,
+.footer-docs ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.page-list ul {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+}
+
+.tab {
+  display: block;
+  padding: 10px 14px;
+  font: 700 13px/1.3 var(--display);
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  background: var(--paper);
+  border: var(--line);
+  border-radius: 14px;
+}
+
+.tab[aria-current="page"] {
+  background: var(--yellow);
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+@media (min-width: 900px) {
+  /* The summary is only for phones; the list itself is always shown. */
+  .page-list summary {
+    display: none;
+  }
+
+  .page-list ul {
+    padding-top: 0;
+  }
+}
+
+/* On this page */
+.on-page {
+  padding-left: 18px;
+  border-left: var(--line);
+}
+
+.on-page__title {
+  margin: 0 0 12px;
+  font: 700 13px/1 var(--display);
+}
+
+.on-page ul {
+  display: grid;
+  gap: 9px;
+}
+
+.on-page li[data-depth="3"] {
+  padding-left: 12px;
+}
+
+.on-page a {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.on-page a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+/* The page title */
+.docs .kicker,
+.examples .kicker {
+  display: inline-block;
+  margin: 0 0 16px;
+  padding: 6px 16px;
+  font: 700 13px/1.2 var(--display);
+  background: var(--yellow);
+  border: var(--line);
+  border-radius: 999px;
+  transform: rotate(-1.5deg);
+}
+
+.docs__title {
+  margin-bottom: 32px;
+  font-size: clamp(1.6rem, 3.4vw + 0.6rem, 3.1rem);
+  overflow-wrap: break-word;
+}
+
+/* The text. Paragraphs stay at about 72 characters whatever the column does. */
+.prose {
+  font-size: 18px;
+  line-height: 1.65;
+}
+
+.prose > * {
+  margin-block: 0 1.15em;
+}
+
+.prose p,
+.prose ul,
+.prose ol {
+  max-width: 72ch;
+}
+
+.prose h2 {
+  position: relative;
+  margin: 2.4em 0 0.7em;
+  padding-left: 30px;
+  font-size: clamp(1.3rem, 1.6vw + 0.9rem, 1.75rem);
+  scroll-margin-top: 20px;
+}
+
+.prose h2::before {
+  content: "";
+  position: absolute;
+  top: 0.22em;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  background: var(--red);
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  transform: rotate(12deg);
+}
+
+.prose h2:nth-of-type(3n + 2)::before {
+  background: var(--blue);
+}
+
+.prose h2:nth-of-type(3n)::before {
+  background: var(--yellow);
+}
+
+.prose h3 {
+  margin: 2em 0 0.6em;
+  font-size: clamp(1.1rem, 0.8vw + 0.9rem, 1.3rem);
+  scroll-margin-top: 20px;
+}
+
+.prose h4 {
+  margin: 1.6em 0 0.5em;
+  font: 700 1.05rem/1.3 var(--display);
+  scroll-margin-top: 20px;
+}
+
+.prose a {
+  color: var(--blue);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.prose a:hover {
+  color: var(--ink);
+  background: var(--yellow);
+}
+
+.prose :not(pre) > code {
+  padding: 1px 6px;
+  background: #efe7d2;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+/* Link blue on the usual chip is 4.3 to 1; this lighter chip gives 4.6 to 1. */
+.prose a > code {
+  background: #f6f0df;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 1.4em;
+}
+
+.prose li + li {
+  margin-top: 0.4em;
+}
+
+.prose li::marker {
+  color: var(--blue);
+  font-weight: 800;
+}
+
+.prose strong {
+  font-weight: 700;
+}
+
+.prose hr {
+  margin-block: 2.4em;
+  border: 0;
+  border-top: var(--line);
+}
+
+.prose blockquote {
+  max-width: 72ch;
+  margin-inline: 0;
+  padding: 14px 20px;
+  background: var(--yellow);
+  border: var(--line);
+  border-radius: 16px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.prose blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+/* Previous and next: two large blocks. */
+.prev-next {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-top: 72px;
+}
+
+.prev-next__link {
+  display: grid;
+  gap: 8px;
+  padding: 18px 22px 20px;
+  text-decoration: none;
+  border: var(--line);
+  border-radius: 20px;
+  box-shadow: 6px 6px 0 var(--ink);
+}
+
+.prev-next__link:active {
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+@media (hover: hover) {
+  .prev-next__link:hover:not(:active) {
+    box-shadow: 8px 8px 0 var(--ink);
+  }
+}
+
+.prev-next__link--previous {
+  background: var(--paper);
+}
+
+.prev-next__link--next {
+  grid-column: 2;
+  color: var(--paper);
+  text-align: right;
+  background: var(--blue);
+}
+
+.prev-next__kicker {
+  font: 700 13px/1 var(--display);
+}
+
+.prev-next__title {
+  font: 800 clamp(1rem, 1.2vw + 0.7rem, 1.35rem) / 1.2 var(--display);
+  letter-spacing: -0.02em;
+  overflow-wrap: break-word;
+}
+
+/* Footer */
+.footer-docs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  width: min(1320px, calc(100% - var(--gutter) * 2));
+  margin: 96px auto 0;
+  padding: 28px 0 44px;
+  border-top: var(--line);
+}
+
+.footer-docs__name {
+  margin: 0;
+  font: 700 14px/1 var(--display);
+}
+
+.footer-docs ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.footer-docs a {
+  display: inline-block;
+  padding: 7px 16px;
+  font: 700 14px/1 var(--display);
+  text-decoration: none;
+  background: var(--paper);
+  border: var(--line);
+  border-radius: 999px;
+}
+
+.footer-docs a:hover {
+  background: var(--yellow);
+}
+
+@media (max-width: 700px) {
+  :root {
+    --gutter: 16px;
+  }
+
+  /* Two rows on a phone: the name, then every link and the search button on one row, in smaller
+     pills so that nothing wraps and nothing scrolls. */
+  .topbar-docs__bar {
+    gap: 10px;
+    padding-top: 16px;
+  }
+
+  .topbar-docs__links {
+    flex-wrap: nowrap;
+    gap: 5px;
+    width: 100%;
+  }
+
+  .topbar-docs__links a {
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+
+  .prose {
+    font-size: 17px;
+  }
+
+  .docs {
+    margin-top: 20px;
+  }
+
+  .prev-next {
+    grid-template-columns: 1fr;
+    margin-top: 56px;
+  }
+
+  .prev-next__link--next {
+    grid-column: 1;
+  }
+}
+
+/* Narrower phones: smaller pills so the row still fits. Below 340 px nothing could be made small
+   enough to stay readable and tappable, so the row may take a second line instead of scrolling. */
+@media (max-width: 380px) {
+  .topbar-docs__links {
+    gap: 4px;
+  }
+
+  .topbar-docs__links a {
+    padding: 7px 6px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 340px) {
+  .topbar-docs__links {
+    flex-wrap: wrap;
+  }
+}

@@ -22,6 +22,7 @@ Versions 0.x were published as `react-window-modals`.
 - A core entry, `react-floating-windows/core`, that works without a framework: `createWindowManager`, `parseLayout` and the geometry helpers.
 - Server rendering, and use of the parts from Server Components.
 - Support for React 18 and 19.
+- The documentation and live examples have a site: https://hazimalperata.github.io/react-floating-windows/.
 
 ### Changed
 

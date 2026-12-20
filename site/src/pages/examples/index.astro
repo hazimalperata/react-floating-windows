@@ -1,0 +1,59 @@
+---
+import "@fontsource-variable/unbounded/wght.css";
+import "@fontsource-variable/familjen-grotesk/wght.css";
+import "@fontsource-variable/jetbrains-mono/wght.css";
+import "../../styles/tokens.css";
+import "../../styles/docs-entry.css";
+import "../../styles/examples.css";
+import Example from "../../components/Example.astro";
+import Footer from "../../components/Footer.astro";
+import TopBar from "../../components/TopBar.astro";
+import { about } from "../../examples/about";
+import Base from "../../layouts/Base.astro";
+
+const anchor = (file: string) => file.replace(/\.tsx$/, "");
+---
+
+<Base
+  title="Examples | react-floating-windows"
+  description="Every example of react-floating-windows running live, each with its source to copy."
+  path="examples/"
+>
+  <a class="skip-link" href="#content">
+    Skip to the examples
+  </a>
+  <TopBar />
+  <main class="examples" id="content">
+    <p class="kicker" data-pagefind-ignore>
+      Examples
+    </p>
+    <h1 class="docs__title">Examples</h1>
+    <p class="examples__lede">
+      Each one runs here exactly as the file is written. Most have no styles of their own. Move the
+      windows, then open the source underneath to copy it.
+    </p>
+    <nav class="examples__index" aria-label="Examples">
+      <ul>
+        {about.map((item) => (
+          <li>
+            <a class="press press--small" href={`#${anchor(item.file)}`}>
+              {item.name}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+    {about.map((item) => (
+      <section
+        class="example-block"
+        id={anchor(item.file)}
+        aria-labelledby={`${anchor(item.file)}-title`}
+      >
+        <h2 id={`${anchor(item.file)}-title`}>{item.name}</h2>
+        <p>{item.shows}</p>
+        <Example file={item.file} collapsible />
+      </section>
+    ))}
+  </main>
+  <Footer />
+</Base>
