@@ -1,0 +1,172 @@
+/* Phone: no free-floating desk. The dock is a tab bar; each section is one full-width window. */
+
+@media (max-width: 720px) {
+  :root {
+    --bar-h: 44px;
+    --dock-h: 60px;
+  }
+
+  .menubar {
+    gap: 10px;
+    padding: 0 10px;
+  }
+
+  .menubar .meter {
+    display: none;
+  }
+
+  .menubar-name span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .menubar-name {
+    min-width: 0;
+  }
+
+  .desk {
+    background-size: 18px 18px;
+  }
+
+  .dock {
+    justify-content: space-between;
+    gap: 0;
+    padding: 4px 2px 0;
+  }
+
+  .dock-item {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    gap: 2px;
+    padding: 4px 0 8px;
+  }
+
+  .dock-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .dock-label {
+    font-size: 10.5px;
+    letter-spacing: 0;
+  }
+
+  .dock-item:hover {
+    transform: none;
+  }
+
+  .dock-item[aria-pressed="true"] {
+    box-shadow: none;
+  }
+
+  /* One window at a time: the library maximizes it; the chrome that moves windows goes away. */
+  .win .bar-min,
+  .win .bar-max,
+  .win .bar-close {
+    display: none;
+  }
+
+  .win[data-window="dragme"] .bar-close {
+    display: grid;
+  }
+
+  .win-inner::before {
+    display: none;
+  }
+
+  .win[data-stage="maximized"] .win-face {
+    border-width: 0;
+    border-radius: 0;
+  }
+
+  .win[data-stage="maximized"] .bar {
+    cursor: default;
+  }
+
+  .win-body {
+    padding: 14px 14px 18px;
+  }
+
+  .welcome-h1 {
+    font-size: 40px;
+  }
+
+  .skins {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .keys li {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+
+  .snap-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .spec-row {
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+
+  .copy-block .copy-code {
+    font-size: 12.5px;
+    padding: 0 8px;
+  }
+
+  .copy-block .copy-btn {
+    min-width: 72px;
+  }
+
+  .coach {
+    display: none;
+  }
+}
+
+.only-phone {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .only-desk {
+    display: none;
+  }
+
+  .only-phone {
+    display: inline;
+  }
+
+  .win[data-stage="maximized"] .bar {
+    background: var(--teal);
+    color: var(--surface);
+  }
+
+  .win[data-stage="maximized"] .bar-title {
+    font-size: 17px;
+  }
+}
+
+/* The small extra window that shows a touch drag and a snap on a phone. */
+.dragme {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+
+/* ---------- reduced motion: final states only ---------- */
+
+:root[data-motion="off"] .win-inner,
+:root[data-motion="off"] .win-inner::before,
+:root[data-motion="off"] .bar,
+:root[data-motion="off"] .dock-item,
+:root[data-motion="off"] .dock-dot,
+:root[data-motion="off"] .chip-btn,
+:root[data-motion="off"] .copy-btn,
+:root[data-motion="off"] .ext,
+:root[data-motion="off"] .preview {
+  animation: none;
+  transition: none;
+}

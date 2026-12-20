@@ -1,0 +1,54 @@
+/* Structure of the skins demo window. The skins (skins.css) only change the look. */
+
+.stage .window {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.stage .titlebar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 4px 6px 4px 10px;
+  user-select: none;
+  cursor: grab;
+}
+
+.stage .titlebar:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+
+.stage .title {
+  flex: 1;
+  min-width: 0;
+  font: 600 14px/1.2 var(--px);
+}
+
+.stage .btn {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.stage .btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.stage .body {
+  flex: 1;
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  overflow: hidden;
+}

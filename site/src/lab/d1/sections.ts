@@ -1,0 +1,57 @@
+export type SectionId =
+  | "welcome"
+  | "features"
+  | "skins"
+  | "keyboard"
+  | "snap"
+  | "code"
+  | "stack"
+  | "about";
+
+export type Section = {
+  id: SectionId;
+  /** The dock label. */
+  label: string;
+  /** The window title. */
+  title: string;
+  width: number;
+  height: number;
+  minWidth: number;
+  minHeight: number;
+  /** Where the window starts on a desktop desk. */
+  x: number | "center";
+  y: number | "center";
+  /** Open at the start. */
+  open: boolean;
+  /** Boot stagger, in ms, for the windows that open at the start. */
+  delay: number;
+};
+
+/** The dock order. The render order (and so the stacking at start) is in `RENDER_ORDER`. */
+export const SECTIONS: readonly Section[] = [
+  { id: "welcome", label: "Welcome", title: "Welcome", width: 560, height: 356, minWidth: 340, minHeight: 300, x: "center", y: "center", open: true, delay: 200 },
+  { id: "features", label: "Features", title: "What it does", width: 600, height: 480, minWidth: 380, minHeight: 320, x: 36, y: 30, open: true, delay: 0 },
+  { id: "skins", label: "Skins", title: "Style it yourself", width: 700, height: 480, minWidth: 420, minHeight: 340, x: 110, y: 60, open: false, delay: 0 },
+  { id: "keyboard", label: "Keyboard", title: "Keyboard and accessibility", width: 420, height: 440, minWidth: 320, minHeight: 300, x: 985, y: 322, open: true, delay: 100 },
+  { id: "snap", label: "Snap", title: "Snap and layout", width: 540, height: 540, minWidth: 360, minHeight: 320, x: 700, y: 30, open: false, delay: 0 },
+  { id: "code", label: "Code", title: "Code", width: 660, height: 470, minWidth: 380, minHeight: 300, x: 240, y: 80, open: false, delay: 0 },
+  { id: "stack", label: "Stack", title: "Fits your stack", width: 480, height: 520, minWidth: 340, minHeight: 300, x: 820, y: 70, open: false, delay: 0 },
+  { id: "about", label: "About", title: "About", width: 500, height: 420, minWidth: 340, minHeight: 300, x: 400, y: 120, open: false, delay: 0 },
+];
+
+export const RENDER_ORDER: readonly SectionId[] = [
+  "skins",
+  "snap",
+  "code",
+  "stack",
+  "about",
+  "features",
+  "keyboard",
+  "welcome",
+];
+
+export function section(id: SectionId): Section {
+  const found = SECTIONS.find((item) => item.id === id);
+  if (!found) throw new Error(`Unknown section ${id}`);
+  return found;
+}
