@@ -1,6 +1,6 @@
 import { Profiler, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { cdp, userEvent } from "vitest/browser";
+import { cdp, commands, userEvent } from "vitest/browser";
 import { describe, expect, test, vi } from "vitest";
 import { Window, WindowManager, createWindowManager, useWindow } from "../../src";
 import type { ResizeDirection } from "../../src";
@@ -173,6 +173,55 @@ describe("moving", () => {
     expect(store.getSnapshot().gesture).toBeNull();
     await userEvent.click(closeButton);
     await vi.waitFor(() => expect(store.getSnapshot().windows.a?.open).toBe(false));
+  });
+
+  test("a label and the elements with a control role inside the handle start nothing", async () => {
+    const roles = [
+      "button",
+      "checkbox",
+      "switch",
+      "slider",
+      "tab",
+      "menuitem",
+      "option",
+      "radio",
+      "combobox",
+      "textbox",
+      "link",
+    ];
+    const { boundary, store } = await renderDesktop(
+      <Window.Root
+        id="a"
+        defaultOpen
+        defaultPosition={{ x: 100, y: 100 }}
+        defaultSize={{ width: 600, height: 200 }}
+      >
+        <Window.Frame>
+          <Window.TitleBar data-testid="bar" style={{ height: 30, display: "flex", gap: 2 }}>
+            <label data-testid="control-label">
+              <span data-testid="control-label-text">Name</span>
+            </label>
+            {roles.map((role) => (
+              <span key={role} role={role} data-testid={`control-${role}`}>
+                {role.slice(0, 3)}
+              </span>
+            ))}
+          </Window.TitleBar>
+        </Window.Frame>
+      </Window.Root>,
+    );
+    for (const testId of ["control-label-text", ...roles.map((role) => `control-${role}`)]) {
+      const target = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+      if (target === null) throw new Error(`no ${testId}`);
+      const p = pointer(target, boundary());
+      const at = centre(target);
+      p.down({ x: at.x, y: at.y });
+      p.move({ x: at.x + 40, y: at.y + 40 });
+      await flushFrame();
+      p.up();
+      expect(store.getSnapshot().gesture, testId).toBeNull();
+      expect(boxIn(boundary()), testId).toMatchObject({ x: 100, y: 100 });
+    }
   });
 
   test("an element marked data-no-drag inside the handle starts nothing", async () => {
@@ -579,7 +628,9 @@ describe("moving", () => {
     }
   });
 
-  test("after a lost up on one window, a drag on another is refused until that gesture ends, then works", async () => {
+  // Not specified behaviour: a store-level end of a stale gesture may change it after 1.0, and
+  // this test is then updated, not read as a regression.
+  test("documents a known limitation: after a lost up on one window, a drag on another is refused until that gesture ends, then works", async () => {
     const twoWindows = ["a", "b"].map((name, index) => (
       <Window.Root
         key={name}
@@ -803,6 +854,96 @@ describe("moving", () => {
       targetPosition: { x: 220, y: 160 },
     });
     await vi.waitFor(() => expect(rectText()).toBe("170,150,300,200"));
+  });
+});
+
+describe("a native drag does not take the pointer away", () => {
+  const IMAGE = `data:image/svg+xml,${encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="teal"/></svg>',
+  )}`;
+
+  /** A point of the test frame in the coordinates of the page that holds it (Playwright's). */
+  const toPage = (point: { x: number; y: number }) => {
+    const holder = window.frameElement?.getBoundingClientRect();
+    const scale = window.frameElement === null ? 1 : (holder?.width ?? 1) / window.innerWidth;
+    return { x: (holder?.left ?? 0) + point.x * scale, y: (holder?.top ?? 0) + point.y * scale };
+  };
+
+  function IconWindow() {
+    return (
+      <Window.Root
+        id="a"
+        defaultOpen
+        defaultPosition={{ x: 100, y: 100 }}
+        defaultSize={{ width: 300, height: 200 }}
+      >
+        <Window.Frame>
+          <Window.TitleBar
+            data-testid="bar"
+            style={{ height: 30, display: "flex", alignItems: "center", gap: 4 }}
+          >
+            <img data-testid="icon" src={IMAGE} alt="" width={24} height={24} />
+            <Window.Title data-testid="title">Notes</Window.Title>
+          </Window.TitleBar>
+          <Rect />
+        </Window.Frame>
+      </Window.Root>
+    );
+  }
+
+  test("a real drag that starts on an image in the title bar moves the window the whole way", async () => {
+    await renderDesktop(<IconWindow />);
+    const icon = document.querySelector<HTMLImageElement>('[data-testid="icon"]');
+    if (icon === null) throw new Error("no icon");
+    await icon.decode();
+    const at = centre(icon);
+    await commands.mouseDrag(toPage(at), toPage({ x: at.x + 120, y: at.y + 80 }), 60);
+    await vi.waitFor(() => expect(rectText()).toBe("220,180,300,200"));
+  });
+
+  test("a real drag from title text that a double click selected moves the window the whole way", async () => {
+    const { store } = await renderDesktop(<IconWindow />);
+    const title = document.querySelector<HTMLElement>('[data-testid="title"]');
+    if (title === null) throw new Error("no title");
+    // The double click selects the word, and maximizes the window; back to normal, from code,
+    // so the selection stays.
+    await userEvent.dblClick(title);
+    await vi.waitFor(() => expect(store.getSnapshot().windows.a?.stage).toBe("maximized"));
+    store.restore("a");
+    await vi.waitFor(() => expect(rectText()).toBe("100,100,300,200"));
+    expect(document.getSelection()?.toString()).toContain("Notes");
+    const at = centre(title);
+    await commands.mouseDrag(toPage(at), toPage({ x: at.x + 120, y: at.y + 80 }), 60);
+    await vi.waitFor(() => expect(rectText()).toBe("220,180,300,200"));
+  });
+
+  test("dragstart is prevented on the handles, after the consumer's own handler, which can prevent it first", async () => {
+    const onBar = vi.fn();
+    const onHandle = vi.fn((event: React.DragEvent) => event.preventDefault());
+    await renderDesktop(
+      <Window.Root
+        id="a"
+        defaultOpen
+        defaultPosition={{ x: 100, y: 100 }}
+        defaultSize={{ width: 300, height: 200 }}
+      >
+        <Window.Frame>
+          <Window.TitleBar data-testid="bar" style={{ height: 30 }} onDragStart={onBar} />
+          <Window.DragHandle data-testid="grip" onDragStart={onHandle} />
+          <Window.ResizeHandle direction="right" />
+        </Window.Frame>
+      </Window.Root>,
+    );
+    const dragStart = (element: Element) => {
+      const event = new DragEvent("dragstart", { bubbles: true, cancelable: true });
+      element.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(dragStart(bar())).toBe(true);
+    expect(onBar).toHaveBeenCalledTimes(1);
+    expect(dragStart(document.querySelector('[data-testid="grip"]') ?? bar())).toBe(true);
+    expect(onHandle).toHaveBeenCalledTimes(1);
+    expect(dragStart(handle("right"))).toBe(true);
   });
 });
 

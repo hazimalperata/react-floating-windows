@@ -3,9 +3,10 @@ import type { ResizeDirection } from "../../core";
 import { useWindowContext, useWindowPartState, type WindowPartState } from "../context";
 import { useRenderElement, type PartProps } from "../render";
 import { stateAttributes } from "./attributes";
-import { useGesture } from "./useGesture";
+import { preventNativeDrag, useGesture } from "./useGesture";
 
 export type WindowResizeHandleProps = PartProps<WindowPartState> & {
+  /** The edge or corner it sits on and resizes from. */
   direction: ResizeDirection;
 };
 
@@ -67,7 +68,12 @@ function HandleBody({ props, direction, forwardedRef, state }: BodyProps) {
   });
   return useRenderElement("div", { ...props, ref: forwardedRef }, state, {
     // The cursor is a default: a consumer's style may replace it.
-    props: { "aria-hidden": "true", onPointerDown, style: { cursor: CURSORS[direction] } },
+    props: {
+      "aria-hidden": "true",
+      onPointerDown,
+      onDragStart: preventNativeDrag,
+      style: { cursor: CURSORS[direction] },
+    },
     dataAttributes: { ...stateAttributes(state), "data-direction": direction },
     lockedStyle: {
       position: "absolute",

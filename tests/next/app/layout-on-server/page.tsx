@@ -1,6 +1,8 @@
-import { Window, WindowManager, parseLayout, resolveLength } from "react-window-modals";
+import { Window, WindowManager, parseLayout } from "react-window-modals";
+import { resolveLength } from "react-window-modals/core";
 
-// Both values come from the package's main entry and are computed here, on the server.
+// Both values are computed here, on the server: `parseLayout` from the main entry, which a
+// Server Component can import, and a geometry helper from the core entry, where they live.
 const layout = parseLayout(
   {
     version: 1,

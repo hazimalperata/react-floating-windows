@@ -125,7 +125,8 @@ function sameReading(a: WindowReading, b: WindowReading): boolean {
 /**
  * One window's state and actions. Without an id it is the window of the enclosing
  * `Window.Root`. A window that is not registered reads as closed, and the actions do
- * nothing (the store ignores ids it does not know).
+ * nothing (the store ignores ids it does not know). The result is the same object until
+ * something it reports changes, and the actions keep their identity.
  */
 export function useWindow(id?: string): UseWindowResult {
   const store = useWindowManager();
@@ -175,5 +176,6 @@ export function useWindow(id?: string): UseWindowResult {
     [store, windowId],
   );
 
-  return { ...reading, ...actions };
+  // One object while the reading is the same, so the result can sit in a dependency array.
+  return useMemo(() => ({ ...reading, ...actions }), [reading, actions]);
 }

@@ -478,7 +478,9 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
       cancelThen(id, () => update(id, () => settleActive(patchWindow(state, id, { open: false })))),
 
     toggle(id) {
-      if (getWindow(state, id)?.open === true) manager.close(id);
+      const win = getWindow(state, id);
+      // A minimized window is not shown: a taskbar button brings it back rather than closing it.
+      if (win?.open === true && win.stage !== "minimized") manager.close(id);
       else manager.open(id);
     },
 

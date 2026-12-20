@@ -27,9 +27,16 @@ export function buttonType(render: unknown): "button" | undefined {
     : "button";
 }
 
-/** Text anywhere in what can be seen without rendering: strings, numbers, arrays, fragments, element children. */
+/** A letter or a digit, in any script: what makes a string a name rather than a glyph. */
+const WORDLIKE = /[\p{L}\p{N}]/u;
+
+/**
+ * Text anywhere in what can be seen without rendering: strings, numbers, arrays, fragments,
+ * element children. A string without a letter or a digit ("×", "—", "□", "_") is a glyph, which
+ * a screen reader reads badly or not at all, so it does not count.
+ */
 export function containsText(node: ReactNode): boolean {
-  if (typeof node === "string") return node.trim() !== "";
+  if (typeof node === "string") return WORDLIKE.test(node);
   if (typeof node === "number") return true;
   if (Array.isArray(node)) return node.some((child: ReactNode) => containsText(child));
   if (isValidElement(node)) {

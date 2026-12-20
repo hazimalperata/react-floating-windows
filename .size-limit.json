@@ -4,12 +4,19 @@
     "path": "dist/index.js",
     "ignore": ["react", "react-dom", "react/jsx-runtime"],
     "gzip": true,
-    "limit": "21.0 kB"
+    "limit": "22.92 kB"
   },
   {
     "name": "core entry (core/index)",
     "path": "dist/core/index.js",
     "gzip": true,
-    "limit": "10.3 kB"
+    "limit": "10.26 kB"
+  },
+  {
+    "name": "typical app (parts and hooks by name)",
+    "path": "scripts/size-typical-app.mjs",
+    "ignore": ["react", "react-dom", "react/jsx-runtime"],
+    "gzip": true,
+    "limit": "23.2 kB"
   }
 ]

@@ -4,6 +4,35 @@ export { useWindow, useWindowManager, useWindows } from "./react/hooks";
 export type { UseWindowResult, WindowInfo } from "./react/hooks";
 export type { WindowPartState } from "./react/context";
 export type { Labels } from "./react/labels";
-export type { HTMLProps, PartProps } from "./react/render";
-// The whole public surface of the core, so a React user never needs the `/core` entry.
-export * from "./core";
+export type { PartProps, RenderProps } from "./react/render";
+// From the core, the values a React user calls and every public type. The geometry helpers and
+// the `DEFAULT_*` constants are for other renderers: they come from `react-window-modals/core`.
+export { createWindowManager, getWindow, parseLayout } from "./core";
+export type {
+  DropTarget,
+  GestureHandle,
+  GestureState,
+  KeepInBounds,
+  Layout,
+  LayoutEntry,
+  Length,
+  Point,
+  PositionValue,
+  Rect,
+  ResizeDirection,
+  ResolvedWindowManagerOptions,
+  RestingStage,
+  Size,
+  SizeLimits,
+  SnapContext,
+  SnapOptions,
+  SnapZone,
+  Stage,
+  UnregisterOptions,
+  WindowConfig,
+  WindowConfigPatch,
+  WindowManagerOptions,
+  WindowManagerState,
+  WindowManagerStore,
+  WindowState,
+} from "./core";

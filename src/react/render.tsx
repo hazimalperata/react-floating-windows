@@ -9,11 +9,16 @@ import {
   type HTMLAttributes,
   type ReactElement,
   type Ref,
+  type RefCallback,
 } from "react";
 
-/** What a part hands to `render` or to the element: DOM props plus the merged ref. */
-export type HTMLProps = HTMLAttributes<HTMLElement> & {
-  ref?: Ref<HTMLElement>;
+/**
+ * The props a part hands to a `render` function, and to the element it renders: DOM props,
+ * the part's data attributes, and one merged ref. Spread them onto the element you return. The
+ * ref is a callback, which a `<button>`, an `<a>` or an `<input>` accepts as it is.
+ */
+export type RenderProps = HTMLAttributes<HTMLElement> & {
+  ref?: RefCallback<HTMLElement>;
   /** Set by the button parts. */
   type?: "button";
   [attribute: `data-${string}`]: string | undefined;
@@ -26,15 +31,19 @@ export type PartProps<State, Tag extends "div" | "button" = "div"> = Omit<
 > & {
   className?: string | ((state: State) => string);
   style?: CSSProperties | ((state: State) => CSSProperties);
-  /** A component given here must pass its ref and props on to the element it renders. */
-  render?: ReactElement | ((props: HTMLProps, state: State) => ReactElement);
+  /**
+   * Another element in place of the part's own: an element, which gets the part's props merged
+   * in, or a function of the props and the window's state. A component given here must pass its
+   * ref and props on to the element it renders.
+   */
+  render?: ReactElement | ((props: RenderProps, state: State) => ReactElement);
 };
 
 type Own = {
   /** The part's own ref (the element it needs to measure or focus). */
   ref?: Ref<HTMLElement>;
   /** The part's props: handlers, ARIA, and the inline styles it needs to function. */
-  props: HTMLProps;
+  props: Omit<RenderProps, "ref">;
   /** `true` is an empty attribute, `false` and `undefined` leave it out. */
   dataAttributes: Record<string, string | boolean | undefined>;
   /** Applied after the consumer's style, for properties a consumer must not override. */
@@ -45,7 +54,7 @@ type AnyProps = Record<string, unknown>;
 
 const isReact19 = Number.parseInt(version, 10) >= 19;
 
-type RefCallback = (node: HTMLElement | null) => void | (() => void);
+type MergedRef = (node: HTMLElement | null) => void | (() => void);
 
 /**
  * One callback ref for several. React 19 runs a cleanup a ref callback returned and then
@@ -55,7 +64,7 @@ type RefCallback = (node: HTMLElement | null) => void | (() => void);
  * called with `null`. Whichever comes first does the work and clears the
  * state, so nothing runs twice, and a ref that returned a cleanup never sees `null`.
  */
-function createMergedRef(refs: (Ref<HTMLElement> | null | undefined)[]): RefCallback {
+function createMergedRef(refs: (Ref<HTMLElement> | null | undefined)[]): MergedRef {
   let detach: (() => void) | null = null;
   const run = () => {
     const current = detach;
@@ -183,6 +192,6 @@ export function useRenderElement<State, Tag extends "div" | "button" = "div">(
   merged.ref = mergedRef;
 
   if (replacement !== null) return cloneElement(replacement, merged);
-  if (typeof render === "function") return render(merged as HTMLProps, state);
+  if (typeof render === "function") return render(merged as RenderProps, state);
   return createElement(tag, merged);
 }

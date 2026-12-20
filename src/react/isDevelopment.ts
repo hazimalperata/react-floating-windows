@@ -14,3 +14,16 @@ export function isDevelopment(): boolean {
     return false;
   }
 }
+
+/** What each owner (a store, a root) was already warned about. */
+const warned = new WeakMap<object, Set<string>>();
+
+/** A development warning about a mistake, once per `owner` and `key`. */
+export function warnOnce(owner: object, key: string, message: string): void {
+  if (!isDevelopment()) return;
+  const keys = warned.get(owner) ?? new Set<string>();
+  warned.set(owner, keys);
+  if (keys.has(key)) return;
+  keys.add(key);
+  console.warn(`${LOG_PREFIX} ${message}`);
+}

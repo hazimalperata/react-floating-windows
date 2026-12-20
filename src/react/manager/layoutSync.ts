@@ -5,6 +5,7 @@ import { LOG_PREFIX, isDevelopment } from "../isDevelopment";
 export type LayoutStorage = Pick<Storage, "getItem" | "setItem">;
 
 export type PersistOptions = {
+  /** The storage key the layout is saved under. */
   key: string;
   /** Default `window.localStorage`, looked up when the root mounts. */
   storage?: LayoutStorage;
@@ -27,11 +28,32 @@ export type LayoutSync = {
   update: (props: LayoutSyncProps) => void;
   /** Reads the saved layout, applies the starting one, and starts watching. Returns the stop. */
   attach: (store: WindowManagerStore) => () => void;
+  /**
+   * Follows a change of `persist.key` or `persist.storage` while attached: brings the old entry
+   * up to date, then reads the new one. Does nothing while both are what was last used.
+   */
+  retarget: () => void;
   /** Applies a controlled `layout` that differs from the one the store reports. */
   applyProp: () => void;
   /** Looks at the store's layout now, for a change that did not notify anybody. */
   check: () => void;
 };
+
+/** Where the layout is saved: a key in a storage (`undefined`: `localStorage`). */
+type Target = { key: string; storage: LayoutStorage | undefined };
+
+const targetOf = (persist: PersistOptions | undefined): Target | null =>
+  persist === undefined ? null : { key: persist.key, storage: persist.storage };
+
+const sameTarget = (a: Target | null, b: Target | null): boolean =>
+  a === null || b === null ? a === b : a.key === b.key && a.storage === b.storage;
+
+/**
+ * Stores some root has attached to. `defaultLayout` is where a store starts, so only its first
+ * attachment applies it: a store passed through `manager` keeps what it holds when the root that
+ * shows it mounts again (a route change, say). A saved or controlled layout applies every time.
+ */
+const started = new WeakSet<WindowManagerStore>();
 
 /**
  * Keeps the store's layout, the `onLayoutChange` callback and the storage in step. Plain closure
@@ -47,7 +69,12 @@ export function createLayoutSync(): LayoutSync {
     persist: undefined,
   };
   let store: WindowManagerStore | null = null;
-  /** The text of the layout last seen, so a change is told by content, not by notification. */
+  /** The entry the layout is read from and written to; set by `attach`, moved by `retarget`. */
+  let target: Target | null = null;
+  /**
+   * The text of the layout last seen, so a change is told by content, not by notification. It is
+   * also what the target holds as far as this manager knows: what it read there or wrote there.
+   */
   let lastText = "";
   /** The text the parent already has: the last one reported, or the controlled prop applied. */
   let parentText = "";
@@ -71,9 +98,8 @@ export function createLayoutSync(): LayoutSync {
     console.warn(`${LOG_PREFIX} the layout storage could not be used.`, error);
   };
 
-  const storageOf = (): LayoutStorage | null => {
-    const custom = latest.persist?.storage;
-    if (custom !== undefined) return custom;
+  const storageOf = (where: Target): LayoutStorage | null => {
+    if (where.storage !== undefined) return where.storage;
     if (defaultStorage === undefined) {
       try {
         defaultStorage = window.localStorage;
@@ -85,12 +111,11 @@ export function createLayoutSync(): LayoutSync {
     return defaultStorage;
   };
 
-  const read = (version: number): Layout | null => {
-    const persist = latest.persist;
-    if (persist === undefined) return null;
+  const read = (where: Target | null, version: number): Layout | null => {
+    if (where === null) return null;
     let raw: unknown;
     try {
-      raw = storageOf()?.getItem(persist.key);
+      raw = storageOf(where)?.getItem(where.key);
     } catch (error) {
       warn(error);
       return null;
@@ -105,10 +130,9 @@ export function createLayoutSync(): LayoutSync {
   };
 
   const write = (text: string) => {
-    const persist = latest.persist;
-    if (persist === undefined) return;
+    if (target === null) return;
     try {
-      storageOf()?.setItem(persist.key, text);
+      storageOf(target)?.setItem(target.key, text);
     } catch (error) {
       warn(error);
     }
@@ -169,9 +193,12 @@ export function createLayoutSync(): LayoutSync {
           `${LOG_PREFIX} persist.version (${latest.persist.version}) is ignored: the manager passed in uses layout version ${version}.`,
         );
       }
+      target = targetOf(latest.persist);
       // A controlled layout is not combined with a saved one: it wins outright.
-      const saved = latest.layout === undefined ? read(version) : null;
-      const start = latest.layout ?? saved ?? latest.defaultLayout;
+      const saved = latest.layout === undefined ? read(target, version) : null;
+      const fresh = !started.has(next);
+      started.add(next);
+      const start = latest.layout ?? saved ?? (fresh ? latest.defaultLayout : undefined);
       if (start !== undefined) next.setLayout(start);
       store = next;
       leaving = false;
@@ -215,6 +242,29 @@ export function createLayoutSync(): LayoutSync {
           }),
         );
       };
+    },
+    retarget() {
+      const current = store;
+      const next = targetOf(latest.persist);
+      if (current === null || leaving || sameTarget(target, next)) return;
+      // The old entry first: a change of this task is written a microtask later, and by then
+      // the writes go to the new entry. What it holds must be the arrangement of the switch.
+      const text = JSON.stringify(current.getLayout());
+      if (text !== lastText) {
+        write(text);
+        lastText = text;
+      }
+      target = next;
+      // A controlled layout still wins: nothing is read, and the next change is written here.
+      if (latest.layout !== undefined) return;
+      const start = read(target, current.getOptions().layoutVersion) ?? latest.defaultLayout;
+      // Nothing saved and no default: the arrangement stays, and is written at its next change.
+      if (start === undefined) return;
+      current.setLayout(start);
+      // What the new entry holds, or nothing worth writing yet (a default is not a change).
+      lastText = JSON.stringify(current.getLayout());
+      // The parent hears of the switch, if it changed what it last had.
+      schedule();
     },
     applyProp() {
       const current = store;

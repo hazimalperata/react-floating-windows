@@ -1,6 +1,7 @@
 import {
   forwardRef,
   useCallback,
+  useEffect,
   useRef,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -10,11 +11,13 @@ import { createPortal } from "react-dom";
 import { getWindow, type WindowManagerState, type Rect } from "../../core";
 import {
   frameDomId,
+  noteActivation,
   useManagerContext,
   useWindowContext,
   useWindowPartState,
   type WindowPartState,
 } from "../context";
+import { isDevelopment, warnOnce } from "../isDevelopment";
 import { useRenderElement, type PartProps } from "../render";
 import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
 import { useStoreSelector } from "../useStoreSelector";
@@ -47,9 +50,28 @@ type BodyProps = {
 };
 
 function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps) {
-  const { store, frames, idPrefix, cycleKey, presses } = useManagerContext("Window.Frame");
-  const { id, titleId, closeOnEscape, requestOpen } = useWindowContext("Window.Frame");
+  const { store, frames, idPrefix, cycleKey, activations } = useManagerContext("Window.Frame");
+  const { id, titleId, title, closeOnEscape, requestOpen } = useWindowContext("Window.Frame");
   const element = useRef<HTMLElement | null>(null);
+
+  // A dialog needs a name. A title part gives it one in a layout effect of its own, so the
+  // check waits for the end of the task and reads the attributes the element ended up with,
+  // however they were given (a prop, a render element, a render function).
+  useEffect(() => {
+    if (!isDevelopment()) return;
+    const timer = setTimeout(() => {
+      const node = element.current;
+      if (!node?.isConnected) return;
+      const label = node.getAttribute("aria-label");
+      if ((label !== null && label.trim() !== "") || node.hasAttribute("aria-labelledby")) return;
+      warnOnce(
+        store,
+        `name:${id}`,
+        `the window "${id}" has no accessible name. Give it a <Window.Title>, a title on its <Window.Root>, or an aria-label or aria-labelledby on its <Window.Frame>.`,
+      );
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [store, id]);
 
   useIsomorphicLayoutEffect(() => {
     const node = element.current;
@@ -57,7 +79,17 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
     const rect = store.getRect(id);
     if (rect !== undefined) writeRect(node, rect);
     const unsubscribe = store.subscribeRect(id, (next) => writeRect(node, next));
-    frames.set(id, node);
+    // The first frame of a window stays its frame: a second one (a mistake) must not take the
+    // place focus goes to.
+    const existing = frames.get(id);
+    if (existing === undefined) frames.set(id, node);
+    else if (existing !== node) {
+      warnOnce(
+        store,
+        `frames:${id}`,
+        `a second <Window.Frame> rendered in the window "${id}". A <Window.Root> has one frame; the first one is used.`,
+      );
+    }
     return () => {
       unsubscribe();
       if (frames.get(id) === node) frames.delete(id);
@@ -70,11 +102,10 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
 
   // A press inside the window activates it, and the browser then puts focus where the press
   // landed (a field, the title bar, or this frame). Moving focus to the frame in between would
-  // flash a focus ring and make a screen reader read the dialog before the field. The flag
+  // flash a focus ring and make a screen reader read the dialog before the field. The note
   // lives for the rest of the press' task: `pointerup` may never come.
   const onPointerDownCapture = () => {
-    presses.add(id);
-    setTimeout(() => presses.delete(id), 0);
+    noteActivation(activations, id, "press");
     activate();
   };
 
@@ -94,10 +125,14 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
       !event.altKey &&
       !event.metaKey
     ) {
-      // Focus follows the activation, in the window root. With one window nothing changes,
-      // but the key is still ours: the browser would otherwise use it for its own chrome.
+      // Focus follows the activation, in the window root, also into a window whose
+      // `initialFocus` is false: the key is how a keyboard user reaches it. With one window
+      // nothing changes, but the key is still ours: the browser would otherwise use it for its
+      // own chrome.
       if (event.shiftKey) store.activatePrevious();
       else store.activateNext();
+      const next = store.getSnapshot().activeId;
+      if (next !== null && next !== id) noteActivation(activations, next, "cycle");
       event.preventDefault();
       return;
     }
@@ -105,6 +140,10 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
       closeOnEscape &&
       event.key === "Escape" &&
       !event.defaultPrevented &&
+      // Escape that cancels an input method's composition belongs to the field being typed in.
+      // `keyCode` 229 is how engines without `isComposing` report it.
+      !event.nativeEvent.isComposing &&
+      event.keyCode !== 229 &&
       // A gesture cancels itself on Escape before this runs; this covers one that has not
       // swallowed the key yet.
       store.getSnapshot().gesture === null
@@ -139,6 +178,8 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
       role: "dialog",
       "aria-modal": "false",
       "aria-labelledby": titleId,
+      // A title part's visible text wins; without one, the root's `title` names the dialog.
+      "aria-label": titleId === undefined ? title : undefined,
       // Focusable by script, so focus can move into the window without joining the tab order.
       tabIndex: -1,
       style: OWN_STYLE,

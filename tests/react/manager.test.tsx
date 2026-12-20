@@ -1,6 +1,6 @@
 import { StrictMode, memo, useEffect, useLayoutEffect, type ReactNode } from "react";
 import { hydrateRoot } from "react-dom/client";
-import { describe, expect, test, vi, type MockInstance } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { createWindowManager, useWindowManager, useWindows, WindowManager } from "../../src";
 import type { Labels, WindowInfo, WindowManagerStore as Store } from "../../src";
 import { useManagerContext } from "../../src/react/context";
@@ -79,6 +79,36 @@ describe("options", () => {
       <WindowManager.Root manager={store} keepInBounds="full" snap={{ zones: false }} />,
     );
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  test("in development, option props given with manager are warned about once per root", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const store = createWindowManager();
+      const screen = await renderApp(
+        <WindowManager.Root manager={store} keepInBounds="titlebar" snap={{ zones: true }} />,
+      );
+      await screen.rerender(
+        <WindowManager.Root
+          manager={store}
+          keepInBounds="full"
+          snap={{ zones: false }}
+          grabArea={{ width: 10, height: 10 }}
+          cascadeOffset={8}
+        />,
+      );
+      expect(warn).toHaveBeenCalledTimes(1);
+      const message = String(warn.mock.calls[0]?.[0]);
+      expect(message).toContain("keepInBounds");
+      expect(message).toContain("snap");
+      expect(message).toContain("manager");
+      // Without manager, nothing to say.
+      warn.mockClear();
+      await renderApp(<WindowManager.Root keepInBounds="titlebar" snap={{ zones: true }} />);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test("without manager, a changed keepInBounds re-fits a registered window", async () => {
@@ -314,23 +344,37 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 describe("fix round 1", () => {
-  test("a plain mount does not call setOptions", async () => {
-    const spies: MockInstance[] = [];
-    function Installer() {
+  test("a plain mount with option props notifies nobody and renders no reader again", async () => {
+    let notifications = 0;
+    let subscribed = false;
+    const renders = vi.fn();
+    function Listener() {
       const store = useWindowManager();
-      // A layout effect runs before the root's own passive effect, so the spy sees every call.
+      // A layout effect runs before the root's own passive effects, so it hears every change
+      // they make.
       useLayoutEffect(() => {
-        spies.push(vi.spyOn(store, "setOptions"));
+        subscribed = true;
+        return store.subscribe(() => {
+          notifications += 1;
+        });
       }, [store]);
       return null;
     }
+    function Reader() {
+      renders();
+      return <output>{useWindows().length}</output>;
+    }
     await renderApp(
       <WindowManager.Root keepInBounds="titlebar" snap={{ zones: true }} cascadeOffset={20}>
-        <Installer />
+        <Listener />
+        <Reader />
       </WindowManager.Root>,
+      { strict: false },
     );
-    expect(spies.length).toBeGreaterThan(0);
-    expect(spies.every((spy) => spy.mock.calls.length === 0)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(subscribed).toBe(true);
+    expect(notifications).toBe(0);
+    expect(renders).toHaveBeenCalledTimes(1);
   });
 
   test("the manager prop may change identity: the hook follows it, the owned store is kept", async () => {
@@ -438,10 +482,19 @@ describe("fix round 1", () => {
         { strict: false },
       );
       await expect.poll(() => store.getSnapshot().bounds.width).toBeGreaterThan(0);
+      const node = document.querySelector<HTMLElement>("[data-testid=v]")!;
+      // Keep the element alive and attached through the unmount, then change its size: a live
+      // observer would report it.
+      const holder = document.createElement("div");
+      document.body.appendChild(holder);
       await screen.unmount();
+      holder.appendChild(node);
       spy.mockClear();
       window.visualViewport!.dispatchEvent(new Event("resize"));
+      node.style.width = "100px";
+      await new Promise((resolve) => setTimeout(resolve, 100));
       expect(spy).not.toHaveBeenCalled();
+      holder.remove();
     });
 
     test("unmounting a boundary disconnects its observer", async () => {

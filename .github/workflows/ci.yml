@@ -59,6 +59,14 @@ jobs:
       # The lockfile pins React 19. For 18, swap it in without saving the change.
       - if: matrix.react == 18
         run: pnpm add -D react@18 react-dom@18 @types/react@18 @types/react-dom@18 --no-lockfile
+      # The types, the build and its declarations against React 18's types; the check job
+      # covers 19.
+      - if: matrix.react == 18
+        run: pnpm typecheck
+      - if: matrix.react == 18
+        run: pnpm build
+      - if: matrix.react == 18
+        run: pnpm check:dist
       - run: pnpm exec playwright install --with-deps chromium firefox webkit
       - run: pnpm test:browser
       - run: pnpm test:ssr

@@ -65,6 +65,32 @@ function reach(start, stopAt = () => false) {
   return seen;
 }
 
+// The names a JS or declaration file exports: its export lists (`a as b` counts as `b`, `type`
+// is dropped) and its exported declarations.
+function exportedNames(file) {
+  const names = new Set();
+  const source = read(file);
+  for (const block of source.matchAll(/export\s*\{([^}]*)\}/g)) {
+    for (const part of block[1].split(",")) {
+      const exportedName = part
+        .trim()
+        .replace(/^type\s+/, "")
+        .split(/\s+as\s+/)
+        .pop();
+      if (exportedName) names.add(exportedName);
+    }
+  }
+  for (const match of source.matchAll(
+    /export\s+(?:declare\s+)?(?:function|const|class|type|interface)\s+(\w+)/g,
+  )) {
+    names.add(match[1]);
+  }
+  return names;
+}
+
+// The core's values that the React entry re-exports; every other core value is the core entry's.
+const REACT_CORE_VALUES = ["createWindowManager", "getWindow", "parseLayout"];
+
 const entryFile = join(dist, "index.js");
 const coreEntryFile = join(dist, "core/index.js");
 
@@ -120,26 +146,34 @@ if (existsSync(entryFile) && existsSync(coreEntryFile)) {
       );
     }
   }
-  const exported = new Set(
-    [...entrySource.matchAll(/export\s*\{([^}]*)\}/g)].flatMap((block) =>
-      block[1].split(",").map((part) =>
-        part
-          .trim()
-          .split(/\s+as\s+/)
-          .pop(),
-      ),
-    ),
-  );
-  for (const wanted of [
+  // Exactly the parts, the hooks and the three core values a React user calls. The geometry
+  // helpers and the `DEFAULT_*` constants are the core entry's alone.
+  const exported = exportedNames(entryFile);
+  const coreValues = exportedNames(coreEntryFile);
+  const wanted = [
     "WindowManager",
     "Window",
     "useWindow",
     "useWindowManager",
     "useWindows",
-    "createWindowManager",
-    "parseLayout",
-  ]) {
-    if (!exported.has(wanted)) errors.push(`dist/index.js does not export ${wanted}`);
+    ...REACT_CORE_VALUES,
+  ];
+  for (const exportedName of wanted) {
+    if (!exported.has(exportedName)) errors.push(`dist/index.js does not export ${exportedName}`);
+  }
+  for (const exportedName of exported) {
+    if (!wanted.includes(exportedName)) {
+      errors.push(
+        coreValues.has(exportedName)
+          ? `dist/index.js exports the core's ${exportedName}, which belongs to react-window-modals/core only`
+          : `dist/index.js exports ${exportedName}, which is not part of its API`,
+      );
+    }
+  }
+  for (const exportedName of REACT_CORE_VALUES) {
+    if (!coreValues.has(exportedName)) {
+      errors.push(`dist/core/index.js does not export ${exportedName}`);
+    }
   }
 
   // What a server can reach: the entry and everything below it, not going into client modules.
@@ -192,34 +226,25 @@ if (existsSync(entryFile) && existsSync(coreEntryFile)) {
   }
 }
 
-// The names the core's declaration file exports are all exported by the React entry's one too.
-function exportedNames(file) {
-  const names = new Set();
-  const source = read(file);
-  for (const block of source.matchAll(/export\s*\{([^}]*)\}/g)) {
-    for (const part of block[1].split(",")) {
-      const exportedName = part
-        .trim()
-        .replace(/^type\s+/, "")
-        .split(/\s+as\s+/)
-        .pop();
-      if (exportedName) names.add(exportedName);
-    }
-  }
-  for (const match of source.matchAll(
-    /export\s+(?:declare\s+)?(?:function|const|class|type|interface)\s+(\w+)/g,
-  )) {
-    names.add(match[1]);
-  }
-  return names;
-}
+// Every type of the core is exported by the React entry's declarations too, and of the core's
+// values only the three the JS exports.
 const coreTypes = join(dist, "core/index.d.ts");
 const reactTypes = join(dist, "index.d.ts");
-if (existsSync(coreTypes) && existsSync(reactTypes)) {
+if (existsSync(coreTypes) && existsSync(reactTypes) && existsSync(coreEntryFile)) {
   const have = exportedNames(reactTypes);
-  const missing = [...exportedNames(coreTypes)].filter((exportedName) => !have.has(exportedName));
+  const coreValues = exportedNames(coreEntryFile);
+  const coreTypeNames = [...exportedNames(coreTypes)].filter(
+    (typeName) => !coreValues.has(typeName),
+  );
+  const missing = coreTypeNames.filter((typeName) => !have.has(typeName));
   if (missing.length > 0) {
     errors.push(`dist/index.d.ts does not export the core's ${missing.join(", ")}`);
+  }
+  const extra = [...coreValues].filter(
+    (valueName) => have.has(valueName) && !REACT_CORE_VALUES.includes(valueName),
+  );
+  if (extra.length > 0) {
+    errors.push(`dist/index.d.ts exports the core's ${extra.join(", ")}, which the JS does not`);
   }
 }
 

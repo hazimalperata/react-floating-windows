@@ -11,9 +11,10 @@ import {
   useWindowPartState,
   type WindowPartState,
 } from "../context";
-import { useRenderElement, type HTMLProps, type PartProps } from "../render";
+import { useRenderElement, type PartProps, type RenderProps } from "../render";
+import { runAndAnnounce } from "./announceStage";
 import { stateAttributes } from "./attributes";
-import { isOnControl, useGesture } from "./useGesture";
+import { isOnControl, preventNativeDrag, useGesture } from "./useGesture";
 
 export type WindowDragHandleProps = PartProps<WindowPartState>;
 export type WindowTitleBarProps = WindowDragHandleProps & {
@@ -35,7 +36,7 @@ function useDragPart(
   part: string,
   props: WindowDragHandleProps,
   ref: Ref<HTMLElement>,
-  extra?: (gesture: { endedWithin: (ms: number) => boolean }) => HTMLProps,
+  extra?: (gesture: { endedWithin: (ms: number) => boolean }) => Omit<RenderProps, "ref">,
 ) {
   const { id, draggable } = useWindowContext(part);
   const state = useWindowPartState(id);
@@ -46,14 +47,17 @@ function useDragPart(
     ignoreInteractive: true,
   });
   return useRenderElement("div", { ...props, ref }, state, {
-    props: { ...extra?.({ endedWithin }), onPointerDown },
+    props: { ...extra?.({ endedWithin }), onPointerDown, onDragStart: preventNativeDrag },
     dataAttributes: stateAttributes(state),
     // Without it a touch drag scrolls the page instead of sending pointer moves.
     lockedStyle: { touchAction: "none" },
   });
 }
 
-/** An area that moves its window when dragged. Buttons and `data-no-drag` elements inside are left alone. */
+/**
+ * An area that moves its window when dragged. Controls inside (buttons, links, fields, labels,
+ * elements with a control role) and `data-no-drag` elements are left alone.
+ */
 export const DragHandle = forwardRef<HTMLElement, WindowDragHandleProps>(
   function DragHandle(props, ref) {
     return useDragPart("Window.DragHandle", props, ref);
@@ -89,7 +93,7 @@ export const TitleBar = forwardRef<HTMLElement, WindowTitleBarProps>(function Ti
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      toggleMaximize();
+      runAndAnnounce(store, labels, announce, id, "maximize", toggleMaximize);
       return;
     }
     const direction = ARROWS[event.key];

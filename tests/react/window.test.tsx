@@ -5,7 +5,6 @@ import { page, userEvent } from "vitest/browser";
 import { describe, expect, test, vi } from "vitest";
 import { Window, WindowManager, createWindowManager, useWindow, useWindows } from "../../src";
 import type { Stage } from "../../src";
-import { useManagerContext } from "../../src/react/context";
 import { DesktopTree } from "../fixtures/desktopTree";
 import { ErrorCatcher, failOnConsoleError, renderApp, renderDesktop } from "./helpers";
 
@@ -156,6 +155,79 @@ describe("registration and rendering", () => {
     expect(frame.hasAttribute("aria-labelledby")).toBe(false);
   });
 
+  test("in development, a second frame in one root is warned about once, and the first stays the window's", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const { store } = await renderDesktop(
+        <Window.Root id="a" defaultOpen title="Notes">
+          <Window.Frame data-testid="one" />
+          <Window.Frame data-testid="two" />
+        </Window.Root>,
+      );
+      await vi.waitFor(() =>
+        expect(warn.mock.calls.some((call) => String(call[0]).includes("Window.Frame"))).toBe(true),
+      );
+      const second = warn.mock.calls.filter((call) => String(call[0]).includes("second"));
+      expect(second).toHaveLength(1);
+      expect(String(second[0]?.[0])).toContain('"a"');
+      // Focus goes to the first frame when the window is opened again.
+      store.close("a");
+      await vi.waitFor(() => expect(frameOf("a")).toBeNull());
+      store.open("a");
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(page.getByTestId("one").element()),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("without a title part, the root's title names the dialog", async () => {
+    await renderDesktop(
+      <Window.Root id="d" defaultOpen title="Settings">
+        <Window.Frame />
+      </Window.Root>,
+    );
+    await expect.element(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+    expect(requireFrame("d").getAttribute("aria-label")).toBe("Settings");
+  });
+
+  test("in development, a frame with no name at all is warned about once; a named one is not", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const tree = (tick: number) => (
+        <>
+          <Window.Root id="a" defaultOpen>
+            <Window.Frame data-tick={tick}>
+              <Window.Title>Notes</Window.Title>
+            </Window.Frame>
+          </Window.Root>
+          <Window.Root id="b" defaultOpen>
+            <Window.Frame aria-label="Inspector" />
+          </Window.Root>
+          <Window.Root id="d" defaultOpen title="Settings">
+            <Window.Frame />
+          </Window.Root>
+          <span id="named-elsewhere">Palette</span>
+          <Window.Root id="e" defaultOpen>
+            <Window.Frame aria-labelledby="named-elsewhere" />
+          </Window.Root>
+          <Window.Root id="c" defaultOpen>
+            <Window.Frame data-tick={tick} />
+          </Window.Root>
+        </>
+      );
+      const { rerender } = await renderDesktop(tree(0));
+      await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+      await rerender(tree(1));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toContain('"c"');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   test("two roots with the same id throw an error that names the id; the first stays intact", async () => {
     errors.allow();
     const caught: Error[] = [];
@@ -252,24 +324,25 @@ describe("registration and rendering", () => {
     expect(variable(requireFrame("a"), "--window-x")).toBe("32px");
   });
 
-  test("the frame is registered in the manager's frames map and removed with it", async () => {
-    const held: { frames?: Map<string, HTMLElement> } = {};
-    function Spy() {
-      const { frames } = useManagerContext("spy");
-      useEffect(() => {
-        held.frames = frames;
-      }, [frames]);
-      return null;
-    }
-    const { rerender } = await renderDesktop(
+  test("the cycle key reaches a window's frame, also the new frame of a window that mounted again", async () => {
+    const tree = (withA: boolean) => (
       <>
-        <Spy />
-        <Notes />
-      </>,
+        {withA ? <Notes title="Notes" /> : null}
+        <Notes id="b" title="Other" />
+      </>
     );
-    expect(held.frames?.get("a")).toBe(requireFrame("a"));
-    await rerender(<Spy />);
-    expect(held.frames?.has("a")).toBe(false);
+    const { rerender } = await renderDesktop(tree(true));
+    requireFrame("b").focus();
+    await userEvent.keyboard("{F6}");
+    await vi.waitFor(() => expect(document.activeElement).toBe(requireFrame("a")));
+    // Unmounted, then mounted again: focus must reach the new frame, not the removed one.
+    await rerender(tree(false));
+    await vi.waitFor(() => expect(frameOf("a")).toBeNull());
+    await rerender(tree(true));
+    const remounted = requireFrame("a");
+    requireFrame("b").focus();
+    await userEvent.keyboard("{F6}");
+    await vi.waitFor(() => expect(document.activeElement).toBe(remounted));
   });
 
   test("a pointer down or focus inside an inactive window activates it, once", async () => {
@@ -436,6 +509,74 @@ describe("open state", () => {
     await vi.waitFor(() => expect(store.getSnapshot().windows.a?.open).toBe(false));
     await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
     expect(trigger.element().hasAttribute("aria-controls")).toBe(false);
+  });
+
+  test("a toggle trigger on a minimized window is not expanded, and a click brings it back and focuses it", async () => {
+    const { store } = await renderDesktop(
+      <>
+        <Window.Trigger windowId="a" action="toggle">
+          Toggle notes
+        </Window.Trigger>
+        <Notes id="a" />
+        <Notes id="b" />
+      </>,
+    );
+    const trigger = page.getByRole("button", { name: "Toggle notes" });
+    await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
+    store.minimize("a");
+    await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger.element().hasAttribute("aria-controls")).toBe(false);
+    await userEvent.click(trigger);
+    await vi.waitFor(() =>
+      expect(store.getSnapshot().windows.a).toMatchObject({ open: true, stage: "normal" }),
+    );
+    expect(store.getSnapshot().activeId).toBe("a");
+    await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(trigger.element().getAttribute("aria-controls") ?? "")).toBe(
+      requireFrame("a"),
+    );
+  });
+
+  test("a toggle trigger inside the root of a minimized window brings it back", async () => {
+    const { store } = await renderDesktop(
+      <Window.Root id="a" defaultOpen>
+        <Window.Trigger action="toggle">Toggle notes</Window.Trigger>
+        <Window.Frame />
+      </Window.Root>,
+    );
+    store.minimize("a");
+    const trigger = page.getByRole("button", { name: "Toggle notes" });
+    await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(trigger);
+    await vi.waitFor(() =>
+      expect(store.getSnapshot().windows.a).toMatchObject({ open: true, stage: "normal" }),
+    );
+  });
+
+  test("an inner trigger of a controlled, open window brings it forward and back from minimized", async () => {
+    const onOpenChange = vi.fn();
+    const { store } = await renderDesktop(
+      <>
+        <Window.Root id="a" open onOpenChange={onOpenChange}>
+          <Window.Trigger>Show notes</Window.Trigger>
+          <Window.Frame />
+        </Window.Root>
+        <Notes id="b" />
+      </>,
+    );
+    expect(store.getSnapshot().activeId).toBe("b");
+    const trigger = page.getByRole("button", { name: "Show notes" });
+    await userEvent.click(trigger);
+    await vi.waitFor(() => expect(store.getSnapshot().activeId).toBe("a"));
+    expect(store.getSnapshot().order.at(-1)).toBe("a");
+    store.minimize("a");
+    await userEvent.click(trigger);
+    await vi.waitFor(() =>
+      expect(store.getSnapshot().windows.a).toMatchObject({ open: true, stage: "normal" }),
+    );
+    expect(store.getSnapshot().activeId).toBe("a");
+    // The open state never changed, so the parent was not asked for anything.
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   test("a trigger for a window that does not exist has no aria-expanded", async () => {
@@ -641,6 +782,33 @@ describe("open state", () => {
     expect(last?.maximize).toBe(first?.maximize);
     expect(last?.moveTo).toBe(first?.moveTo);
     expect(last?.close).toBe(first?.close);
+  });
+
+  test("useWindow() returns the same object while the window does not change, so an effect can depend on it", async () => {
+    const runs = vi.fn();
+    function Probe({ tick }: { tick: number }) {
+      const win = useWindow("a");
+      useEffect(() => {
+        runs(win.rect.x);
+      }, [win]);
+      return <span data-tick={tick} />;
+    }
+    const tree = (tick: number) => (
+      <>
+        <Probe tick={tick} />
+        <Notes />
+      </>
+    );
+    const { store, rerender } = await renderDesktop(tree(0), { strict: false });
+    await vi.waitFor(() => expect(store.getSnapshot().windows.a?.placed).toBe(true));
+    await vi.waitFor(() => expect(runs).toHaveBeenLastCalledWith(32));
+    const settled = runs.mock.calls.length;
+    await rerender(tree(1));
+    await rerender(tree(2));
+    expect(runs).toHaveBeenCalledTimes(settled);
+    store.moveTo("a", { x: 10, y: 10 });
+    await vi.waitFor(() => expect(runs).toHaveBeenLastCalledWith(10));
+    expect(runs).toHaveBeenCalledTimes(settled + 1);
   });
 
   test("a changed minSize reaches the store and grows the window", async () => {
@@ -924,6 +1092,33 @@ describe("fix round 1", () => {
       expect(await nameOf(<Window.Close data-testid="b">{"  "}</Window.Close>)).toBe("Close");
     });
 
+    test("a glyph is no text: ×, ✕, —, □ and _ get the label, Close and X do not", async () => {
+      await renderDesktop(
+        <Notes>
+          <Window.Close data-testid="g1">×</Window.Close>
+          <Window.Close data-testid="g2">✕</Window.Close>
+          <Window.Minimize data-testid="g3">—</Window.Minimize>
+          <Window.Maximize data-testid="g4">
+            <span aria-hidden="true">□</span>
+          </Window.Maximize>
+          <Window.Minimize data-testid="g5">_</Window.Minimize>
+          <Window.Close data-testid="t1">Close</Window.Close>
+          <Window.Close data-testid="t2">X</Window.Close>
+        </Notes>,
+      );
+      const label = (testId: string) =>
+        page.getByTestId(testId).element().getAttribute("aria-label");
+      expect(["g1", "g2", "g3", "g4", "g5"].map(label)).toEqual([
+        "Close",
+        "Close",
+        "Minimize",
+        "Maximize",
+        "Minimize",
+      ]);
+      expect(label("t1")).toBeNull();
+      expect(label("t2")).toBeNull();
+    });
+
     test("the consumer's aria-label or aria-labelledby wins", async () => {
       await renderDesktop(
         <Notes>
@@ -943,10 +1138,7 @@ describe("fix round 1", () => {
     test("a render function receives the default label, a render element with text does not get it", async () => {
       await renderDesktop(
         <Notes>
-          <Window.Close
-            data-testid="f1"
-            render={(props) => <button {...(props as object)}>{icon}</button>}
-          />
+          <Window.Close data-testid="f1" render={(props) => <button {...props}>{icon}</button>} />
           <Window.Minimize data-testid="f2" render={<button>Shrink</button>} />
         </Notes>,
       );
@@ -981,10 +1173,15 @@ describe("fix round 1", () => {
       expect(danglingControls()).toEqual([]);
       store.minimize("a");
       await vi.waitFor(() => expect(requireFrame("a").dataset.stage).toBe("minimized"));
+      // A minimized window is not shown, so its trigger no longer points at it.
+      await vi.waitFor(() => expect(document.querySelectorAll("[aria-controls]")).toHaveLength(1));
       expect(danglingControls()).toEqual([]);
       store.close("k");
-      await vi.waitFor(() => expect(document.querySelectorAll("[aria-controls]")).toHaveLength(1));
+      await vi.waitFor(() => expect(document.querySelectorAll("[aria-controls]")).toHaveLength(0));
       expect(requireFrame("k").style.display).toBe("none");
+      expect(danglingControls()).toEqual([]);
+      store.restore("a");
+      await vi.waitFor(() => expect(document.querySelectorAll("[aria-controls]")).toHaveLength(1));
       expect(danglingControls()).toEqual([]);
       store.close("a");
       await vi.waitFor(() => expect(document.querySelectorAll("[aria-controls]")).toHaveLength(0));
@@ -1096,7 +1293,7 @@ describe("fix round 1", () => {
             data-testid="fn"
             render={(props) => {
               received = props.type;
-              return <button {...(props as object)}>x</button>;
+              return <button {...props}>x</button>;
             }}
           />
         </Notes>,

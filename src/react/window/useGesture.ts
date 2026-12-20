@@ -5,7 +5,8 @@ import { useManagerContext, useWindowContext, type ManagerContextValue } from ".
 type Store = ManagerContextValue["store"];
 // Inferred rather than named: the handle's type is renamed in the core.
 type Handle = NonNullable<ReturnType<Store["beginGesture"]>>;
-type End = (how: "commit" | "cancel") => void;
+/** `quiet`: the handle is unmounting, so focus is not moved. */
+type End = (how: "commit" | "cancel", quiet?: boolean) => void;
 
 export type GestureOptions = {
   kind: "move" | { resize: ResizeDirection };
@@ -16,8 +17,31 @@ export type GestureOptions = {
   ignoreInteractive: boolean;
 };
 
-const INTERACTIVE =
-  'button, a[href], input, select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [data-no-drag]';
+/** Native controls, a label (a press on it works its control), and elements with a control role. */
+const INTERACTIVE = [
+  "button",
+  "a[href]",
+  "input",
+  "select",
+  "textarea",
+  "summary",
+  "label",
+  '[contenteditable]:not([contenteditable="false"])',
+  ...[
+    "button",
+    "checkbox",
+    "switch",
+    "slider",
+    "tab",
+    "menuitem",
+    "option",
+    "radio",
+    "combobox",
+    "textbox",
+    "link",
+  ].map((role) => `[role="${role}"]`),
+  "[data-no-drag]",
+].join(", ");
 
 /**
  * Whether an event on `target` belongs to a control inside `handle` (a button, a field, a
@@ -33,6 +57,15 @@ export function isOnControl(handle: HTMLElement, target: EventTarget | null): bo
   // A target outside the handle's own DOM reached it through a React portal; any control
   // on its way up is then the portal content's own.
   return control !== null && (handle.contains(control) || !handle.contains(target as Node));
+}
+
+/**
+ * The `onDragStart` of every handle. A press on an image or on selected text inside a handle
+ * would otherwise start the browser's own drag and data transfer, which cancels the pointer and
+ * leaves the window where it was. A consumer's own `onDragStart` runs first.
+ */
+export function preventNativeDrag(event: { preventDefault: () => void }): void {
+  event.preventDefault();
 }
 
 /** The inline values the document element had, so that ending a gesture puts exactly those back. */
@@ -60,14 +93,14 @@ function lockSelection(root: HTMLElement): () => void {
  */
 export function useGesture({ kind, enabled, threshold, ignoreInteractive }: GestureOptions) {
   const { store, surface } = useManagerContext("A window handle");
-  const { id } = useWindowContext("A window handle");
+  const { id, focusAfterGesture } = useWindowContext("A window handle");
   const active = useRef<End | null>(null);
   /** When a gesture of this handle last ended, so a double click after a drag can be told. */
-  const endedAt = useRef(0);
+  const endedAt = useRef<number | null>(null);
 
   useEffect(
     () => () => {
-      active.current?.("cancel");
+      active.current?.("cancel", true);
     },
     [],
   );
@@ -123,7 +156,7 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
       if (point !== null) gesture?.update(point);
     };
 
-    const end: End = (how) => {
+    const end: End = (how, quiet = false) => {
       if (ended) return;
       ended = true;
       doc.removeEventListener("pointermove", onMove, true);
@@ -137,7 +170,9 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
         cancelFrame();
         pending = null;
       }
-      if (gesture !== null) endedAt.current = Date.now();
+      // A monotonic clock, the same one `endedWithin` reads: a wall clock that is set back
+      // would read as "just ended".
+      if (gesture !== null) endedAt.current = performance.now();
       if (how === "commit") gesture?.commit();
       else gesture?.cancel();
       unlock?.();
@@ -147,6 +182,9 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
         // The element may already be detached, or the id may never have been capturable.
       }
       if (active.current === end) active.current = null;
+      // A touch press, or a press that a consumer kept from focusing, leaves focus where it
+      // was: the window the user just moved is the one the keyboard should be in.
+      if (gesture !== null && !quiet) focusAfterGesture();
     };
 
     /** Returns false when the store refused; the session is then over. */
@@ -220,7 +258,8 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
   };
 
   /** Whether a gesture of this handle ended within the last `ms` milliseconds. */
-  const endedWithin = (ms: number) => Date.now() - endedAt.current < ms;
+  const endedWithin = (ms: number) =>
+    endedAt.current !== null && performance.now() - endedAt.current < ms;
 
   return { onPointerDown, endedWithin };
 }

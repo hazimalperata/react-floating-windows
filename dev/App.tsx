@@ -31,8 +31,9 @@ function Icon({ path }: { path: string }) {
 }
 
 /**
- * A menu for the pointer-free: every move, resize and snap a drag can do, as buttons built
- * from `useWindow()`. The title bar's arrow keys do the same without a menu.
+ * Buttons for the pointer-free: every move, resize and snap a drag can do, built from
+ * `useWindow()`, behind a disclosure button. A plain group of buttons, not an ARIA menu, which
+ * would promise arrow-key navigation. The title bar's arrow keys do the same without it.
  */
 function WindowMenu() {
   const win = useWindow();
@@ -55,8 +56,7 @@ function WindowMenu() {
       <button
         type="button"
         className="icon-button"
-        aria-label="Window menu"
-        aria-haspopup="menu"
+        aria-label="Move and size"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
@@ -64,7 +64,8 @@ function WindowMenu() {
       </button>
       {open ? (
         <div
-          role="menu"
+          role="group"
+          aria-label="Move and size"
           className="menu"
           onKeyDown={(event) => {
             if (event.key === "Escape") {
@@ -74,7 +75,7 @@ function WindowMenu() {
           }}
         >
           {items.map(([label, run], index) => (
-            <button key={label} type="button" role="menuitem" autoFocus={index === 0} onClick={run}>
+            <button key={label} type="button" autoFocus={index === 0} onClick={run}>
               {label}
             </button>
           ))}

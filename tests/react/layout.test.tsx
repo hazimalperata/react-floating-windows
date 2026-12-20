@@ -117,6 +117,29 @@ describe("defaultLayout", () => {
     await vi.waitFor(() => expect(rectOf(store, "a")).toEqual(rect));
   });
 
+  test("a store passed through manager keeps its arrangement when the root mounts again", async () => {
+    const store = createWindowManager();
+    const defaultLayout = layoutOf({ a: { x: 40, y: 50, width: 260, height: 180 } });
+    const tree = (shown: boolean) => (
+      <>
+        {shown ? (
+          <WindowManager.Root manager={store} defaultLayout={defaultLayout}>
+            <WindowManager.Boundary style={SIZE} />
+            <Win id="a" />
+          </WindowManager.Root>
+        ) : null}
+      </>
+    );
+    const view = await renderApp(tree(true));
+    await vi.waitFor(() => expect(rectOf(store, "a")).toMatchObject({ x: 40, y: 50 }));
+    store.moveBy("a", { x: 32, y: 0 });
+    await view.rerender(tree(false));
+    await view.rerender(tree(true));
+    await vi.waitFor(() => expect(store.getSnapshot().windows.a?.placed).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(rectOf(store, "a")).toMatchObject({ x: 72, y: 50 });
+  });
+
   test("a later change of the prop does nothing", async () => {
     const first = { x: 40, y: 50, width: 260, height: 180 };
     const view = await renderApp(<Owned defaultLayout={layoutOf({ a: first })} />);
@@ -330,13 +353,128 @@ describe("persist", () => {
     expect((JSON.parse(data.get(KEY)!) as Layout).windows.a?.rect).toMatchObject({ x: 80, y: 100 });
     expect(localStorage.getItem(KEY)).toBeNull();
   });
+});
 
-  test("a changed key starts writing under the new key", async () => {
-    const view = await renderApp(<Owned persist={{ key: "one" }} />);
-    await view.rerender(<Owned persist={{ key: "two" }} />);
-    await dragA(boundaryEl());
-    await vi.waitFor(() => expect(saved("two")?.windows.a?.rect).toEqual(MOVED));
-    expect(localStorage.getItem("one")).toBeNull();
+describe("a changed persist key or storage", () => {
+  type Persist = NonNullable<React.ComponentProps<typeof WindowManager.Root>["persist"]>;
+  let switchTo: (persist: Persist) => void = () => undefined;
+  /** An owned root whose `persist` the test changes, in the task it chooses (`flushSync`). */
+  function Switchable({
+    initial,
+    ...root
+  }: { initial: Persist } & Omit<React.ComponentProps<typeof Owned>, "persist">) {
+    const [persist, setPersist] = useState(initial);
+    useLayoutEffect(() => {
+      switchTo = setPersist;
+    }, []);
+    return <Owned persist={persist} {...root} />;
+  }
+  const x = () => frameOf("a").style.getPropertyValue("--window-x");
+  /** One ArrowRight on window a's title bar: 16 px to the right, saved a microtask later. */
+  const nudge = () =>
+    barOf("a").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+    );
+  const at400 = () => JSON.stringify(layoutOf({ a: { x: 400, y: 300, width: 300, height: 200 } }));
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+  test("the layout saved under the new key is applied, reported once, and survives the next change", async () => {
+    localStorage.setItem("two", at400());
+    const onLayoutChange = vi.fn();
+    await renderApp(<Switchable initial={{ key: "one" }} onLayoutChange={onLayoutChange} />);
+    await vi.waitFor(() => expect(x()).toBe("100px"));
+    flushSync(() => switchTo({ key: "two" }));
+    await vi.waitFor(() => expect(x()).toBe("400px"));
+    await vi.waitFor(() => expect(onLayoutChange).toHaveBeenCalledTimes(1));
+    expect((onLayoutChange.mock.calls[0]?.[0] as Layout).windows.a?.rect).toMatchObject({
+      x: 400,
+      y: 300,
+    });
+    expect(saved("two")?.windows.a?.rect).toMatchObject({ x: 400, y: 300 });
+    nudge();
+    await vi.waitFor(() => expect(saved("two")?.windows.a?.rect).toMatchObject({ x: 416, y: 300 }));
+  });
+
+  test("the old key keeps the arrangement as it was at the switch, also a change of the same task", async () => {
+    localStorage.setItem("two", at400());
+    await renderApp(<Switchable initial={{ key: "one" }} />);
+    await vi.waitFor(() => expect(x()).toBe("100px"));
+    // The move is saved a microtask later; the switch comes before that, in the same task.
+    nudge();
+    flushSync(() => switchTo({ key: "two" }));
+    expect(saved("one")?.windows.a?.rect).toMatchObject({ x: 116, y: 100 });
+    await vi.waitFor(() => expect(x()).toBe("400px"));
+    await settle();
+    expect(saved("two")?.windows.a?.rect).toMatchObject({ x: 400, y: 300 });
+    expect(saved("one")?.windows.a?.rect).toMatchObject({ x: 116, y: 100 });
+  });
+
+  test("a new key that holds nothing gets defaultLayout", async () => {
+    localStorage.setItem(
+      "one",
+      JSON.stringify(layoutOf({ a: { x: 60, y: 70, width: 300, height: 200 } })),
+    );
+    const defaultLayout = layoutOf({ a: { x: 40, y: 50, width: 260, height: 180 } });
+    await renderApp(<Switchable initial={{ key: "one" }} defaultLayout={defaultLayout} />);
+    await vi.waitFor(() => expect(x()).toBe("60px"));
+    flushSync(() => switchTo({ key: "two" }));
+    await vi.waitFor(() => expect(x()).toBe("40px"));
+    expect(frameOf("a").style.getPropertyValue("--window-width")).toBe("260px");
+  });
+
+  test("a new key that holds nothing, without defaultLayout, keeps the arrangement and is written at the next change", async () => {
+    await renderApp(<Switchable initial={{ key: "one" }} />);
+    await vi.waitFor(() => expect(x()).toBe("100px"));
+    nudge();
+    await vi.waitFor(() => expect(saved("one")?.windows.a?.rect).toMatchObject({ x: 116 }));
+    flushSync(() => switchTo({ key: "two" }));
+    await settle();
+    expect(x()).toBe("116px");
+    expect(localStorage.getItem("two")).toBeNull();
+    nudge();
+    await vi.waitFor(() => expect(saved("two")?.windows.a?.rect).toMatchObject({ x: 132 }));
+    expect(saved("one")?.windows.a?.rect).toMatchObject({ x: 116 });
+  });
+
+  test("a changed storage object is read and written the same way", async () => {
+    const mapStorage = (entries: [string, string][]) => {
+      const data = new Map(entries);
+      return {
+        data,
+        getItem: (key: string) => data.get(key) ?? null,
+        setItem: (key: string, value: string) => void data.set(key, value),
+      };
+    };
+    const rectIn = (storage: ReturnType<typeof mapStorage>) =>
+      (JSON.parse(storage.data.get(KEY) ?? "null") as Layout | null)?.windows.a?.rect;
+    const first = mapStorage([]);
+    const second = mapStorage([[KEY, at400()]]);
+    await renderApp(<Switchable initial={{ key: KEY, storage: first }} />);
+    await vi.waitFor(() => expect(x()).toBe("100px"));
+    nudge();
+    flushSync(() => switchTo({ key: KEY, storage: second }));
+    expect(rectIn(first)).toMatchObject({ x: 116, y: 100 });
+    await vi.waitFor(() => expect(x()).toBe("400px"));
+    nudge();
+    await vi.waitFor(() => expect(rectIn(second)).toMatchObject({ x: 416, y: 300 }));
+    expect(rectIn(first)).toMatchObject({ x: 116, y: 100 });
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  test("with a controlled layout a key change reads nothing, and the next change is written under the new key", async () => {
+    localStorage.setItem("two", at400());
+    await renderApp(
+      <Switchable
+        initial={{ key: "one" }}
+        layout={layoutOf({ a: { x: 10, y: 20, width: 300, height: 200 } })}
+      />,
+    );
+    await vi.waitFor(() => expect(x()).toBe("10px"));
+    flushSync(() => switchTo({ key: "two" }));
+    await settle();
+    expect(x()).toBe("10px");
+    nudge();
+    await vi.waitFor(() => expect(saved("two")?.windows.a?.rect).toMatchObject({ x: 26, y: 20 }));
   });
 });
 
@@ -703,7 +841,7 @@ describe("persistence around unmount", () => {
     await vi.waitFor(() => expect(Object.keys(saved()?.windows ?? {})).toEqual(["a"]));
   });
 
-  test("forget(id) re-renders nothing: the snapshot stays the same object", async () => {
+  test("forget(id) of a window that is not mounted re-renders no reader of the windows, and the saved layout drops it", async () => {
     localStorage.setItem(
       KEY,
       JSON.stringify(

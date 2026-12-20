@@ -150,19 +150,36 @@ function accepts(target) {
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
 
+/** How long the stopped server gets to exit before the script gives up on it. */
+const STOP_TIMEOUT_MS = 15_000;
+
 async function stopServer() {
   if (server === null) return;
   const child = server;
   server = null;
   if (!serverExited) {
     killTree(child);
-    await new Promise((resolveExit) => {
-      if (serverExited) resolveExit();
-      else child.once("exit", resolveExit);
+    const exited = await new Promise((resolveExit) => {
+      if (serverExited) {
+        resolveExit(true);
+        return;
+      }
+      const timer = setTimeout(() => resolveExit(false), STOP_TIMEOUT_MS);
+      child.once("exit", () => {
+        clearTimeout(timer);
+        resolveExit(true);
+      });
     });
+    if (!exited) {
+      fail(
+        `the server (pid ${child.pid}) did not exit within ${STOP_TIMEOUT_MS / 1000} s of being stopped; it may still be running`,
+      );
+    }
   }
   for (let attempt = 0; attempt < 20 && (await accepts(port)); attempt++) await sleep(250);
-  if (await accepts(port)) fail(`port ${port} is still taken after the server was stopped`);
+  if (await accepts(port)) {
+    fail(`port ${port} is still taken after the server (pid ${child.pid}) was stopped`);
+  }
 }
 
 // One cleanup for the normal end, a failure and the signal handlers; calling it twice returns
@@ -188,13 +205,21 @@ function cleanup() {
   return cleaning;
 }
 
+// The first signal cleans up; a second one, while that runs, exits at once and leaves whatever
+// is left (the next run removes the directory; a server still running is named by the first).
+let interrupted = false;
 for (const [signal, code] of [
   ["SIGINT", 130],
   ["SIGTERM", 143],
   ["SIGBREAK", 149],
 ]) {
   process.on(signal, () => {
-    console.error(`check-next: ${signal}, cleaning up`);
+    if (interrupted) {
+      console.error(`check-next: ${signal} again, exiting without finishing the cleanup`);
+      process.exit(code);
+    }
+    interrupted = true;
+    console.error(`check-next: ${signal}, cleaning up (interrupt again to exit at once)`);
     void cleanup().then((problems) => {
       for (const problem of problems) console.error(`check-next: cleanup: ${problem.message}`);
       process.exit(code);
@@ -229,6 +254,16 @@ async function main() {
     cwd: app,
     shell: true,
   });
+  // The fixture's ranges let new releases in: the versions in the log tell a red run caused by
+  // one of them from one caused by the package.
+  const resolved = ["next", "react", "react-dom", "typescript"].map((name) => {
+    const installed = join(app, "node_modules", name, "package.json");
+    const version = existsSync(installed)
+      ? JSON.parse(readFileSync(installed, "utf8")).version
+      : "not installed";
+    return `${name} ${version}`;
+  });
+  step(`installed ${resolved.join(", ")}`);
 
   const nextBin = join(app, "node_modules/next/dist/bin/next");
 

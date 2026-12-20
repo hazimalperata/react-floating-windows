@@ -28,8 +28,13 @@ export type ManagerContextValue = {
    * claim about one open: see `hintOpener`.
    */
   openerHints: Map<string, HTMLElement>;
-  /** Windows whose frame has a pointer press going on, so that activation does not move focus. */
-  presses: Set<string>;
+  /** Why a window is being activated in the current task, for the focus rules; see `noteActivation`. */
+  activations: Map<string, ActivationCause>;
+  /**
+   * False until the root's first commit is done. A window that registers before that was there
+   * when the page loaded and takes no focus; one that registers later arrived, as if opened.
+   */
+  mounted: { readonly current: boolean };
   /** A no-op until the live region exists. */
   announce: (message: string) => void;
   /** The id of the title bar's help text, which title bars point `aria-describedby` at. */
@@ -47,6 +52,24 @@ export function hintOpener(hints: Map<string, HTMLElement>, id: string, element:
   hints.set(id, element);
   setTimeout(() => {
     if (hints.get(id) === element) hints.delete(id);
+  }, 0);
+}
+
+/**
+ * `"press"`: a pointer press inside the window; the browser puts focus where it landed.
+ * `"cycle"`: the cycle key; focus goes into the window even when `initialFocus` is false.
+ */
+export type ActivationCause = "press" | "cycle";
+
+/** Records why a window is being activated. The note lasts for the rest of the current task. */
+export function noteActivation(
+  causes: Map<string, ActivationCause>,
+  id: string,
+  cause: ActivationCause,
+) {
+  causes.set(id, cause);
+  setTimeout(() => {
+    if (causes.get(id) === cause) causes.delete(id);
   }, 0);
 }
 
@@ -71,10 +94,14 @@ export type WindowContextValue = {
   keepMounted: boolean;
   /** Set by `Window.Title`; the frame uses it as `aria-labelledby`. */
   titleId: string | undefined;
+  /** The root's `title`: the frame's `aria-label` when there is no title part. */
+  title: string | undefined;
   /** A state setter: a title clears the id only while the id is still its own. */
   setTitleId: Dispatch<SetStateAction<string | undefined>>;
   /** Controlled: only calls `onOpenChange`. Uncontrolled: changes the store. */
   requestOpen: (open: boolean) => void;
+  /** Called by a handle when its drag or resize ends: a touch gesture moves no focus by itself. */
+  focusAfterGesture: () => void;
 };
 
 export const WindowContext = createContext<WindowContextValue | null>(null);

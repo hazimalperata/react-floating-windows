@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { userEvent } from "vitest/browser";
 import { describe, expect, test, vi } from "vitest";
 import { Window, createWindowManager, useWindows } from "../../src";
@@ -201,6 +201,43 @@ describe.each([
     await rerender(tree(true));
     await vi.waitFor(() => expect(store.getSnapshot().activeId).toBe("b"));
     expect(store.getSnapshot().order).toEqual(["a", "b"]);
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(document.querySelector('[data-window="b"]')),
+    );
+  });
+
+  test("a window rendered open by a button takes focus, and gives it back to the button on close", async () => {
+    function Documents() {
+      const [doc, setDoc] = useState<string | null>(null);
+      return (
+        <>
+          <button data-testid="open-doc" onClick={() => setDoc("doc-1")}>
+            Open document
+          </button>
+          {doc === null ? null : (
+            <Window.Root id={doc} defaultOpen forgetOnUnmount>
+              <Window.Frame>
+                <Window.TitleBar>
+                  <Window.Title>{doc}</Window.Title>
+                  <Window.Close data-testid="close-doc" />
+                </Window.TitleBar>
+              </Window.Frame>
+            </Window.Root>
+          )}
+        </>
+      );
+    }
+    const { store } = await renderDesktop(<Documents />, { strict });
+    const button = () => document.querySelector<HTMLElement>('[data-testid="open-doc"]')!;
+    button().focus();
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(store.getSnapshot().activeId).toBe("doc-1"));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(document.querySelector('[data-window="doc-1"]')),
+    );
+    document.querySelector<HTMLElement>('[data-testid="close-doc"]')!.focus();
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(document.activeElement).toBe(button()));
   });
 
   test("a window mounted closed stays closed and inactive", async () => {

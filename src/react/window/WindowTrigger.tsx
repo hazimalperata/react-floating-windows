@@ -13,13 +13,19 @@ import { useStoreSelector } from "../useStoreSelector";
 import { buttonType } from "./attributes";
 
 export type WindowTriggerProps = PartProps<WindowPartState, "button"> & {
-  /** Needed outside a `Window.Root`; inside one the default is that window. */
+  /** The window this button opens. Needed outside a `Window.Root`; inside one, default that window. */
   windowId?: string;
-  /** Default "open". */
+  /**
+   * `"open"` (default) opens the window, or brings it back if it is minimized, and focuses it.
+   * `"toggle"` also closes it when it is shown (open and not minimized).
+   */
   action?: "open" | "toggle";
 };
 
-/** A button that opens (or toggles) a window. */
+/**
+ * A button that opens (or toggles) a window. `aria-expanded` is true while the window is shown:
+ * open and not minimized.
+ */
 export const Trigger = forwardRef<HTMLElement, WindowTriggerProps>(function Trigger(
   { windowId, action = "open", ...props },
   ref,
@@ -38,10 +44,13 @@ export const Trigger = forwardRef<HTMLElement, WindowTriggerProps>(function Trig
       [targetId],
     ),
   );
+  const shown = state.open && state.stage !== "minimized";
 
   const onClick = (event: MouseEvent<HTMLElement>) => {
-    const isOpen = getWindow(store.getSnapshot(), targetId)?.open === true;
-    const next = action === "toggle" ? !isOpen : true;
+    const win = getWindow(store.getSnapshot(), targetId);
+    const isOpen = win?.open === true;
+    // The core's `toggle` rule: a minimized window is brought back, not closed.
+    const next = action === "toggle" ? !(isOpen && win.stage !== "minimized") : true;
     // Focus comes back to this button when the window closes.
     if (next && !isOpen) hintOpener(openerHints, targetId, event.currentTarget);
     if (inRoot?.id === targetId) {
@@ -58,9 +67,9 @@ export const Trigger = forwardRef<HTMLElement, WindowTriggerProps>(function Trig
     props: {
       type: buttonType(props.render),
       // Only what is true: nothing for a window that does not exist, and a reference only
-      // while the frame is in the document.
-      "aria-expanded": registered ? (state.open ? "true" : "false") : undefined,
-      "aria-controls": state.open && surface !== null ? frameDomId(idPrefix, targetId) : undefined,
+      // while the window is shown (a minimized frame is hidden, or not there at all).
+      "aria-expanded": registered ? (shown ? "true" : "false") : undefined,
+      "aria-controls": shown && surface !== null ? frameDomId(idPrefix, targetId) : undefined,
       onClick,
     },
     dataAttributes: { "data-open": state.open, "data-active": state.active },

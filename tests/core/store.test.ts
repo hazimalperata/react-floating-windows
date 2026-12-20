@@ -221,6 +221,20 @@ describe("order and focus", () => {
     m.toggle("a");
     expect(m.getSnapshot().windows.a?.open).toBe(false);
   });
+
+  it("toggles a minimized open window back into view and focuses it, instead of closing it", () => {
+    const m = setup([at("a"), at("b")]);
+    m.maximize("a");
+    m.minimize("a");
+    expect(m.getSnapshot().activeId).toBe("b");
+    m.toggle("a");
+    expect(m.getSnapshot().windows.a).toMatchObject({ open: true, stage: "maximized" });
+    expect(m.getSnapshot().activeId).toBe("a");
+    expect(m.getSnapshot().order.at(-1)).toBe("a");
+    // Shown again, so the next toggle closes it.
+    m.toggle("a");
+    expect(m.getSnapshot().windows.a?.open).toBe(false);
+  });
 });
 
 describe("stages", () => {

@@ -31,40 +31,29 @@ import type {
   WindowState,
 } from "../../src";
 
-test("the React entry re-exports every value of the core entry", () => {
-  const missing = Object.keys(core).filter((name) => !(name in react));
-  expect(missing).toEqual([]);
-  for (const name of Object.keys(core)) {
+/** The core's values that a React user calls: a store made outside, a saved layout, one window. */
+const CORE_VALUES = ["createWindowManager", "getWindow", "parseLayout"];
+
+test("the React entry exports exactly the parts, the hooks and three values of the core", () => {
+  expect(Object.keys(react).sort()).toEqual(
+    [
+      ...CORE_VALUES,
+      "Window",
+      "WindowManager",
+      "useWindow",
+      "useWindowManager",
+      "useWindows",
+    ].sort(),
+  );
+  for (const name of CORE_VALUES) {
     expect((react as Record<string, unknown>)[name]).toBe((core as Record<string, unknown>)[name]);
   }
 });
 
-test("the names a React user needs are there", () => {
-  for (const name of [
-    "createWindowManager",
-    "parseLayout",
-    "getWindow",
-    "DEFAULT_SNAP",
-    "DEFAULT_SIZE",
-    "DEFAULT_MIN_SIZE",
-    "DEFAULT_MAX_SIZE",
-    "DEFAULT_GRAB_AREA",
-    "DEFAULT_CASCADE_OFFSET",
-    "clampRect",
-    "resizeRect",
-    "snapMove",
-    "zoneRect",
-    "dropTargetAt",
-    "tileRects",
-    "cascadePosition",
-    "WindowManager",
-    "Window",
-    "useWindow",
-    "useWindows",
-    "useWindowManager",
-  ]) {
-    expect(react, name).toHaveProperty(name);
-  }
+test("the geometry helpers and the defaults come from the core entry only", () => {
+  const coreOnly = Object.keys(core).filter((name) => !CORE_VALUES.includes(name));
+  expect(coreOnly).toEqual(expect.arrayContaining(["DEFAULT_SNAP", "clampRect", "resolveLength"]));
+  for (const name of coreOnly) expect(react, name).not.toHaveProperty(name);
 });
 
 test("the parts include the snap preview", () => {

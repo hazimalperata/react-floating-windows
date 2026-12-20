@@ -7,15 +7,26 @@ import {
   type WindowPartState,
 } from "../context";
 import { useRenderElement, type PartProps } from "../render";
+import { runAndAnnounce } from "./announceStage";
 import { buttonType, containsText, stateAttributes } from "./attributes";
 
+/**
+ * The props of `Window.Close`, `Window.Minimize`, `Window.Maximize` and `Window.Snap`. A button
+ * whose content has no letter or digit (an icon, or a glyph such as "×") gets its name from
+ * `labels`; one with text is named by its text. A letter used as a glyph ("X") counts as text:
+ * pass `aria-label` for it.
+ */
 export type WindowButtonProps = PartProps<WindowPartState, "button">;
-export type WindowSnapProps = WindowButtonProps & { zone: SnapZone };
+export type WindowSnapProps = WindowButtonProps & {
+  /** The half or quarter of the surface the button puts the window in. */
+  zone: SnapZone;
+};
 
 /**
  * Whether the default label applies. It does not when the consumer named the button, or when
  * visible text is there (a default English label over text in another language would be
- * wrong). An icon is not text, so an icon-only button gets the label.
+ * wrong). An icon is not text, and neither is a glyph without a letter or digit ("×", "—"), so
+ * those buttons get the label.
  */
 function needsLabel(props: WindowButtonProps): boolean {
   if (props["aria-label"] !== undefined || props["aria-labelledby"] !== undefined) return false;
@@ -50,6 +61,7 @@ function useWindowButton(
   });
 }
 
+/** Closes the window (asks the parent, for a controlled one). */
 export const Close = forwardRef<HTMLElement, WindowButtonProps>(function Close(props, ref) {
   const { labels } = useManagerContext("Window.Close");
   const { requestOpen } = useWindowContext("Window.Close");
@@ -62,38 +74,44 @@ export const Close = forwardRef<HTMLElement, WindowButtonProps>(function Close(p
   );
 });
 
+/** Minimizes the window, and announces it (`labels.minimized`). */
 export const Minimize = forwardRef<HTMLElement, WindowButtonProps>(function Minimize(props, ref) {
-  const { labels, store } = useManagerContext("Window.Minimize");
+  const { labels, store, announce } = useManagerContext("Window.Minimize");
   return useWindowButton(
     "Window.Minimize",
     props,
     ref,
     () => labels.minimize,
-    (id) => store.minimize(id),
+    (id) => runAndAnnounce(store, labels, announce, id, "minimize", () => store.minimize(id)),
   );
 });
 
+/**
+ * Maximizes the window, or restores a maximized one, and announces it (`labels.maximized`,
+ * `labels.restored`). Its default label follows: `labels.maximize` or `labels.restore`.
+ */
 export const Maximize = forwardRef<HTMLElement, WindowButtonProps>(function Maximize(props, ref) {
-  const { labels, store } = useManagerContext("Window.Maximize");
+  const { labels, store, announce } = useManagerContext("Window.Maximize");
   return useWindowButton(
     "Window.Maximize",
     props,
     ref,
     (state) => (state.stage === "maximized" ? labels.restore : labels.maximize),
-    (id) => store.toggleMaximize(id),
+    (id) => runAndAnnounce(store, labels, announce, id, "maximize", () => store.toggleMaximize(id)),
   );
 });
 
+/** Puts the window in `zone` (a half or a quarter of the surface), and announces it (`labels.snapped`). */
 export const Snap = forwardRef<HTMLElement, WindowSnapProps>(function Snap(
   { zone, ...props },
   ref,
 ) {
-  const { labels, store } = useManagerContext("Window.Snap");
+  const { labels, store, announce } = useManagerContext("Window.Snap");
   return useWindowButton(
     "Window.Snap",
     props,
     ref,
     () => labels.snap(zone),
-    (id) => store.snap(id, zone),
+    (id) => runAndAnnounce(store, labels, announce, id, "snap", () => store.snap(id, zone)),
   );
 });

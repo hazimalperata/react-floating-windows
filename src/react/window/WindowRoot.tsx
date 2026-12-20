@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   getWindow,
   type Length,
@@ -7,30 +15,66 @@ import {
   type Size,
   type SnapOptions,
   type Stage,
+  type WindowManagerState,
+  type WindowManagerStore,
 } from "../../core";
 import { useManagerContext, WindowContext, type WindowContextValue } from "../context";
+import { LOG_PREFIX, isDevelopment } from "../isDevelopment";
 import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
 import { useStableValue } from "../useStableValue";
-import { useWindowFocus } from "./useWindowFocus";
+import { useStoreSelector } from "../useStoreSelector";
+import { useWindowFocus, type FocusProps } from "./useWindowFocus";
 
 export type WindowRootProps = {
-  /** Unique within one manager. */
+  /**
+   * The window's name in the manager: unique within one manager, and the key of its entry in a
+   * saved layout, so a stable id comes back where it was.
+   */
   id: string;
-  /** What `useWindows()` reports. */
+  /**
+   * What `useWindows()` reports (a taskbar's text), and the frame's accessible name when it has
+   * no `Window.Title`.
+   */
   title?: string;
+  /** Controlled open state; pair it with `onOpenChange`. Default: uncontrolled. */
   open?: boolean;
+  /** Whether an uncontrolled window starts open. Default `false`. */
   defaultOpen?: boolean;
+  /**
+   * Called when the window asks to open or close (a trigger, the close button, Escape, code
+   * through the store). A controlled window changes only when the parent passes the new `open`.
+   */
   onOpenChange?: (open: boolean) => void;
+  /**
+   * Where the window starts, in pixels, a percentage of the surface, or `"center"`. Read at
+   * registration. Default: cascaded from the top-left.
+   */
   defaultPosition?: { x: PositionValue; y: PositionValue };
+  /** The starting size, in pixels or a percentage of the surface. Default 480 by 320. */
   defaultSize?: { width: Length; height: Length };
+  /** The smallest a resize makes it. Default 120 by 80. */
   minSize?: Size;
+  /** The largest a resize makes it; may hold `Infinity`. Default: no maximum. */
   maxSize?: Size;
+  /** Width divided by height, kept on every resize. Default: none. */
   aspectRatio?: number;
+  /** Keeps the window above all windows without it. Default `false`. */
   alwaysOnTop?: boolean;
+  /**
+   * Laid over the manager's snapping for this window; `false` turns snapping off for it.
+   * Default: the manager's.
+   */
   snap?: Partial<SnapOptions> | false;
+  /** Whether the title bar and drag handles move it. Default `true`. */
   draggable?: boolean;
+  /** Whether the resize handles show and work. Default `true`. */
   resizable?: boolean;
+  /** Whether Escape inside the window closes it. Default `false`. */
   closeOnEscape?: boolean;
+  /**
+   * Keeps a closed window's frame in the document, hidden, so its content keeps its state (a
+   * form being filled in, a scroll position). Default `false`: a closed window's frame unmounts.
+   */
   keepMounted?: boolean;
   /**
    * Drops what the manager remembers about this window (its place, stage and stacking, also in a
@@ -39,11 +83,34 @@ export type WindowRootProps = {
    * `false`: the same id comes back where it was.
    */
   forgetOnUnmount?: boolean;
-  /** Every change of the live rectangle, including each frame of a gesture. */
+  /**
+   * Where focus goes when the window becomes active by being opened, by code, or by the cycle
+   * key. Default `true`: into the window (its frame). `false`: the library never moves focus
+   * into it by itself, for a window that should not take the keyboard from what the user is
+   * typing; a click, Tab and the cycle key still reach it. A ref or a function: that element,
+   * or the frame when it gives nothing in the document. A pointer press inside a window always
+   * leaves focus where the browser puts it. Read when focus moves, so it never re-renders.
+   */
+  initialFocus?: boolean | RefObject<HTMLElement | null> | (() => HTMLElement | null);
+  /**
+   * Where focus goes when the window is closed or minimized while it holds focus. Default `true`:
+   * when closed, back to the element that had focus when it opened (a trigger, say); when
+   * minimized, to the window that becomes active, else to that element, else off the hidden
+   * window. `false`: focus is not moved. A ref or a function: that element instead of the one
+   * focus came from, when it is in the document (a trigger that unmounted, say); otherwise the
+   * default. Read when focus moves, so it never re-renders.
+   */
+  finalFocus?: boolean | RefObject<HTMLElement | null> | (() => HTMLElement | null);
+  /**
+   * Every change of the live rectangle, including each frame of a gesture. It runs often: keep
+   * it cheap, and do not set React state from it.
+   */
   onRectChange?: (rect: Rect) => void;
-  /** Committed changes only. */
+  /** Each committed change of the rectangle: the end of a gesture, a key press, a call. */
   onRectChangeEnd?: (rect: Rect) => void;
+  /** Each change of the stage: normal, minimized, maximized or snapped. */
   onStageChange?: (stage: Stage) => void;
+  /** The `Window.Frame`, and parts outside it such as a `Window.Trigger`. */
   children?: ReactNode;
 };
 
@@ -53,11 +120,41 @@ const sameRect = (a: Rect, b: Rect) =>
 
 type Seen = { open: boolean; stage: Stage; rect: Rect; placed: boolean };
 
+/** The ids of each store that a production build already reported as used twice. */
+const reported = new WeakMap<WindowManagerStore, Set<string>>();
+
+function duplicateMessage(id: string): string {
+  return `Two <Window.Root> components use the id "${id}". Window ids must be unique within one manager.`;
+}
+
 /**
  * Registers a window with the manager and owns its open state. It renders no element of its
  * own: the frame renders into the manager's surface.
+ *
+ * A second root with an id already in use is a mistake: development throws. A production build
+ * logs it once and renders the second root as nothing, registering nothing, until the first one
+ * unmounts; then the second takes over.
  */
-export function WindowRoot({
+export function WindowRoot(props: WindowRootProps) {
+  const { id } = props;
+  const { store } = useManagerContext("Window.Root");
+  const [blocked, setBlocked] = useState<{ store: WindowManagerStore; id: string } | null>(null);
+  const blockedHere = blocked?.store === store && blocked.id === id;
+  // Only a blocked root watches for the id to come free; for any other it never changes.
+  const free = useStoreSelector(
+    store,
+    useCallback(
+      (state: WindowManagerState) => blockedHere && getWindow(state, id) === undefined,
+      [blockedHere, id],
+    ),
+  );
+  if (blockedHere && free) setBlocked(null);
+  const onDuplicate = useCallback(() => setBlocked({ store, id }), [store, id]);
+  if (blockedHere && !free) return null;
+  return <WindowRootBody {...props} onDuplicate={onDuplicate} />;
+}
+
+function WindowRootBody({
   id,
   title,
   open,
@@ -75,12 +172,17 @@ export function WindowRoot({
   closeOnEscape = false,
   keepMounted = false,
   forgetOnUnmount = false,
+  initialFocus = true,
+  finalFocus = true,
   onRectChange,
   onRectChangeEnd,
   onStageChange,
   children,
-}: WindowRootProps) {
+  onDuplicate,
+}: WindowRootProps & { onDuplicate: () => void }) {
   const { store } = useManagerContext("Window.Root");
+  /** Whether this root registered the id. A root that found it taken acts on nothing. */
+  const owner = useRef(false);
 
   // Limits, pin, title and snap: configured by value after registration, and given to
   // `register` as they are at that moment so the first rectangle already respects them.
@@ -132,10 +234,19 @@ export function WindowRoot({
     // The store would overwrite silently or throw its own message; a window id is the one
     // thing two roots must not share, so say so in terms of the component.
     if (getWindow(store.getSnapshot(), id) !== undefined) {
-      throw new Error(
-        `Two <Window.Root> components use the id "${id}". Window ids must be unique within one manager.`,
-      );
+      const message = duplicateMessage(id);
+      if (isDevelopment()) throw new Error(message);
+      // A production page keeps working: the window that has the id stays, this root waits.
+      const ids = reported.get(store) ?? new Set<string>();
+      reported.set(store, ids);
+      if (!ids.has(id)) {
+        ids.add(id);
+        console.error(`${LOG_PREFIX} ${message}`);
+      }
+      onDuplicate();
+      return;
     }
+    owner.current = true;
     const current = latest.current;
     applied.current = current.settings;
     const unregister = store.register({
@@ -152,6 +263,7 @@ export function WindowRoot({
       if (win?.open === true && win.stage !== "minimized") store.activate(id);
     }
     return () => {
+      owner.current = false;
       released.current = {
         store,
         id,
@@ -166,12 +278,12 @@ export function WindowRoot({
         queueMicrotask(() => store.forget(id));
       }
     };
-  }, [store, id]);
+  }, [store, id, onDuplicate]);
 
   // Later prop changes reach the store through `configure`, compared by value so an inline
   // object does not reconfigure on every render.
   useEffect(() => {
-    if (applied.current === settings) return;
+    if (!owner.current || applied.current === settings) return;
     applied.current = settings;
     // A key that is undefined would leave the setting as it is; null clears it, so that taking
     // a prop away takes its limit away.
@@ -189,7 +301,7 @@ export function WindowRoot({
   // when the store may have remembered a different value.
   useEffect(() => {
     const win = getWindow(store.getSnapshot(), id);
-    if (open === undefined || win === undefined || win.open === open) return;
+    if (!owner.current || open === undefined || win === undefined || win.open === open) return;
     if (open) store.open(id);
     else store.close(id);
   }, [store, id, open]);
@@ -197,6 +309,8 @@ export function WindowRoot({
   // Watches the store for what the parent wants to hear about. Subscribing here (not through
   // render state) keeps a rectangle change from re-rendering the window's content.
   useEffect(() => {
+    // Another root's window, for the moment before this one renders nothing.
+    if (!owner.current) return;
     const read = (): Seen | null => {
       const win = getWindow(store.getSnapshot(), id);
       return win === undefined
@@ -246,7 +360,12 @@ export function WindowRoot({
   }, [store, id]);
 
   const [titleId, setTitleId] = useState<string | undefined>(undefined);
-  const { requestOpener } = useWindowFocus(id);
+  // Read by the focus rules when they apply; a new value never re-renders or re-subscribes.
+  const focusProps = useRef<FocusProps>({ initialFocus, finalFocus });
+  useIsomorphicLayoutEffect(() => {
+    focusProps.current = { initialFocus, finalFocus };
+  });
+  const { requestOpener, focusAfterGesture } = useWindowFocus(id, focusProps, owner);
 
   const requestOpen = useCallback(
     (next: boolean) => {
@@ -258,6 +377,10 @@ export function WindowRoot({
         else store.close(id);
       } else if (next !== callbacks.open) {
         callbacks.onOpenChange?.(next);
+      } else if (next) {
+        // Already open by the parent's word: bringing it back from minimized and forward does
+        // not change `open`, so it is not the parent's to decide.
+        store.open(id);
       }
     },
     [store, id, requestOpener],
@@ -271,10 +394,22 @@ export function WindowRoot({
       closeOnEscape,
       keepMounted,
       titleId,
+      title,
       setTitleId,
       requestOpen,
+      focusAfterGesture,
     }),
-    [id, draggable, resizable, closeOnEscape, keepMounted, titleId, requestOpen],
+    [
+      id,
+      draggable,
+      resizable,
+      closeOnEscape,
+      keepMounted,
+      titleId,
+      title,
+      requestOpen,
+      focusAfterGesture,
+    ],
   );
 
   return <WindowContext.Provider value={value}>{children}</WindowContext.Provider>;

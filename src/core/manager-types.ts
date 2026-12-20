@@ -265,7 +265,11 @@ export type WindowManagerStore = {
   open(id: string): void;
   /** Closes a window and ends its gesture. Its stage is kept for the next `open`. */
   close(id: string): void;
-  /** Closes an open window, opens a closed one; see `open` and `close`. */
+  /**
+   * Closes a window that is shown (open and not minimized). Opens any other: a closed one, and
+   * an open, minimized one, which comes back out of minimized and is focused. See `open` and
+   * `close`.
+   */
   toggle(id: string): void;
   /** Raises a window within its band and focuses it. Ignored for a closed or minimized window. */
   activate(id: string): void;

@@ -10,21 +10,44 @@ import {
   type SnapOptions,
   type WindowManagerStore,
 } from "../../core";
-import { ManagerContext, type ManagerContextValue } from "../context";
+import { ManagerContext, type ActivationCause, type ManagerContextValue } from "../context";
 import { DEFAULT_LABELS, type Labels } from "../labels";
 import { Announcer, useAnnouncer } from "./Announcer";
-import { isDevelopment } from "../isDevelopment";
+import { isDevelopment, warnOnce } from "../isDevelopment";
 import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
+import { useStableValue } from "../useStableValue";
 import { createLayoutSync, type PersistOptions } from "./layoutSync";
 
 export type WindowManagerRootProps = {
-  /** A store created outside; the option props below are then ignored. */
+  /**
+   * A store created outside (`createWindowManager`), for code outside the tree that moves
+   * windows. It keeps its own options: `keepInBounds`, `grabArea`, `snap` and `cascadeOffset`
+   * are then ignored (development warns). Default: the root creates one from those props.
+   */
   manager?: WindowManagerStore;
+  /**
+   * `"full"` keeps every window inside the surface. `"titlebar"` lets a window leave it as long
+   * as its grab area stays on the surface, so it can be dragged back. Default `"full"`.
+   */
   keepInBounds?: KeepInBounds;
+  /**
+   * The part of a window, from its top-left corner, that stays reachable in `"titlebar"` mode.
+   * Default 64 by 32.
+   */
   grabArea?: Size;
+  /**
+   * Snapping for all windows; each key left out keeps its default. Default: off (no edges, no
+   * grid, no other windows, no zones; threshold 12 px).
+   */
   snap?: Partial<SnapOptions>;
+  /** The step, in pixels, of the cascade that places windows with no position. Default 32. */
   cascadeOffset?: number;
-  /** Where windows start, unless a saved layout (`persist`) or `layout` says otherwise. Read once, at mount. */
+  /**
+   * Where windows start, unless a saved layout (`persist`) or `layout` says otherwise. It is a
+   * first-mount value: read when the store is first shown by a root, and not again when the root
+   * mounts again with a store passed through `manager`, which keeps what it holds. A later change
+   * of the prop does nothing (except when `persist.key` moves to an entry that holds nothing).
+   */
   defaultLayout?: Layout;
   /**
    * Places the windows whenever its content changes (a new object with the same content does
@@ -44,32 +67,26 @@ export type WindowManagerRootProps = {
    * `localStorage` by default; `version` (default 1) discards a layout saved under another one.
    * Storage that fails is ignored. Entries of windows that never mount again stay saved: call
    * `forget(id)` on the store (`useWindowManager()`) to drop one.
+   *
+   * A new `key` or `storage` while mounted (a workspace switch, a user who logs in) moves to that
+   * entry: the old one is brought up to date first, then the new one is read and applied, or
+   * `defaultLayout` when it holds nothing. A controlled `layout` still wins over what it holds.
    */
   persist?: PersistOptions;
-  /** The key that moves focus to the next window (Shift reverses); `false` turns it off. */
+  /**
+   * The key that moves focus to the next window (Shift reverses), as `KeyboardEvent.key` names
+   * it; `false` turns it off. Default `"F6"`.
+   */
   cycleKey?: string | false;
+  /**
+   * Every text the library shows or announces, for translation: button names, the title bar's
+   * help, and what is announced after a keyboard move, resize or stage change. Each key left out
+   * keeps its English default.
+   */
   labels?: Partial<Labels>;
+  /** The surface (`WindowManager.Boundary` or `Viewport`), the windows, and anything else. */
   children?: ReactNode;
 };
-
-function shallowEqual(a: object | undefined, b: object | undefined): boolean {
-  if (a === b) return true;
-  if (a === undefined || b === undefined) return false;
-  const left = Object.entries(a);
-  if (left.length !== Object.keys(b).length) return false;
-  return left.every(([key, value]) => Object.is(value, (b as Record<string, unknown>)[key]));
-}
-
-/**
- * Returns the previous value while the new one is equal by content, so an inline object prop
- * does not look like a change on every render.
- */
-function useStableObject<T extends object>(value: T | undefined): T | undefined {
-  const [stable, setStable] = useState(value);
-  if (shallowEqual(stable, value)) return stable;
-  setStable(value);
-  return value;
-}
 
 /**
  * Function labels as stable wrappers that call the latest function the consumer passed, so an
@@ -81,10 +98,11 @@ function createLabelWrappers(initial: Partial<Labels> | undefined) {
   // Starts as the first render's labels, so a part that calls a label function while that
   // render is still happening already gets the consumer's text.
   let latest = initial;
-  const wrappers: Pick<Labels, "snap" | "moved" | "resized"> = {
+  const wrappers: Pick<Labels, "snap" | "moved" | "resized" | "snapped"> = {
     snap: (zone) => (latest?.snap ?? DEFAULT_LABELS.snap)(zone),
     moved: (rect) => (latest?.moved ?? DEFAULT_LABELS.moved)(rect),
     resized: (rect) => (latest?.resized ?? DEFAULT_LABELS.resized)(rect),
+    snapped: (zone) => (latest?.snapped ?? DEFAULT_LABELS.snapped)(zone),
   };
   return {
     wrappers,
@@ -108,8 +126,9 @@ export function WindowManagerRoot({
   labels: labelsProp,
   children,
 }: WindowManagerRootProps) {
-  const grabArea = useStableObject(grabAreaProp);
-  const snap = useStableObject(snapProp);
+  // An inline object prop is not a change while its content is the same.
+  const grabArea = useStableValue(grabAreaProp);
+  const snap = useStableValue(snapProp);
 
   // Creating a store is pure, so this is safe on the server. One is always made so that
   // `manager` can come and go without a conditional hook.
@@ -147,6 +166,20 @@ export function WindowManagerRoot({
 
   // Layout: controlled, saved and reported. See `layoutSync`; it runs in effects only.
   const [sync] = useState(createLayoutSync);
+
+  // A store passed in keeps its own options, so these props would do nothing without a word.
+  useEffect(() => {
+    if (manager === undefined) return;
+    const ignored = Object.entries({ keepInBounds, grabArea, snap, cascadeOffset })
+      .filter(([, value]) => value !== undefined)
+      .map(([optionName]) => optionName);
+    if (ignored.length === 0) return;
+    warnOnce(
+      sync,
+      "options-with-manager",
+      `${ignored.join(", ")} on <WindowManager.Root> ${ignored.length === 1 ? "is" : "are"} ignored: the store passed through manager keeps its own options. Give them to createWindowManager(), or call setOptions() on the store.`,
+    );
+  }, [manager, keepInBounds, grabArea, snap, cascadeOffset, sync]);
   const layoutText = useMemo(
     () => (layout === undefined ? undefined : JSON.stringify(layout)),
     [layout],
@@ -158,6 +191,13 @@ export function WindowManagerRoot({
   // the effects of the windows below it, which have registered by then; windows that register
   // later take their entry from the store.
   useIsomorphicLayoutEffect(() => sync.attach(store), [sync, store]);
+  const persistKey = persist?.key;
+  const persistStorage = persist?.storage;
+  // After `attach`, which reads the entry it starts with; before `applyProp`, so that a
+  // controlled layout of the same commit is applied over whatever the new entry held.
+  useIsomorphicLayoutEffect(() => {
+    sync.retarget();
+  }, [sync, store, persistKey, persistStorage]);
   useIsomorphicLayoutEffect(() => {
     sync.applyProp();
   }, [sync, store, layoutText]);
@@ -187,7 +227,15 @@ export function WindowManagerRoot({
 
   const [frames] = useState(() => new Map<string, HTMLElement>());
   const [openerHints] = useState(() => new Map<string, HTMLElement>());
-  const [presses] = useState(() => new Set<string>());
+  const [activations] = useState(() => new Map<string, ActivationCause>());
+  // Set by the last layout effect of the first commit: those of the windows below run first.
+  const mounted = useRef(false);
+  useIsomorphicLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [labelWrappers] = useState(() => createLabelWrappers(labelsProp));
   const { wrappers } = labelWrappers;
   useIsomorphicLayoutEffect(() => {
@@ -198,9 +246,22 @@ export function WindowManagerRoot({
   const maximize = labelsProp?.maximize ?? DEFAULT_LABELS.maximize;
   const restore = labelsProp?.restore ?? DEFAULT_LABELS.restore;
   const titleBarHelp = labelsProp?.titleBarHelp ?? DEFAULT_LABELS.titleBarHelp;
+  const maximized = labelsProp?.maximized ?? DEFAULT_LABELS.maximized;
+  const restored = labelsProp?.restored ?? DEFAULT_LABELS.restored;
+  const minimized = labelsProp?.minimized ?? DEFAULT_LABELS.minimized;
   const labels = useMemo<Labels>(
-    () => ({ close, minimize, maximize, restore, titleBarHelp, ...wrappers }),
-    [close, minimize, maximize, restore, titleBarHelp, wrappers],
+    () => ({
+      close,
+      minimize,
+      maximize,
+      restore,
+      titleBarHelp,
+      maximized,
+      restored,
+      minimized,
+      ...wrappers,
+    }),
+    [close, minimize, maximize, restore, titleBarHelp, maximized, restored, minimized, wrappers],
   );
 
   const idPrefix = useId();
@@ -215,7 +276,8 @@ export function WindowManagerRoot({
       setSurface,
       frames,
       openerHints,
-      presses,
+      activations,
+      mounted,
       announce,
       helpId,
       idPrefix,
@@ -228,7 +290,7 @@ export function WindowManagerRoot({
       setSurface,
       frames,
       openerHints,
-      presses,
+      activations,
       announce,
       helpId,
       idPrefix,
