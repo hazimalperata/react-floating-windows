@@ -1,0 +1,45 @@
+---
+interface Props {
+  title: string;
+  description: string;
+  path: string;
+  image?: string;
+}
+
+const { title, description, path, image = "og.png" } = Astro.props;
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const canonical = new URL(`${base}/${path}`.replace(/\/+/g, "/"), Astro.site);
+const imageUrl = new URL(`${base}/${image}`, Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="react-floating-windows" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={imageUrl} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={imageUrl} />
+    <script>
+      // The motion gate sets `data-motion` on the root element, which the styles depend on. The
+      // module script runs before the page is first painted.
+      import { syncMotionAttribute } from "../landing/useMotionEnabled";
+      syncMotionAttribute();
+    </script>
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

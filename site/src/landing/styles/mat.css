@@ -1,0 +1,349 @@
+/* Play mats: a library Boundary with a coloured floor, plus what lives on the floor. */
+.mat-wrap {
+  position: relative;
+}
+
+.mat {
+  --floor: var(--paper);
+  height: 520px;
+  background: var(--floor);
+  border: var(--line);
+  border-radius: 24px;
+  box-shadow: 8px 8px 0 var(--ink);
+  overflow: hidden;
+}
+
+.mat--hero {
+  height: 560px;
+}
+
+.mat--short {
+  height: 440px;
+}
+
+.mat[data-floor="yellow"] {
+  --floor: var(--yellow);
+}
+
+.mat[data-floor="blue"] {
+  --floor: var(--blue);
+}
+
+.mat[data-floor="red"] {
+  --floor: var(--red);
+}
+
+.mat[data-floor="paper"] {
+  --floor: #efe7d2;
+}
+
+.mat-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+  margin-top: 26px;
+}
+
+.honest-throw {
+  flex: 1 1 320px;
+  max-width: 62ch;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+/* Where a dropped window will land: a yellow fill with an ink dashed outline. */
+.snap-preview {
+  background: var(--yellow);
+  border: 3px dashed var(--ink);
+  border-radius: 16px;
+  opacity: 0.92;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="on"] .snap-preview {
+    animation: preview-in 140ms ease-out;
+  }
+}
+
+@keyframes preview-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Hero floor */
+.shape {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.shape__art {
+  width: 100%;
+  height: 100%;
+  border: var(--line);
+}
+
+.shape__art--circle {
+  border-radius: 50%;
+}
+
+.shape__art--square {
+  border-radius: 18%;
+}
+
+.shape__art--ring {
+  border-radius: 50%;
+  background: transparent !important;
+  border-width: 14px;
+}
+
+.shape__art--half {
+  border-radius: 999px 999px 0 0;
+  border-bottom-width: 0;
+}
+
+.shape__art[data-color="blue"] {
+  background: var(--blue);
+}
+
+.shape__art[data-color="red"] {
+  background: var(--red);
+}
+
+.shape__art[data-color="paper"] {
+  background: var(--paper);
+  border-color: var(--ink);
+}
+
+.shape__art[data-color="ink"] {
+  background: var(--ink);
+}
+
+.floor-dots {
+  position: absolute;
+  top: 22px;
+  right: 24px;
+  width: 132px;
+  height: 100px;
+  background: radial-gradient(circle, var(--ink) 3.5px, transparent 4px) 0 0 / 22px 22px;
+  pointer-events: none;
+}
+
+.floor-quarter {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 190px;
+  height: 190px;
+  background: var(--red);
+  border-top: var(--line);
+  border-left: var(--line);
+  border-top-left-radius: 100%;
+  pointer-events: none;
+}
+
+.hero__mat {
+  position: relative;
+}
+
+/* "Throw one." */
+.cue {
+  position: absolute;
+  left: 96px;
+  top: 360px;
+  z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  color: var(--ink);
+  pointer-events: none;
+}
+
+.cue svg {
+  margin-top: -52px;
+  transform: scaleY(-1) rotate(0deg);
+}
+
+.cue__label {
+  padding: 10px 20px;
+  font: 800 22px/1 var(--display);
+  letter-spacing: -0.03em;
+  color: var(--paper);
+  background: var(--ink);
+  border-radius: 999px;
+  transform: rotate(-4deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="on"] .cue {
+    animation: cue-in 420ms 400ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  }
+}
+
+@keyframes cue-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) rotate(-6deg);
+  }
+}
+
+/* Snap targets */
+.target {
+  position: absolute;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  color: var(--paper);
+  font: 700 12px/1.1 var(--display);
+  letter-spacing: -0.01em;
+  background: rgb(250 246 236 / 0.05);
+  border: 3px dashed var(--paper);
+  pointer-events: none;
+}
+
+.target[data-zone="left"] .target__label,
+.target[data-zone$="-left"] .target__label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.target[data-zone="right"] .target__label,
+.target[data-zone$="-right"] .target__label {
+  writing-mode: vertical-rl;
+}
+
+.target[data-zone="maximize"] {
+  border-top-style: dashed;
+}
+
+.target[data-found] {
+  color: var(--ink);
+  background: var(--green);
+  border: 3px solid var(--ink);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="on"] .target[data-flash] {
+    animation: target-flash 700ms ease-out;
+  }
+}
+
+@keyframes target-flash {
+  0% {
+    background: var(--paper);
+  }
+  35% {
+    background: var(--green);
+    filter: brightness(1.25);
+  }
+}
+
+.sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--green);
+  clip-path: circle(0 at var(--sweep-x, 50%) var(--sweep-y, 50%));
+  pointer-events: none;
+}
+
+.sweep[data-on] {
+  clip-path: circle(160% at var(--sweep-x, 50%) var(--sweep-y, 50%));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="on"] .sweep[data-on] {
+    transition: clip-path 500ms cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+}
+
+.score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+  margin-top: 26px;
+}
+
+.score__count {
+  margin: 0;
+  padding: 8px 22px;
+  font: 700 16px/1.2 var(--display);
+  background: var(--paper);
+  border: var(--line);
+  border-radius: 999px;
+}
+
+.score__num {
+  display: inline-block;
+  min-width: 3ch;
+  color: var(--blue);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="on"] .score__num {
+    animation: tick 200ms ease-out;
+  }
+}
+
+@keyframes tick {
+  from {
+    opacity: 0;
+    transform: translateY(60%);
+  }
+}
+
+.score__done {
+  flex: 1 1 200px;
+  margin: 0;
+  font-weight: 700;
+  visibility: hidden;
+}
+
+.score__done[data-show] {
+  visibility: visible;
+}
+
+@media (max-width: 700px) {
+  .mat,
+  .mat--hero,
+  .mat--short {
+    height: 420px;
+    border-radius: 20px;
+    box-shadow: 6px 6px 0 var(--ink);
+  }
+
+  .cue {
+    left: 22px;
+    top: 184px;
+  }
+
+  .cue__label {
+    font-size: 18px;
+  }
+
+  .cue svg {
+    width: 36px;
+    height: 36px;
+    margin-top: -26px;
+  }
+
+  .floor-dots {
+    width: 88px;
+    height: 66px;
+    background-size: 22px 22px;
+  }
+
+  .floor-quarter {
+    width: 110px;
+    height: 110px;
+  }
+
+  .target {
+    font-size: 10px;
+  }
+}

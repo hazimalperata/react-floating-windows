@@ -28,6 +28,7 @@
   // stylesheet and the package by its name, which the library source must not be able to do.
   "exclude": [
     "tests/next",
+    "site",
     "tests/react/examples.test.tsx",
     "tests/ssr/examples.test.tsx",
     "node_modules",
