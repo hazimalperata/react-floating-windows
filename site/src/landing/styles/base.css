@@ -20,6 +20,7 @@
 .topbar__name {
   display: inline-flex;
   align-items: center;
+  min-height: 24px;
   gap: 10px;
   font: 700 14px/1 var(--display);
   letter-spacing: -0.01em;
@@ -346,5 +347,24 @@
 
   .copy-pill__state {
     display: none;
+  }
+}
+
+/* Narrower phones: smaller pills so the row still fits. Below 340 px nothing could be made small
+   enough to stay readable and tappable, so the row may take a second line instead of scrolling. */
+@media (max-width: 380px) {
+  .topbar__links {
+    gap: 4px;
+  }
+
+  .topbar__links a {
+    padding: 7px 6px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 340px) {
+  .topbar__links {
+    flex-wrap: wrap;
   }
 }

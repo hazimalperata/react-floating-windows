@@ -391,33 +391,46 @@ test("both top bars list the same links in the same order, then the search butto
   ).toHaveAttribute("href", `${BASE_PATH}examples/`);
 });
 
-for (const path of ["", "docs/", "docs/parts/", "examples/", "nothing-lives-here/"]) {
-  test(`the top bar at 390 px takes at most two rows (${path || "landing"})`, async ({
-    browser,
-    baseURL,
-  }) => {
-    const context = await browser.newContext({
-      viewport: { width: 390, height: 844 },
-      hasTouch: true,
-      isMobile: true,
-    });
-    const page = await context.newPage();
-    await page.goto(`${baseURL}${path}`, { waitUntil: "load" });
-    const bar = page.getByRole("navigation", { name: "Project" });
-    const rows = await bar
-      .locator("a, button")
-      .evaluateAll(
-        (items) => new Set(items.map((item) => Math.round(item.getBoundingClientRect().top))).size,
+// 320 px is the narrowest width the site must hold without scrolling sideways. Down to 360 the bar
+// is the name and one row; at 320 a third row is allowed, sideways scrolling never is.
+for (const width of [320, 360, 375, 390]) {
+  for (const path of ["", "docs/", "docs/parts/", "examples/", "nothing-lives-here/"]) {
+    test(`the top bar at ${width} px stays inside the screen (${path || "landing"})`, async ({
+      browser,
+      baseURL,
+    }) => {
+      const context = await browser.newContext({
+        viewport: { width, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      });
+      const page = await context.newPage();
+      await page.goto(`${baseURL}${path}`, { waitUntil: "load" });
+      const bar = page.getByRole("navigation", { name: "Project" });
+      const boxes = await bar.locator("a, button, .topbar__name").evaluateAll((items) =>
+        items.map((item) => {
+          const box = item.getBoundingClientRect();
+          return { top: Math.round(box.top), right: box.right, height: box.height };
+        }),
       );
-    // The name is the first row, the links and the search button the second.
-    expect(rows).toBeLessThanOrEqual(2);
-    const widths = await page.evaluate(() => ({
-      scroll: document.documentElement.scrollWidth,
-      client: document.documentElement.clientWidth,
-    }));
-    expect(widths.scroll).toBeLessThanOrEqual(widths.client);
-    await context.close();
-  });
+      // Items of one row differ by a pixel or two in height; a new row starts a whole item lower.
+      const tops = boxes.map((box) => box.top).sort((x, y) => x - y);
+      const rows = tops.filter(
+        (top, index) => index === 0 || top - (tops[index - 1] ?? 0) > 8,
+      ).length;
+      expect(rows).toBeLessThanOrEqual(width >= 360 ? 2 : 3);
+      for (const box of boxes) {
+        expect(box.right).toBeLessThanOrEqual(width);
+        expect(box.height).toBeGreaterThanOrEqual(24);
+      }
+      const widths = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+      }));
+      expect(widths.scroll).toBeLessThanOrEqual(widths.client);
+      await context.close();
+    });
+  }
 }
 
 test("the examples and the 404 page fit a phone", async ({ browser, baseURL }) => {
@@ -484,4 +497,15 @@ test("screenshots of the new pages, to look at", async ({ browser, baseURL }) =>
     });
     await context.close();
   }
+});
+
+test("a scrolling table is named from its own header cells, and is focusable", async ({
+  page,
+  baseURL,
+}) => {
+  await page.goto(`${baseURL}docs/parts/`, { waitUntil: "load" });
+  const card = page.locator(".table-card").first();
+  await expect(card).toHaveAttribute("tabindex", "0");
+  await expect(card).toHaveAttribute("aria-label", /^Table: Part, /);
+  await expect(card).not.toHaveAttribute("role", "region");
 });

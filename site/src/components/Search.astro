@@ -7,7 +7,7 @@ const base = import.meta.env.BASE_URL;
 ---
 
 <dialog class="search" id="search" aria-labelledby="search-title" data-base={base}>
-  <div class="search__panel" role="search">
+  <div class="search__panel" role="search" aria-label="Documentation search">
     <div class="search__head">
       <h2 class="search__title" id="search-title">
         Search the documentation
@@ -164,7 +164,7 @@ const base = import.meta.env.BASE_URL;
     if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.defaultPrevented || dialog.open) return;
     const target = event.target as HTMLElement;
-    if (target.closest("input, textarea, select, [contenteditable='true']")) return;
+    if (target.isContentEditable || target.closest("input, textarea, select")) return;
     event.preventDefault();
     open("key", document.querySelector<HTMLElement>("[data-search-open]"));
   });
@@ -192,9 +192,16 @@ const base = import.meta.env.BASE_URL;
     dialog.close();
   });
 
-  // A press on the backdrop is a press on the dialog element itself, outside its panel.
+  // A press on the backdrop is a press on the dialog element itself, outside its panel. Both the
+  // press and the release must be there: a text selection dragged out of the field ends on the
+  // backdrop and must not close the dialog.
+  let pressedOnBackdrop = false;
+  dialog.addEventListener("mousedown", (event) => {
+    pressedOnBackdrop = event.target === dialog;
+  });
   dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) dialog.close();
+    if (event.target === dialog && pressedOnBackdrop) dialog.close();
+    pressedOnBackdrop = false;
   });
 
   dialog.addEventListener("close", () => {

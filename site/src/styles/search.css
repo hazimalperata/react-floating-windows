@@ -50,6 +50,12 @@
   }
 }
 
+@media (max-width: 380px) {
+  .search-button {
+    padding: 5px 7px;
+  }
+}
+
 /* The dialog: a paper card with the hard shadow, over a dimmed page. */
 .search {
   width: min(640px, calc(100% - 32px));

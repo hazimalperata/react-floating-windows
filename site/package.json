@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "node scripts/generate-docs.mjs && astro dev --port 4340",
-    "build": "node scripts/generate-docs.mjs && astro build && pagefind --site dist",
+    "build": "node scripts/generate-docs.mjs && astro build && pagefind --site dist && node scripts/trim-pagefind.mjs",
     "generate": "node scripts/generate-docs.mjs",
     "preview": "astro preview --port 4341",
     "typecheck": "astro check",

@@ -1,11 +1,30 @@
 ---
 // A table is wider than a phone: it scrolls sideways inside its own outlined card, and the card
-// can be focused so the keyboard can scroll it. It is a group, not a region: a page of tables
-// would otherwise list as many landmarks, all with the same name.
+// can be focused so the keyboard can scroll it. A focusable scroller needs a name, and a name that
+// is the same for every table says nothing, so each is named from its own header cells. It is a
+// group, not a region: a page of tables would otherwise list as many landmarks.
+const html = await Astro.slots.render("default");
+
+const decode = (text: string) =>
+  text
+    .replace(/<[^>]*>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const headers = [...html.matchAll(/<th[\s>][\s\S]*?<\/th>/g)]
+  .map((match) => decode(match[0]))
+  .filter((text) => text !== "");
+const name = headers.length > 0 ? `Table: ${headers.join(", ")}` : undefined;
 ---
 
-<div class="table-card" role="group" aria-label="Scrollable table" tabindex="0">
+<div class="table-card" role={name ? "group" : undefined} aria-label={name} tabindex="0">
   <table>
-    <slot />
+    <Fragment set:html={html} />
   </table>
 </div>
