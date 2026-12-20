@@ -19,6 +19,7 @@ import {
   type Size,
   type SnapOptions,
   type SnapZone,
+  type ZoneSplit,
 } from "../../src/core/types";
 
 // A seeded random walk over the store's public API. After every action it checks what must
@@ -280,6 +281,18 @@ actions:\n${lines}`);
         },
       ],
       [0.03, () => `restore ${id1((id) => m.restore(id))}`],
+      [
+        0.03,
+        () => {
+          const values = [0.3, 0.5, 0.62, 0, 1, -0.2, 1.5, NaN, undefined];
+          const patch: Partial<ZoneSplit> = {};
+          for (const key of ["x", "left", "right"] as const) {
+            if (chance(0.5)) patch[key] = pick(values);
+          }
+          m.setZoneSplit(patch);
+          return `setZoneSplit ${JSON.stringify(patch)}`;
+        },
+      ],
       [0.03, () => `reveal ${id1((id) => m.reveal(id))}`],
       [
         0.03,
@@ -532,6 +545,12 @@ actions:\n${lines}`);
       handle = null;
     }
 
+    for (const line of ["x", "left", "right"] as const) {
+      const at = s.zoneSplit[line];
+      if (!Number.isFinite(at) || at <= 0 || at >= 1)
+        fail("a zone line outside the surface", s.zoneSplit);
+    }
+
     for (const id of s.ids) {
       const w = s.windows[id];
       if (w === undefined) continue;
@@ -563,7 +582,8 @@ actions:\n${lines}`);
         fail("a maximized window does not fill the bounds", { id, w, bounds: s.bounds });
       }
       if (w.stage === "snapped" && w.zone !== null) {
-        if (!isDeepStrictEqual(w.rect, zoneRect(w.zone, s.bounds))) fail("snapped off its zone", w);
+        if (!isDeepStrictEqual(w.rect, zoneRect(w.zone, s.bounds, s.zoneSplit)))
+          fail("snapped off its zone", w);
       }
       const l = limits.get(id);
       if (w.stage !== "normal" || l === undefined) continue;

@@ -1,12 +1,7 @@
 import { forwardRef, type CSSProperties, type Ref } from "react";
 import { createPortal } from "react-dom";
-import {
-  zoneRect,
-  type DropTarget,
-  type Rect,
-  type Size,
-  type WindowManagerState,
-} from "../../core";
+import { type DropTarget, type Rect, type WindowManagerState } from "../../core";
+import { landingRect } from "../../core/transitions";
 import { useManagerContext } from "../context";
 import { useRenderElement, type PartProps } from "../render";
 import { useStoreSelector } from "../useStoreSelector";
@@ -14,7 +9,7 @@ import { useStoreSelector } from "../useStoreSelector";
 export type SnapPreviewState = { zone: DropTarget };
 export type SnapPreviewProps = PartProps<SnapPreviewState>;
 
-type Selection = { zone: DropTarget; bounds: Size; z: number } | null;
+type Selection = { zone: DropTarget; rect: Rect; z: number } | null;
 
 /**
  * Frames sit on the even stacking values (2, 4, ...), so the odd one under the dragged window's
@@ -29,25 +24,27 @@ function select(state: WindowManagerState): Selection {
   if (gesture === null || gesture.dropTarget === null) return null;
   const at = state.order.indexOf(gesture.id);
   if (at < 0) return null;
-  return { zone: gesture.dropTarget, bounds: state.bounds, z: previewZ(at + 1) };
+  const { dropTarget: zone } = gesture;
+  // The landing rectangle, not the zone's: a window that enters a zone can reset a line first.
+  const rect =
+    zone === "maximize"
+      ? { x: 0, y: 0, width: state.bounds.width, height: state.bounds.height }
+      : landingRect(state, gesture.id, zone);
+  return { zone, rect, z: previewZ(at + 1) };
 }
 
-// `bounds` is a new object whenever the surface is resized, and a resize mid-drag is rare; what
-// matters is that a drop target that stays the same costs no render.
+// `rect` is a new object on every call; what matters is that a drop target that stays the same
+// costs no render.
 function same(a: Selection, b: Selection): boolean {
   if (a === null || b === null) return a === b;
   return (
     a.zone === b.zone &&
     a.z === b.z &&
-    a.bounds.width === b.bounds.width &&
-    a.bounds.height === b.bounds.height
+    a.rect.x === b.rect.x &&
+    a.rect.y === b.rect.y &&
+    a.rect.width === b.rect.width &&
+    a.rect.height === b.rect.height
   );
-}
-
-function rectOf(zone: DropTarget, bounds: Size): Rect {
-  return zone === "maximize"
-    ? { x: 0, y: 0, width: bounds.width, height: bounds.height }
-    : zoneRect(zone, bounds);
 }
 
 function PreviewBody({
@@ -59,8 +56,7 @@ function PreviewBody({
   forwardedRef: Ref<HTMLElement>;
   selection: NonNullable<Selection>;
 }) {
-  const { zone, bounds, z } = selection;
-  const rect = rectOf(zone, bounds);
+  const { zone, rect, z } = selection;
   // One element whose box changes with the zone, so a consumer's transition on these properties
   // animates between zones; the library fixes where it is, never how it moves.
   const lockedStyle: CSSProperties = {

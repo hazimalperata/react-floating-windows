@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { dropTargetAt, zoneRect } from "../../src/core/geometry/zones";
-import type { DropTarget, Point, Rect, Size, SnapZone } from "../../src/core/types";
+import { normalizeLimits } from "../../src/core/geometry/clamp";
+import {
+  dropTargetAt,
+  lineRange,
+  placeLine,
+  zoneLines,
+  zoneRect,
+  type ZoneHolder,
+} from "../../src/core/geometry/zones";
+import {
+  DEFAULT_ZONE_SPLIT,
+  type DropTarget,
+  type Point,
+  type Rect,
+  type Size,
+  type SnapZone,
+} from "../../src/core/types";
 
 const B: Size = { width: 800, height: 600 };
 
@@ -43,6 +58,154 @@ describe("zoneRect", () => {
   ];
 
   it.each(cases)("%s in %o", (zone, bounds, expected) => {
-    expect(zoneRect(zone, bounds)).toEqual(expected);
+    expect(zoneRect(zone, bounds, DEFAULT_ZONE_SPLIT)).toEqual(expected);
+  });
+
+  const W: Size = { width: 1000, height: 600 };
+  const r = (x: number, y: number, width: number, height: number): Rect => ({
+    x,
+    y,
+    width,
+    height,
+  });
+
+  it("cuts the halves at the vertical line", () => {
+    const split = { x: 0.6, left: 0.5, right: 0.5 };
+    expect(zoneRect("left", W, split)).toEqual(r(0, 0, 600, 600));
+    expect(zoneRect("right", W, split)).toEqual(r(600, 0, 400, 600));
+  });
+
+  it("cuts each side's quarters at that side's line", () => {
+    const split = { x: 0.6, left: 0.25, right: 0.7 };
+    expect(zoneRect("top-left", W, split)).toEqual(r(0, 0, 600, 150));
+    expect(zoneRect("bottom-left", W, split)).toEqual(r(0, 150, 600, 450));
+    expect(zoneRect("top-right", W, split)).toEqual(r(600, 0, 400, 420));
+    expect(zoneRect("bottom-right", W, split)).toEqual(r(600, 420, 400, 180));
+  });
+
+  it("rounds the line down and gives the odd pixel to the right", () => {
+    const split = { x: 0.3, left: 0.5, right: 0.5 };
+    const odd = { width: 801, height: 601 };
+    expect(zoneRect("left", odd, split)).toEqual(r(0, 0, 240, 601));
+    expect(zoneRect("right", odd, split)).toEqual(r(240, 0, 561, 601));
+  });
+
+  it.each([799, 800, 801])("leaves no gap between the halves of %i pixels", (width) => {
+    for (const x of [0.3, 0.5, 0.61]) {
+      const split = { x, left: 0.5, right: 0.5 };
+      const left = zoneRect("left", { width, height: 600 }, split);
+      const right = zoneRect("right", { width, height: 600 }, split);
+      expect(left.width + right.width).toBe(width);
+      expect(right.x).toBe(left.width);
+    }
+  });
+
+  it.each([599, 600, 601])("leaves no gap between the quarters of %i pixels", (height) => {
+    for (const left of [0.3, 0.5, 0.61]) {
+      const split = { x: 0.5, left, right: 0.5 };
+      const top = zoneRect("top-left", { width: 800, height }, split);
+      const bottom = zoneRect("bottom-left", { width: 800, height }, split);
+      expect(top.height + bottom.height).toBe(height);
+      expect(bottom.y).toBe(top.height);
+    }
+  });
+});
+
+describe("zoneLines", () => {
+  it.each([
+    ["left", ["x"]],
+    ["right", ["x"]],
+    ["top-left", ["x", "left"]],
+    ["bottom-left", ["x", "left"]],
+    ["top-right", ["x", "right"]],
+    ["bottom-right", ["x", "right"]],
+  ] as const)("%s touches %j", (zone, lines) => {
+    expect(zoneLines(zone)).toEqual(lines);
+  });
+});
+
+describe("lineRange", () => {
+  const W: Size = { width: 1000, height: 600 };
+  const holder = (
+    zone: SnapZone,
+    limits: Parameters<typeof normalizeLimits>[0] = {},
+  ): ZoneHolder => ({
+    id: zone,
+    zone,
+    limits: normalizeLimits(limits),
+  });
+
+  it("intersects what the windows on both sides allow", () => {
+    const holders = [
+      holder("left"),
+      holder("right", {
+        minSize: { width: 200, height: 80 },
+        maxSize: { width: 450, height: 10000 },
+      }),
+    ];
+    // The line stands at 500, below the range, so the range is widened down to it.
+    expect(lineRange("x", W, DEFAULT_ZONE_SPLIT, holders)).toEqual({ lo: 500, hi: 800 });
+    expect(lineRange("x", W, { ...DEFAULT_ZONE_SPLIT, x: 0.6 }, holders)).toEqual({
+      lo: 550,
+      hi: 800,
+    });
+  });
+
+  it("counts a side without a window as one with the default minimum", () => {
+    expect(lineRange("x", W, DEFAULT_ZONE_SPLIT, [holder("left")])).toEqual({ lo: 120, hi: 880 });
+    expect(lineRange("left", W, DEFAULT_ZONE_SPLIT, [])).toEqual({ lo: 80, hi: 520 });
+  });
+
+  it("is null when the limits leave no room", () => {
+    const holders = [
+      holder("left", { minSize: { width: 700, height: 80 } }),
+      holder("right", { minSize: { width: 400, height: 80 } }),
+    ];
+    expect(lineRange("x", W, DEFAULT_ZONE_SPLIT, holders)).toBeNull();
+  });
+
+  it("is widened to the line's current position", () => {
+    const holders = [holder("left", { maxSize: { width: 300, height: 10000 } })];
+    expect(lineRange("x", W, DEFAULT_ZONE_SPLIT, holders)).toEqual({ lo: 120, hi: 500 });
+  });
+
+  it("is null while the surface is not measured", () => {
+    expect(lineRange("x", { width: 0, height: 0 }, DEFAULT_ZONE_SPLIT, [])).toBeNull();
+  });
+});
+
+describe("placeLine", () => {
+  const W: Size = { width: 1000, height: 600 };
+  const both: ZoneHolder[] = (["left", "right"] as const).map((zone) => ({
+    id: zone,
+    zone,
+    limits: normalizeLimits(),
+  }));
+
+  it("places a line inside its range at the fraction itself", () => {
+    expect(placeLine(DEFAULT_ZONE_SPLIT, "x", 0.6, W, both)).toEqual({
+      x: 0.6,
+      left: 0.5,
+      right: 0.5,
+    });
+  });
+
+  it("stops a line at the end of its range", () => {
+    expect(placeLine(DEFAULT_ZONE_SPLIT, "x", 0.95, W, both).x).toBe(0.88);
+  });
+
+  it("returns the same object when nothing changes", () => {
+    expect(placeLine(DEFAULT_ZONE_SPLIT, "x", 0.5, W, both)).toBe(DEFAULT_ZONE_SPLIT);
+    expect(placeLine(DEFAULT_ZONE_SPLIT, "x", 1.5, W, both)).toBe(DEFAULT_ZONE_SPLIT);
+    expect(placeLine(DEFAULT_ZONE_SPLIT, "x", NaN, W, both)).toBe(DEFAULT_ZONE_SPLIT);
+    const tight = both.map((h) => ({
+      ...h,
+      limits: normalizeLimits({ minSize: { width: 700, height: 80 } }),
+    }));
+    expect(placeLine(DEFAULT_ZONE_SPLIT, "x", 0.6, W, tight)).toBe(DEFAULT_ZONE_SPLIT);
+  });
+
+  it("places a horizontal line without holders", () => {
+    expect(placeLine(DEFAULT_ZONE_SPLIT, "left", 0.7, W, []).left).toBe(0.7);
   });
 });

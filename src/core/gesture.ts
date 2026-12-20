@@ -10,8 +10,8 @@ import {
   fitRect,
   getWindow,
   maximizePatch,
+  enterZone,
   patchWindow,
-  snapPatch,
 } from "./transitions";
 import type { DropTarget, Point, Rect, ResizeDirection, SnapOptions } from "./types";
 import { isObject, isSoundRect, mergeSnap } from "./validate";
@@ -222,12 +222,10 @@ export function createGestures(host: GestureHost) {
     const win = getWindow(ended, s.id);
     if (win === undefined) return host.commit(ended);
     // On a torn-off window `win.rect` is the torn rectangle, so the zone remembers that.
-    const landed =
-      s.target === null
-        ? null
-        : s.target === "maximize"
-          ? maximizePatch(win, state.bounds)
-          : snapPatch(win, s.target, state.bounds);
+    if (s.target !== null && s.target !== "maximize") {
+      return host.commit(enterZone(ended, s.id, s.target));
+    }
+    const landed = s.target === null ? null : maximizePatch(win, state.bounds);
     const rect = s.stale ? fitRect({ ...win, rect: s.rect }, host.fit(s.id)) : s.rect;
     host.commit(patchWindow(ended, s.id, landed ?? { rect }));
   }

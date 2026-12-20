@@ -11,6 +11,7 @@ import type {
   SnapOptions,
   SnapZone,
   Stage,
+  ZoneSplit,
 } from "./types";
 
 // Every rectangle, point and size in these types is in CSS pixels, in the coordinates of the
@@ -40,6 +41,11 @@ export type Layout = {
   order: string[];
   /** The focused window, or `null` if it had no entry. Missing in older layouts: read as `null`. */
   activeId: string | null;
+  /**
+   * Where the lines between the snap zones run. Optional so that layouts written by hand and by
+   * earlier builds still type-check; a layout without it puts the lines at the middle.
+   */
+  zoneSplit?: ZoneSplit;
 };
 
 /** What the function returned by `register` accepts. */
@@ -135,6 +141,8 @@ export type WindowManagerState = {
   bounds: Size;
   /** The running drag or resize, or `null`. */
   gesture: GestureState | null;
+  /** Where the lines between the snap zones run; snapped windows fill their zones under them. */
+  zoneSplit: ZoneSplit;
 };
 
 /** Options of `createWindowManager`. An invalid value falls back to its default. */
@@ -351,4 +359,12 @@ export type WindowManagerStore = {
    * maximized or snapped window without a `restoreRect` gets its own rectangle as one.
    */
   setLayout(layout: Layout): void;
+  /**
+   * Moves the lines between the snap zones, and every snapped window with them, also the closed
+   * and minimized ones, which come back in their zone under the new lines. Each key of `patch` is
+   * a fraction of the surface strictly between 0 and 1; one that is not is ignored, and one that
+   * would squeeze a snapped window past its limits stops at them. Does nothing while the surface
+   * is not measured. Ends a running gesture.
+   */
+  setZoneSplit(patch: Partial<ZoneSplit>): void;
 };

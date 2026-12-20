@@ -10,7 +10,7 @@
     "name": "core entry (core/index)",
     "path": "dist/core/index.js",
     "gzip": true,
-    "limit": "10.26 kB"
+    "limit": "11.29 kB"
   },
   {
     "name": "typical app (parts and hooks by name)",

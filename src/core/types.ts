@@ -72,3 +72,23 @@ export const DEFAULT_SNAP: Readonly<SnapOptions> = Object.freeze({
   zones: false,
   threshold: 12,
 });
+
+/**
+ * Where the lines between the snap zones run, as fractions of the surface strictly between 0 and
+ * 1. Every snapped window, the snap preview and the saved layout follow them.
+ */
+export type ZoneSplit = {
+  /** The vertical line between the left and the right zones, as a fraction of the width. */
+  x: number;
+  /** The horizontal line between the two left quarters, as a fraction of the height. */
+  left: number;
+  /** The horizontal line between the two right quarters, as a fraction of the height. */
+  right: number;
+};
+
+/** The zones meet at the middle of the surface until a line is moved. */
+export const DEFAULT_ZONE_SPLIT: Readonly<ZoneSplit> = Object.freeze({
+  x: 0.5,
+  left: 0.5,
+  right: 0.5,
+});

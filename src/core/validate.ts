@@ -7,6 +7,7 @@ import {
   type Size,
   type SnapOptions,
   type SnapZone,
+  type ZoneSplit,
 } from "./types";
 
 // Everything a caller hands the store passes through here first. Callers may be untyped (plain
@@ -116,3 +117,13 @@ export function sameSettings(a: Settings, b: Settings): boolean {
 
 /** Layouts are matched by `===`, which NaN never passes, so only a finite version is kept. */
 export const readLayoutVersion = (value: unknown): number => (isFiniteNumber(value) ? value : 1);
+
+const isFraction = (value: unknown): value is number =>
+  isFiniteNumber(value) && value > 0 && value < 1;
+
+/** The lines of a zone split from outside, or `null`: all three must lie strictly inside the surface. */
+export function readZoneSplit(value: unknown): ZoneSplit | null {
+  if (!isObject(value)) return null;
+  const { x, left, right } = value;
+  return isFraction(x) && isFraction(left) && isFraction(right) ? { x, left, right } : null;
+}

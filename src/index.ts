@@ -35,4 +35,5 @@ export type {
   WindowManagerState,
   WindowManagerStore,
   WindowState,
+  ZoneSplit,
 } from "./core";

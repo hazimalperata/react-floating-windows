@@ -7,6 +7,7 @@ import {
   DEFAULT_MIN_SIZE,
   DEFAULT_SIZE,
   DEFAULT_SNAP,
+  DEFAULT_ZONE_SPLIT,
   getWindow,
   parseLayout,
   type GestureHandle,
@@ -37,6 +38,7 @@ describe("the core entry", () => {
       "DEFAULT_MIN_SIZE",
       "DEFAULT_SIZE",
       "DEFAULT_SNAP",
+      "DEFAULT_ZONE_SPLIT",
       "cascadePosition",
       "clampRect",
       "clampSize",
@@ -61,6 +63,7 @@ describe("the core entry", () => {
     ["DEFAULT_MIN_SIZE", DEFAULT_MIN_SIZE],
     ["DEFAULT_SIZE", DEFAULT_SIZE],
     ["DEFAULT_SNAP", DEFAULT_SNAP],
+    ["DEFAULT_ZONE_SPLIT", DEFAULT_ZONE_SPLIT],
   ])("freezes %s", (_name, value) => {
     expect(Object.isFrozen(value)).toBe(true);
   });

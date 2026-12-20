@@ -1,4 +1,14 @@
-import type { DropTarget, Point, Rect, Size, SnapZone } from "../types";
+import {
+  DEFAULT_MIN_SIZE,
+  type DropTarget,
+  type Point,
+  type Rect,
+  type Size,
+  type SizeLimits,
+  type SnapZone,
+  type ZoneSplit,
+} from "../types";
+import type { Range } from "./clamp";
 
 /**
  * The drop target under the pointer: a half at the left or right edge, a quarter near a corner
@@ -18,16 +28,18 @@ export function dropTargetAt(pointer: Point, bounds: Size, threshold: number): D
   return pointer.y <= threshold ? "maximize" : null;
 }
 
-/** The rectangle of a zone on a surface of `bounds`; halves never leave a gap between them. */
-export function zoneRect(zone: SnapZone, bounds: Size): Rect {
-  // The right and bottom halves take the odd pixel so the two halves never leave a gap.
-  const left = Math.floor(bounds.width / 2);
-  const top = Math.floor(bounds.height / 2);
+/**
+ * The rectangle of a zone on a surface of `bounds`, cut at the lines of `split`. The right and
+ * bottom parts take the odd pixel, so two zones that meet at a line never leave a gap.
+ */
+export function zoneRect(zone: SnapZone, bounds: Size, split: ZoneSplit): Rect {
+  const left = Math.floor(bounds.width * split.x);
   const isRight = zone.endsWith("right");
   const x = isRight ? left : 0;
   const width = isRight ? bounds.width - left : left;
 
   if (zone === "left" || zone === "right") return { x, y: 0, width, height: bounds.height };
+  const top = Math.floor(bounds.height * split[isRight ? "right" : "left"]);
   const isBottom = zone.startsWith("bottom");
   return {
     x,
@@ -35,4 +47,80 @@ export function zoneRect(zone: SnapZone, bounds: Size): Rect {
     width,
     height: isBottom ? bounds.height - top : top,
   };
+}
+
+/** A line between zones: `x` is the vertical one, the others cut one side in two. */
+export type ZoneLine = keyof ZoneSplit;
+
+/** A shown snapped window, which keeps the lines it touches from moving past its limits. */
+export type ZoneHolder = { id: string; zone: SnapZone; limits: SizeLimits };
+
+/** The lines a zone touches. */
+export function zoneLines(zone: SnapZone): readonly ZoneLine[] {
+  if (zone === "left" || zone === "right") return ["x"];
+  return ["x", zone.endsWith("right") ? "right" : "left"];
+}
+
+/** Whether a holder sits before the line (left of `x`, above a horizontal line) or after it. */
+function isBefore(zone: SnapZone, line: ZoneLine): boolean {
+  return line === "x" ? zone.endsWith("left") : zone.startsWith("top");
+}
+
+/**
+ * The pixel positions a line may take on its axis: the intersection of what the limits of the
+ * windows on both sides allow, or `null` while the surface is not measured or the limits leave no
+ * room. A side without a window counts as one with the default minimum. The range always holds
+ * the line's current position, so a line that snapping left outside it can only move towards it.
+ */
+export function lineRange(
+  line: ZoneLine,
+  bounds: Size,
+  split: ZoneSplit,
+  holders: readonly ZoneHolder[],
+): Range | null {
+  if (bounds.width <= 0 || bounds.height <= 0) return null;
+  const axis = line === "x" ? "width" : "height";
+  const length = bounds[axis];
+  let lo = -Infinity;
+  let hi = Infinity;
+  const sides = { before: false, after: false };
+  for (const { zone, limits } of holders) {
+    if (!zoneLines(zone).includes(line)) continue;
+    const min = limits.minSize[axis];
+    const max = limits.maxSize[axis];
+    if (isBefore(zone, line)) {
+      sides.before = true;
+      lo = Math.max(lo, min);
+      hi = Math.min(hi, max);
+    } else {
+      sides.after = true;
+      lo = Math.max(lo, length - max);
+      hi = Math.min(hi, length - min);
+    }
+  }
+  if (!sides.before) lo = Math.max(lo, DEFAULT_MIN_SIZE[axis]);
+  if (!sides.after) hi = Math.min(hi, length - DEFAULT_MIN_SIZE[axis]);
+  if (lo > hi) return null;
+  const now = split[line] * length;
+  return { lo: Math.min(lo, now), hi: Math.max(hi, now) };
+}
+
+/**
+ * `split` with `line` at `fraction`, held inside the range the limits allow. The same object
+ * comes back when nothing would change, also for a fraction that is not between 0 and 1.
+ */
+export function placeLine(
+  split: ZoneSplit,
+  line: ZoneLine,
+  fraction: number,
+  bounds: Size,
+  holders: readonly ZoneHolder[],
+): ZoneSplit {
+  const range = lineRange(line, bounds, split, holders);
+  if (range === null || !Number.isFinite(fraction) || fraction <= 0 || fraction >= 1) return split;
+  const length = line === "x" ? bounds.width : bounds.height;
+  const p = fraction * length;
+  const value = p < range.lo ? range.lo / length : p > range.hi ? range.hi / length : fraction;
+  if (!Number.isFinite(value) || value <= 0 || value >= 1 || value === split[line]) return split;
+  return { ...split, [line]: value };
 }
