@@ -20,9 +20,10 @@ export function Stack() {
           id="stack"
           title="Works with"
           x={phone ? "6%" : "58%"}
-          y={phone ? 56 : 40}
+          y={phone ? 56 : 150}
           w={phone ? "88%" : 330}
           h={phone ? 250 : 250}
+          plate={<Giant word="Fits" copy />}
         >
           <div className="pw__sticker">
             <ul>

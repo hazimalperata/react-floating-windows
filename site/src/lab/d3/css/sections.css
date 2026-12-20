@@ -398,6 +398,11 @@
   padding-bottom: calc(var(--pad) + 60px);
 }
 
+/* The text and the controls sit at the bottom of the field, the windows live in the middle. */
+.stage > .giant--main + * {
+  margin-top: auto;
+}
+
 /* ---------- phone ---------- */
 
 @media (max-width: 700px) {

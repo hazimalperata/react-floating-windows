@@ -33,8 +33,8 @@ function SkinWindow({ skin, phone }: { skin: SkinName; phone: boolean }) {
       id="skin"
       title="One window"
       defaultOpen
-      defaultPosition={{ x: phone ? "6%" : "58%", y: phone ? 56 : 60 }}
-      defaultSize={{ width: phone ? "88%" : 420, height: phone ? 260 : 300 }}
+      defaultPosition={{ x: phone ? "6%" : "62%", y: phone ? 56 : 300 }}
+      defaultSize={{ width: phone ? "88%" : 380, height: phone ? 240 : 215 }}
       minSize={{ width: 220, height: 150 }}
     >
       <Window.Frame className="skin" data-skin={skin}>
@@ -67,7 +67,7 @@ function SkinWindow({ skin, phone }: { skin: SkinName; phone: boolean }) {
 export function StyleIt() {
   const phone = usePhone();
   const [skin, setSkin] = useState<SkinName>("flat");
-  const plate = <Giant word="No mouse" copy />;
+  const plate = <Giant word="Yours" copy />;
   return (
     <Desk
       id="style"
@@ -83,7 +83,7 @@ export function StyleIt() {
             id="style-mask"
             title="Next field"
             x={phone ? "30%" : "24%"}
-            y={phone ? 56 : 40}
+            y={phone ? 56 : 90}
             w={phone ? "60%" : 300}
             h={phone ? 170 : 220}
             defaultOpen={!phone}

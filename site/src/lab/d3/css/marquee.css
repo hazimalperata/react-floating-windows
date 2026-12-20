@@ -52,26 +52,28 @@
   font-size: 18px;
 }
 
-@media (max-width: 700px) {
-  html .corner {
-    top: 6px;
-    padding: 4px 6px;
-    font-size: 11px;
-  }
-}
-
 .corner {
   position: fixed;
-  top: 12px;
-  right: var(--pad);
+  bottom: 14px;
+  left: 6px;
   z-index: 2000;
-  padding: 6px 8px;
-  font: 600 13px/1 var(--mono);
+  padding: 8px 3px;
+  font: 600 12px/1 var(--mono);
   letter-spacing: 0.08em;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
   pointer-events: none;
   color: var(--ink);
   background: var(--paper);
   border: 2px solid var(--ink);
+}
+@media (max-width: 700px) {
+  html .corner {
+    left: 2px;
+    bottom: 8px;
+    padding: 6px 1px;
+    font-size: 10px;
+  }
 }
 .corner[data-field="ink"] {
   color: var(--acid);

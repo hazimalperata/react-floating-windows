@@ -45,8 +45,8 @@ function useSlam(section: React.RefObject<HTMLElement | null>) {
         if (!target.matches?.("[data-window]")) continue;
         const stage = target.dataset.stage;
         if (stage !== "snapped" && stage !== "maximized") continue;
-        const word = host.querySelector<HTMLElement>(".giant--main");
-        word?.animate([{ "--wdth": 50 }, { "--wdth": 150 }] as Keyframe[], {
+        // On the section, so the giant line and its lens copies inside windows flip together.
+        host.animate([{ "--wdth": 50 }, { "--wdth": 150 }] as Keyframe[], {
           duration: 420,
           easing: "cubic-bezier(0.2, 0.9, 0.1, 1)",
         });
@@ -81,9 +81,10 @@ export function SnapLayout() {
             id="snap-a"
             title="Drag to an edge"
             x={phone ? "6%" : "40%"}
-            y={phone ? 56 : 90}
+            y={phone ? 56 : 110}
             w={phone ? "70%" : 340}
             h={phone ? 200 : 240}
+            plate={<Giant word="Snap" copy />}
           >
             <div className="pw__sticker">
               <p>Drop it on an edge for a half, on a corner for a quarter, at the top for maximize.</p>
@@ -93,9 +94,10 @@ export function SnapLayout() {
             id="snap-b"
             title="Saved desk"
             x={phone ? "22%" : "64%"}
-            y={phone ? 56 : 210}
+            y={phone ? 56 : 290}
             w={phone ? "70%" : 300}
             h={phone ? 190 : 220}
+            plate={<Giant word="Snap" copy />}
             defaultOpen={!phone}
           >
             <div className="pw__sticker">

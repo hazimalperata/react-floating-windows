@@ -55,9 +55,10 @@ export function Keyboard() {
           id="keys"
           title="Move me with the keys"
           x={phone ? "6%" : "66%"}
-          y={phone ? 56 : 190}
+          y={phone ? 56 : 250}
           w={phone ? "88%" : 400}
-          h={phone ? 220 : 300}
+          h={phone ? 220 : 270}
+          plate={<Giant word="No mouse" copy />}
           frameProps={{
             onKeyDown: (event) => update(event.key, true),
             onKeyUp: (event) => update(event.key, false),

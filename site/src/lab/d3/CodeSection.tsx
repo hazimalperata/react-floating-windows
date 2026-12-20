@@ -29,10 +29,10 @@ export function CodeSection() {
         <PosterWindow
           id="code"
           title={current.file}
-          x={phone ? "4%" : "34%"}
-          y={phone ? 56 : 90}
-          w={phone ? "92%" : 640}
-          h={phone ? 400 : 480}
+          x={phone ? "4%" : "32%"}
+          y={phone ? 56 : 150}
+          w={phone ? "92%" : 700}
+          h={phone ? 400 : 540}
           minW={260}
           minH={200}
           fill

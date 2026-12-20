@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { INSTALL, LICENSE, NAME, NUMBERS, TAGLINES } from "../facts";
@@ -24,7 +24,9 @@ function useAssemble(root: React.RefObject<HTMLElement | null>) {
     if (!host) return;
     const lines = host.querySelectorAll<HTMLElement>(".hero__line");
     const splits: SplitText[] = [];
-    const timeline = gsap.timeline();
+    // When the letters have landed the split is undone, so the line is plain text again and is
+    // registered to the pixel with its lens copy inside the windows (kerning is back).
+    const timeline = gsap.timeline({ onComplete: () => splits.forEach((split) => split.revert()) });
     lines.forEach((line, row) => {
       const split = SplitText.create(line, { type: "chars", charsClass: "hero__char" });
       splits.push(split);
@@ -57,11 +59,41 @@ function useAssemble(root: React.RefObject<HTMLElement | null>) {
   }, [root]);
 }
 
+/** The name again, for the inside of a window: same lines, same font axis, in the window's colours. */
+function HeroCopy() {
+  return (
+    <div className="hero__title hero__title--copy" aria-hidden="true">
+      {LINES.map((line) => (
+        <span key={line} className="hero__line" data-word={line}>
+          {line}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** The copy sits where the title sits: its offset in the stage is published as --ty. */
+function useTitleOffset(root: React.RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const host = root.current;
+    const stage = host?.querySelector<HTMLElement>(".stage");
+    const title = host?.querySelector<HTMLElement>(".hero__title:not(.hero__title--copy)");
+    if (!stage || !title) return;
+    const measure = () => stage.style.setProperty("--ty", `${title.offsetTop}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    observer.observe(title);
+    return () => observer.disconnect();
+  }, [root]);
+}
+
 export function Hero() {
   const phone = usePhone();
   const section = useRef<HTMLElement>(null);
   const [touched, setTouched] = useState(false);
   useAssemble(section);
+  useTitleOffset(section);
 
   useEffect(() => {
     const host = section.current;
@@ -91,18 +123,16 @@ export function Hero() {
             id="hero-drag"
             title="Drag me"
             x={phone ? "8%" : "46%"}
-            y={phone ? 430 : "38%"}
+            y={phone ? 215 : "38%"}
             w={phone ? "84%" : 440}
-            h={phone ? 180 : 270}
+            h={phone ? 170 : 270}
             minW={220}
             className="pw--hero"
+            plate={<HeroCopy />}
           >
             <div className="pw__sticker">
               <h3>A real window</h3>
-              <p>
-                Drag it by this title bar, resize it from any edge, or drop it on an edge of the
-                page to snap it.
-              </p>
+              <p>Drag it by this title bar, resize it from any edge, or drop it on an edge to snap it.</p>
             </div>
           </PosterWindow>
           <PosterWindow
@@ -115,6 +145,7 @@ export function Hero() {
             minW={200}
             defaultOpen={!phone}
             className="pw--alt"
+            plate={<HeroCopy />}
           >
             <div className="pw__sticker">
               <p>Eight handles: four edges, four corners.</p>

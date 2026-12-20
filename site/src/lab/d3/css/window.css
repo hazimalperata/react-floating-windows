@@ -164,8 +164,8 @@
   left: 0;
   width: 100cqw;
   height: 2600px;
-  color: var(--plate-fg);
-  background: var(--plate-bg);
+  color: var(--plate-fg, var(--win-fg));
+  background: var(--plate-bg, var(--win));
   /* inverted rectangle: the stage's origin stays where it was while the frame moves (2px is the border) */
   transform: translate3d(calc(var(--window-x) * -1 - 2px), calc(var(--window-y) * -1 - 2px), 0);
   will-change: transform;

@@ -30,9 +30,10 @@ export function Close() {
           id="notes"
           title="Good to know"
           x={phone ? "6%" : "62%"}
-          y={phone ? 56 : 60}
+          y={phone ? 56 : 70}
           w={phone ? "88%" : 380}
           h={phone ? 270 : 280}
+          plate={<Giant word="Install" copy />}
           minH={160}
         >
           <div className="pw__sticker">

@@ -34,15 +34,15 @@ function Sticker({ group }: { group: (typeof CAPABILITIES)[number] }) {
   );
 }
 
-/** The plate shown through a window here: the next field (tomato) with its giant line. */
+/** The same giant line, in the window's own colour pair: a lens onto the word behind it. */
 function Plate() {
-  return <Giant word="Yours" copy />;
+  return <Giant word="Windows" copy />;
 }
 
 export function WhatItDoes() {
   const phone = usePhone();
   const layout = CAPABILITIES[4];
-  const mask = { plate: <Plate />, plateBg: "var(--tomato)", plateFg: "var(--ink)" } as const;
+  const mask = { plate: <Plate /> } as const;
   return (
     <Desk
       id="what"
@@ -56,7 +56,7 @@ export function WhatItDoes() {
             id="what-move"
             title="Move and resize"
             x={phone ? "6%" : "30%"}
-            y={phone ? 56 : 70}
+            y={phone ? 56 : 120}
             w={phone ? "88%" : 360}
             h={phone ? 230 : 270}
             {...mask}
@@ -67,7 +67,7 @@ export function WhatItDoes() {
             id="what-snap"
             title="Snap"
             x={phone ? "6%" : "56%"}
-            y={phone ? 56 : 130}
+            y={phone ? 56 : 190}
             w={phone ? "70%" : 360}
             h={phone ? 230 : 270}
             defaultOpen={!phone}
