@@ -47,11 +47,13 @@ This step and the ones after it are done on `main`, so merge the branch first.
    npm publish ./pack/react-floating-windows-1.0.0-rc.1.tgz --tag next
    ```
 
-   `git status` must show nothing to commit. `npm publish` asks for a one-time code from your authenticator. The `pack/` folder is ignored by git. Keep the leading `./` in the last command: without it npm reads `pack/...tgz` as a GitHub repository, not a file, and stops with a git error.
+   `git status` must show nothing to commit. `npm publish` asks you to confirm in the browser (or for a one-time code from your authenticator), so run it in a terminal you type in yourself: a shell that cannot wait for you stops with `EOTP` and publishes nothing. A login made with `npm login` lasts two hours. The `pack/` folder is ignored by git. Keep the leading `./` in the last command: without it npm reads `pack/...tgz` as a GitHub repository, not a file, and stops with a git error.
 
 3. Do not push a tag for this version. The workflow would try to publish the same number again, and fail.
 
 This first version has no provenance, because it was not built by the workflow. Every version from 1.0.0 on is published from GitHub Actions with provenance.
+
+A new package is not visible at once. npm answers that the package is being processed, and for a few minutes the registry shows only a placeholder version, `0.0.0-stage`; then the real version replaces it as `latest` and `next`. Wait for that before you go on.
 
 Check the result with `npm view react-floating-windows dist-tags`. It lists `next: 1.0.0-rc.1`. npm's documentation does not say what tags the first version of a new package gets, so it may list `latest: 1.0.0-rc.1` as well. If it does, that stays until `1.0.0` is published and moves `latest`; people who install `react-floating-windows` without a version get the release candidate until then. Do not try to remove `latest`: npm needs every package to have one.
 

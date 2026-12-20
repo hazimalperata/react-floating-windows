@@ -6,7 +6,13 @@ Versions 0.x were published as `react-window-modals`.
 
 ## [Unreleased]
 
-## [1.0.0-rc.1] - 2026-12-20
+## [1.0.0-rc.2] - 2026-12-20
+
+### Changed
+
+- This is the first version published from GitHub Actions, with provenance. The code is the same as in 1.0.0-rc.1.
+
+## 1.0.0-rc.1 - 2026-12-20
 
 ### Added
 
@@ -39,4 +45,5 @@ Versions 0.x were published as `react-window-modals`.
 - The hooks `useDraggableWindow` and `useResizableWindow`.
 - The exports `WindowDirections` and the types `WindowRefType`, `WindowConstrain`, `WindowResizeDirection`, `WindowPosition`, `WindowPositionInitialValue`, `InitialWindowPosition`, `WindowSize`, `WindowSizeInitialValue` and `InitialWindowSize`.
 
-[Unreleased]: https://github.com/hazimalperata/react-floating-windows/commits/main
+[Unreleased]: https://github.com/hazimalperata/react-floating-windows/compare/v1.0.0-rc.2...HEAD
+[1.0.0-rc.2]: https://github.com/hazimalperata/react-floating-windows/releases/tag/v1.0.0-rc.2
