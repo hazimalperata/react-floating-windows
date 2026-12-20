@@ -6,6 +6,19 @@ Versions 0.x were published as `react-window-modals`.
 
 ## [Unreleased]
 
+### Added
+
+- `reveal(id)` on the store and on `useWindow` brings a window that sticks out of the area fully back in.
+- `snap.linkedResize` (default `true`): resizing a snapped window at a line between zones moves the line, and the snapped windows on it follow.
+- `setZoneSplit(patch)` moves the lines from code. The lines are `zoneSplit` in the state and in the saved layout. The `ZoneSplit` type and `DEFAULT_ZONE_SPLIT` come from `react-floating-windows/core`.
+
+### Changed
+
+- `keepInBounds` defaults to `"titlebar"`: a window may leave the area as long as its title bar stays on it. Set `"full"` to keep the old behavior.
+- Resizing a snapped window at a zone line keeps it snapped and moves its neighbors. Set `snap.linkedResize: false` for the old behavior.
+- A later snap fills the space that is left between the lines, and the snap preview shows it.
+- `zoneRect` takes the lines as a third argument.
+
 ## [1.0.0-rc.2] - 2026-12-20
 
 ### Changed
