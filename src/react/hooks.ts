@@ -1,6 +1,15 @@
 import { useCallback, useContext, useMemo } from "react";
-import type { ManagerState, Point, Rect, Size, SnapZone, Stage, WindowManager } from "../core";
-import { findWindow, useManagerContext, WindowContext } from "./context";
+import {
+  getWindow,
+  type WindowManagerState,
+  type Point,
+  type Rect,
+  type Size,
+  type SnapZone,
+  type Stage,
+  type WindowManagerStore,
+} from "../core";
+import { useManagerContext, WindowContext } from "./context";
 import { useStoreSelector } from "./useStoreSelector";
 
 export type WindowInfo = {
@@ -11,7 +20,7 @@ export type WindowInfo = {
   stage: Stage;
 };
 
-export function useWindowManager(): WindowManager {
+export function useWindowManager(): WindowManagerStore {
   return useManagerContext("useWindowManager()").store;
 }
 
@@ -20,7 +29,7 @@ function sameElements(a: readonly WindowInfo[], b: readonly WindowInfo[]): boole
 }
 
 function selectWindows(
-  state: ManagerState,
+  state: WindowManagerState,
   previous?: readonly WindowInfo[],
 ): readonly WindowInfo[] {
   const before = new Map(previous?.map((info) => [info.id, info]));
@@ -127,8 +136,8 @@ export function useWindow(id?: string): UseWindowResult {
   }
 
   const select = useCallback(
-    (state: ManagerState): WindowReading => {
-      const win = findWindow(state, windowId);
+    (state: WindowManagerState): WindowReading => {
+      const win = getWindow(state, windowId);
       return {
         id: windowId,
         title: win?.title,

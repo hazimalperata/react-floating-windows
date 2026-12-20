@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
-import type { ManagerState } from "../../core";
-import { findWindow, hintOpener, useManagerContext } from "../context";
+import { getWindow, type WindowManagerState } from "../../core";
+import { hintOpener, useManagerContext } from "../context";
 import { useStoreSelector } from "../useStoreSelector";
 
 /**
@@ -21,16 +21,16 @@ export function useWindowFocus(id: string): { requestOpener: () => void } {
   const { store, surface, frames, openerHints, presses } = useManagerContext("Window.Root");
   const registered = useStoreSelector(
     store,
-    useCallback((state: ManagerState) => findWindow(state, id) !== undefined, [id]),
+    useCallback((state: WindowManagerState) => getWindow(state, id) !== undefined, [id]),
   );
   const open = useStoreSelector(
     store,
-    useCallback((state: ManagerState) => findWindow(state, id)?.open === true, [id]),
+    useCallback((state: WindowManagerState) => getWindow(state, id)?.open === true, [id]),
   );
   const active = useStoreSelector(
     store,
     useCallback(
-      (state: ManagerState) => findWindow(state, id)?.open === true && state.activeId === id,
+      (state: WindowManagerState) => getWindow(state, id)?.open === true && state.activeId === id,
       [id],
     ),
   );
@@ -61,9 +61,9 @@ export function useWindowFocus(id: string): { requestOpener: () => void } {
   // The store reports an open and a close at the moment they happen, when the element that
   // caused them still has focus; a window opened through the store directly is covered too.
   useEffect(() => {
-    let wasOpen = findWindow(store.getSnapshot(), id)?.open === true;
+    let wasOpen = getWindow(store.getSnapshot(), id)?.open === true;
     return store.subscribe(() => {
-      const isOpen = findWindow(store.getSnapshot(), id)?.open === true;
+      const isOpen = getWindow(store.getSnapshot(), id)?.open === true;
       if (isOpen && !wasOpen) {
         const hint = openerHints.get(id);
         openerHints.delete(id);

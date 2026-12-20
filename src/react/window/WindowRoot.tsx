@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Length, PositionValue, Rect, Size, SnapOptions, Stage } from "../../core";
-import { findWindow, useManagerContext, WindowContext, type WindowContextValue } from "../context";
+import {
+  getWindow,
+  type Length,
+  type PositionValue,
+  type Rect,
+  type Size,
+  type SnapOptions,
+  type Stage,
+} from "../../core";
+import { useManagerContext, WindowContext, type WindowContextValue } from "../context";
 import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
 import { useStableValue } from "../useStableValue";
 import { useWindowFocus } from "./useWindowFocus";
@@ -31,8 +39,6 @@ export type WindowRootProps = {
   onStageChange?: (stage: Stage) => void;
   children?: ReactNode;
 };
-
-const DEFAULT_SIZE = { width: 480, height: 320 };
 
 /** What the store last reported for this window, to tell what changed. `null`: not registered. */
 const sameRect = (a: Rect, b: Rect) =>
@@ -83,7 +89,7 @@ export function WindowRoot({
     onStageChange,
     initialOpen: open ?? defaultOpen ?? false,
     position: defaultPosition,
-    size: defaultSize ?? DEFAULT_SIZE,
+    size: defaultSize,
     settings,
   });
   useIsomorphicLayoutEffect(() => {
@@ -95,7 +101,7 @@ export function WindowRoot({
       onStageChange,
       initialOpen: open ?? defaultOpen ?? false,
       position: defaultPosition,
-      size: defaultSize ?? DEFAULT_SIZE,
+      size: defaultSize,
       settings,
     };
   });
@@ -105,10 +111,17 @@ export function WindowRoot({
 
   const seen = useRef<Seen | null>(null);
 
+  // Set by the registration effect's cleanup, read by the same instance's next run. React's
+  // StrictMode unmounts and mounts an effect again to check it; the core, by its rules, does not
+  // give focus to a window that registers again from what it remembers, so a window that was
+  // active would come back inactive in development only. A real unmount destroys this ref with
+  // the instance, so a later remount never takes focus this way.
+  const released = useRef<{ store: typeof store; id: string; active: boolean } | null>(null);
+
   useIsomorphicLayoutEffect(() => {
     // The store would overwrite silently or throw its own message; a window id is the one
     // thing two roots must not share, so say so in terms of the component.
-    if (Object.hasOwn(store.getSnapshot().windows, id)) {
+    if (getWindow(store.getSnapshot(), id) !== undefined) {
       throw new Error(
         `Two <Window.Root> components use the id "${id}". Window ids must be unique within one manager.`,
       );
@@ -122,7 +135,18 @@ export function WindowRoot({
       size: current.size,
       ...current.settings,
     });
+    const before = released.current;
+    released.current = null;
+    if (before?.active === true && before.store === store && before.id === id) {
+      const win = getWindow(store.getSnapshot(), id);
+      if (win?.open === true && win.stage !== "minimized") store.activate(id);
+    }
     return () => {
+      released.current = {
+        store,
+        id,
+        active: store.getSnapshot().activeId === id,
+      };
       unregister();
       seen.current = null;
     };
@@ -133,13 +157,22 @@ export function WindowRoot({
   useEffect(() => {
     if (applied.current === settings) return;
     applied.current = settings;
-    store.configure(id, { ...settings, alwaysOnTop: settings.alwaysOnTop ?? false });
+    // A key that is undefined would leave the setting as it is; null clears it, so that taking
+    // a prop away takes its limit away.
+    store.configure(id, {
+      title: settings.title ?? null,
+      minSize: settings.minSize ?? null,
+      maxSize: settings.maxSize ?? null,
+      aspectRatio: settings.aspectRatio ?? null,
+      alwaysOnTop: settings.alwaysOnTop ?? null,
+      snap: settings.snap ?? null,
+    });
   }, [store, id, settings]);
 
   // The `open` prop goes to the store when the prop changes, and after (re-)registration,
   // when the store may have remembered a different value.
   useEffect(() => {
-    const win = findWindow(store.getSnapshot(), id);
+    const win = getWindow(store.getSnapshot(), id);
     if (open === undefined || win === undefined || win.open === open) return;
     if (open) store.open(id);
     else store.close(id);
@@ -149,7 +182,7 @@ export function WindowRoot({
   // render state) keeps a rectangle change from re-rendering the window's content.
   useEffect(() => {
     const read = (): Seen | null => {
-      const win = findWindow(store.getSnapshot(), id);
+      const win = getWindow(store.getSnapshot(), id);
       return win === undefined
         ? null
         : { open: win.open, stage: win.stage, rect: win.rect, placed: win.placed };
@@ -202,7 +235,7 @@ export function WindowRoot({
   const requestOpen = useCallback(
     (next: boolean) => {
       // Before anything changes, while the trigger that was pressed still has focus.
-      if (next && findWindow(store.getSnapshot(), id)?.open !== true) requestOpener();
+      if (next && getWindow(store.getSnapshot(), id)?.open !== true) requestOpener();
       const callbacks = latest.current;
       if (callbacks.open === undefined) {
         if (next) store.open(id);
@@ -221,12 +254,11 @@ export function WindowRoot({
       resizable,
       closeOnEscape,
       keepMounted,
-      snap: settings.snap,
       titleId,
       setTitleId,
       requestOpen,
     }),
-    [id, draggable, resizable, closeOnEscape, keepMounted, settings.snap, titleId, requestOpen],
+    [id, draggable, resizable, closeOnEscape, keepMounted, titleId, requestOpen],
   );
 
   return <WindowContext.Provider value={value}>{children}</WindowContext.Provider>;

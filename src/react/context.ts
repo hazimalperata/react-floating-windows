@@ -1,10 +1,16 @@
 import { createContext, useCallback, useContext, type Dispatch, type SetStateAction } from "react";
-import type { ManagerState, SnapOptions, SnapZone, Stage, WindowManager } from "../core";
+import {
+  getWindow,
+  type SnapZone,
+  type Stage,
+  type WindowManagerState,
+  type WindowManagerStore,
+} from "../core";
 import type { Labels } from "./labels";
 import { useStoreSelector } from "./useStoreSelector";
 
 export type ManagerContextValue = {
-  store: WindowManager;
+  store: WindowManagerStore;
   labels: Labels;
   cycleKey: string | false;
   /** State: set when the surface mounts, so parts re-render when it appears. */
@@ -28,11 +34,6 @@ export type ManagerContextValue = {
   announce: (message: string) => void;
   /** The id of the title bar's help text, which title bars point `aria-describedby` at. */
   helpId: string;
-  /**
-   * The snap options the root was given, for the keyboard step. Unknown (undefined) when the
-   * store was created outside, since the root then ignores its option props.
-   */
-  snap: Partial<SnapOptions> | undefined;
   /** Unique per manager root, so DOM ids built from window ids do not collide across managers. */
   idPrefix: string;
 };
@@ -68,8 +69,6 @@ export type WindowContextValue = {
   resizable: boolean;
   closeOnEscape: boolean;
   keepMounted: boolean;
-  /** The window's own snap override, for the keyboard step. */
-  snap: Partial<SnapOptions> | false | undefined;
   /** Set by `Window.Title`; the frame uses it as `aria-labelledby`. */
   titleId: string | undefined;
   /** A state setter: a title clears the id only while the id is still its own. */
@@ -111,16 +110,11 @@ function sameState(a: WindowPartState, b: WindowPartState): boolean {
   );
 }
 
-/** Own-property lookup, so an id such as "constructor" does not find the prototype's. */
-export function findWindow(state: ManagerState, id: string) {
-  return Object.hasOwn(state.windows, id) ? state.windows[id] : undefined;
-}
-
 /** The topmost window is the last open one in the stacking order. */
-function isTopmost(state: ManagerState, id: string): boolean {
+function isTopmost(state: WindowManagerState, id: string): boolean {
   for (let i = state.order.length - 1; i >= 0; i--) {
     const other = state.order[i];
-    if (other !== undefined && findWindow(state, other)?.open === true) return other === id;
+    if (other !== undefined && getWindow(state, other)?.open === true) return other === id;
   }
   return false;
 }
@@ -129,8 +123,8 @@ function isTopmost(state: ManagerState, id: string): boolean {
 export function useWindowPartState(id: string): WindowPartState {
   const { store } = useManagerContext("Window part");
   const select = useCallback(
-    (state: ManagerState): WindowPartState => {
-      const win = findWindow(state, id);
+    (state: WindowManagerState): WindowPartState => {
+      const win = getWindow(state, id);
       const open = win?.open ?? false;
       return {
         id,

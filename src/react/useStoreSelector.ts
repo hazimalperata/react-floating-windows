@@ -1,16 +1,16 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
-import type { ManagerState, WindowManager } from "../core";
+import type { WindowManagerState, WindowManagerStore } from "../core";
 
-type Selector<T> = (state: ManagerState, previous?: T) => T;
+type Selector<T> = (state: WindowManagerState, previous?: T) => T;
 
 // A plain function on purpose: the memo is private state of the returned getter, which
 // the store reads from outside React's render, and the compiler rules are about components.
 function createSelection<T>(
-  store: WindowManager,
+  store: WindowManagerStore,
   selector: Selector<T>,
   isEqual: (a: T, b: T) => boolean,
 ): () => T {
-  const memo: { has: boolean; snapshot?: ManagerState; selection?: T } = { has: false };
+  const memo: { has: boolean; snapshot?: WindowManagerState; selection?: T } = { has: false };
   return () => {
     const snapshot = store.getSnapshot();
     if (memo.has && snapshot === memo.snapshot) return memo.selection as T;
@@ -35,7 +35,7 @@ function createSelection<T>(
  * derived structure by identity.
  */
 export function useStoreSelector<T>(
-  store: WindowManager,
+  store: WindowManagerStore,
   selector: Selector<T>,
   isEqual: (a: T, b: T) => boolean = Object.is,
 ): T {

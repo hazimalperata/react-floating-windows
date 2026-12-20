@@ -7,9 +7,8 @@ import {
   type Ref,
 } from "react";
 import { createPortal } from "react-dom";
-import type { ManagerState, Rect } from "../../core";
+import { getWindow, type WindowManagerState, type Rect } from "../../core";
 import {
-  findWindow,
   frameDomId,
   useManagerContext,
   useWindowContext,
@@ -167,14 +166,14 @@ export const Frame = forwardRef<HTMLElement, WindowFrameProps>(function Frame(
   const state = useWindowPartState(id);
   const placed = useStoreSelector(
     store,
-    useCallback((snapshot: ManagerState) => findWindow(snapshot, id)?.placed === true, [id]),
+    useCallback((snapshot: WindowManagerState) => getWindow(snapshot, id)?.placed === true, [id]),
   );
   // 0 while the window is not registered.
   const z = useStoreSelector(
     store,
     useCallback(
-      (snapshot: ManagerState) =>
-        findWindow(snapshot, id) === undefined ? 0 : snapshot.order.indexOf(id) + 1,
+      (snapshot: WindowManagerState) =>
+        getWindow(snapshot, id) === undefined ? 0 : snapshot.order.indexOf(id) + 1,
       [id],
     ),
   );

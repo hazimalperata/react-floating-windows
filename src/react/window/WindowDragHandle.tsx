@@ -1,3 +1,4 @@
+import { getWindow } from "../../core";
 import {
   forwardRef,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -5,7 +6,6 @@ import {
   type Ref,
 } from "react";
 import {
-  findWindow,
   useManagerContext,
   useWindowContext,
   useWindowPartState,
@@ -69,26 +69,15 @@ export const TitleBar = forwardRef<HTMLElement, WindowTitleBarProps>(function Ti
   { keyboardStep, ...props },
   ref,
 ) {
-  const {
-    store,
-    labels,
-    announce,
-    helpId,
-    snap: managerSnap,
-  } = useManagerContext("Window.TitleBar");
-  const { id, snap: windowSnap } = useWindowContext("Window.TitleBar");
+  const { store, labels, announce, helpId } = useManagerContext("Window.TitleBar");
+  const { id } = useWindowContext("Window.TitleBar");
 
-  // The step of one key press: the consumer's, else the window's effective grid, else 16. A
-  // grid the root cannot know (a store created outside) is not used.
+  // The step of one key press: the consumer's, else the window's effective grid (the store
+  // knows it, whoever created the store), else 16.
   const step = () => {
     if (keyboardStep !== undefined && keyboardStep > 0) return keyboardStep;
-    const grid =
-      windowSnap === false
-        ? null
-        : windowSnap !== undefined && "grid" in windowSnap
-          ? windowSnap.grid
-          : managerSnap?.grid;
-    return typeof grid === "number" && grid > 0 ? grid : DEFAULT_KEYBOARD_STEP;
+    const { grid } = store.getSnap(id);
+    return grid !== null && grid > 0 ? grid : DEFAULT_KEYBOARD_STEP;
   };
 
   const toggleMaximize = () => store.toggleMaximize(id);
@@ -107,7 +96,7 @@ export const TitleBar = forwardRef<HTMLElement, WindowTitleBarProps>(function Ti
     if (direction === undefined) return;
     event.preventDefault();
     const snapshot = store.getSnapshot();
-    const win = findWindow(snapshot, id);
+    const win = getWindow(snapshot, id);
     // A maximized window fills the surface: an arrow key would only take it out of that.
     // A snapped one is freed by the store, the same as by a drag.
     if (win === undefined || !win.open || win.stage === "minimized" || win.stage === "maximized") {

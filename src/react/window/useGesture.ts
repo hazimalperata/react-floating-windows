@@ -1,11 +1,6 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
-import type { Point, ResizeDirection } from "../../core";
-import {
-  findWindow,
-  useManagerContext,
-  useWindowContext,
-  type ManagerContextValue,
-} from "../context";
+import { getWindow, type Point, type ResizeDirection } from "../../core";
+import { useManagerContext, useWindowContext, type ManagerContextValue } from "../context";
 
 type Store = ManagerContextValue["store"];
 // Inferred rather than named: the handle's type is renamed in the core.
@@ -79,7 +74,7 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     if (!enabled || event.button !== 0 || !event.isPrimary) return;
-    const win = findWindow(store.getSnapshot(), id);
+    const win = getWindow(store.getSnapshot(), id);
     if (win === undefined || !win.open || win.stage === "minimized") return;
     if (surface === null) return;
     const element = event.currentTarget;

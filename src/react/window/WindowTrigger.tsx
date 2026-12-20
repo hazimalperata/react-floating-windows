@@ -1,7 +1,6 @@
 import { forwardRef, useCallback, useContext, type MouseEvent } from "react";
-import type { ManagerState } from "../../core";
+import { getWindow, type WindowManagerState } from "../../core";
 import {
-  findWindow,
   frameDomId,
   hintOpener,
   useManagerContext,
@@ -35,13 +34,13 @@ export const Trigger = forwardRef<HTMLElement, WindowTriggerProps>(function Trig
   const registered = useStoreSelector(
     store,
     useCallback(
-      (snapshot: ManagerState) => findWindow(snapshot, targetId) !== undefined,
+      (snapshot: WindowManagerState) => getWindow(snapshot, targetId) !== undefined,
       [targetId],
     ),
   );
 
   const onClick = (event: MouseEvent<HTMLElement>) => {
-    const isOpen = findWindow(store.getSnapshot(), targetId)?.open === true;
+    const isOpen = getWindow(store.getSnapshot(), targetId)?.open === true;
     const next = action === "toggle" ? !isOpen : true;
     // Focus comes back to this button when the window closes.
     if (next && !isOpen) hintOpener(openerHints, targetId, event.currentTarget);

@@ -7,7 +7,7 @@ import {
   type KeepInBounds,
   type Size,
   type SnapOptions,
-  type WindowManager,
+  type WindowManagerStore,
 } from "../../core";
 import { ManagerContext, type ManagerContextValue } from "../context";
 import { DEFAULT_LABELS, type Labels } from "../labels";
@@ -16,7 +16,7 @@ import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
 
 export type WindowManagerRootProps = {
   /** A store created outside; the option props below are then ignored. */
-  manager?: WindowManager;
+  manager?: WindowManagerStore;
   keepInBounds?: KeepInBounds;
   grabArea?: Size;
   snap?: Partial<SnapOptions>;
@@ -167,7 +167,6 @@ export function WindowManagerRoot({
   const idPrefix = useId();
   const helpId = `${idPrefix}-help`;
   const { announce, regionRef } = useAnnouncer();
-  const managerSnap = ownsStore ? snap : undefined;
   const value = useMemo<ManagerContextValue>(
     () => ({
       store,
@@ -180,7 +179,6 @@ export function WindowManagerRoot({
       presses,
       announce,
       helpId,
-      snap: managerSnap,
       idPrefix,
     }),
     [
@@ -194,7 +192,6 @@ export function WindowManagerRoot({
       presses,
       announce,
       helpId,
-      managerSnap,
       idPrefix,
     ],
   );
