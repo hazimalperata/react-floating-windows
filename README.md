@@ -1,4 +1,4 @@
-<!-- Banner, badges and the demo link go here once the repository is renamed and the demo site is up. -->
+<!-- banner -->
 
 # react-floating-windows
 
@@ -69,7 +69,7 @@ The window above has a border and nothing else: the library ships no styles. [`e
 
 ## Parts
 
-Every part accepts the props of its element, plus `className` and `style` (each may be a function of the window's state) and `render` (see below). The state a function receives is `{ id, open, active, topmost, stage, zone, dragging, resizing }`.
+Every part accepts the props of its element, plus `className` and `style` (each may be a function of the window's state) and `render` (see below). The state a function receives depends on the part. Every `Window.*` part gets `{ id, open, active, topmost, stage, zone, dragging, resizing }`. `WindowManager.Boundary` and `WindowManager.Viewport` get `{ dragging, resizing }`, and `WindowManager.SnapPreview` gets `{ zone }`.
 
 | Part                        | What it renders                                                                                                                  | Main props                                                                                                                                                                                                                                                                                                        |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -89,6 +89,16 @@ Every part accepts the props of its element, plus `className` and `style` (each 
 | `Window.Maximize`           | A `button` that maximizes the window, or restores a maximized one.                                                               |                                                                                                                                                                                                                                                                                                                   |
 | `Window.Snap`               | A `button` that puts the window in a half or a quarter of the area.                                                              | `zone`                                                                                                                                                                                                                                                                                                            |
 
+Options of `Window.Root`, with their defaults:
+
+- `open` and `onOpenChange` control the window from your state: `onOpenChange` is called when the window asks to open or close (a trigger, the close button, Escape, code), and the window changes only when you pass the new `open`. Without `open` the window manages itself; `defaultOpen` (default `false`) says whether it starts open.
+- `draggable` and `resizable` default to `true`. With `resizable={false}` the resize handles are not rendered.
+- `closeOnEscape` defaults to `false`.
+- `minSize` defaults to 120 by 80. `maxSize` has no default and may hold `Infinity`. `aspectRatio` (width divided by height) has no default and is kept on every resize.
+- `onRectChange` is called on every change of the window's rectangle, including each frame of a drag. Keep it cheap and do not set React state from it. `onRectChangeEnd` is called when a change is committed (the end of a gesture, a key press, a call). `onStageChange` is called with the new stage.
+
+On `WindowManager.Root`, `cascadeOffset` (default 32) is the step in pixels between windows that have no position. The types the options use (`Layout`, `Rect`, `Stage`, `SnapZone`, `ResizeDirection`, `WindowInfo`, `UseWindowResult` and others) are exported from the main entry.
+
 A window from `Window.Root` starts closed, at a cascaded position, 480 by 320 pixels, with a minimum of 120 by 80. Positions and sizes are in CSS pixels or a percentage of the area, and a position can be `"center"`. A window is kept inside the area (`keepInBounds="full"`); with `"titlebar"` it may leave the area as long as its top-left `grabArea` stays on it.
 
 Window ids must be unique within one manager. In development a second `Window.Root` with an id already in use throws. In production it logs an error and renders nothing until the first one unmounts.
@@ -100,6 +110,8 @@ A closed window's frame is removed from the page. `keepMounted` keeps it there, 
 ### The `render` prop
 
 A part can render another element or component. Pass an element, which gets the part's props merged in, or a function of the props and the window's state, and spread the props onto what you return:
+
+<!-- snippet -->
 
 ```jsx
 <Window.Title render={(props) => <h2 {...props} />}>Notes</Window.Title>
@@ -115,11 +127,11 @@ The props include the part's event handlers, its ARIA attributes, its data attri
 
 Hooks work inside `WindowManager.Root`.
 
-| Hook                 | Returns                                                                                                                                                                                                                                                                              |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `useWindows()`       | Every registered window, in registration order, as `{ id, title, isOpen, isActive, stage }`. Use it for a taskbar.                                                                                                                                                                   |
-| `useWindow(id?)`     | One window's state (`isOpen`, `isActive`, `isDragging`, `isResizing`, `stage`, `zone`, `rect`) and its actions (`open`, `close`, `toggle`, `minimize`, `maximize`, `restore`, `snap`, `moveBy`, `resizeBy` and more). Without an id it is the window of the enclosing `Window.Root`. |
-| `useWindowManager()` | The manager itself, for everything that is not about one window: `open(id)`, `toggle(id)`, `tile(gap)`, `cascade()`, `getLayout()`, `setLayout(layout)`, `forget(id)`.                                                                                                               |
+| Hook                 | Returns                                                                                                                                                                                                                                                                                                              |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useWindows()`       | Every registered window, in registration order, as `{ id, title, isOpen, isActive, stage }`. Use it for a taskbar.                                                                                                                                                                                                   |
+| `useWindow(id?)`     | One window's state (`isOpen`, `isActive`, `isDragging`, `isResizing`, `stage`, `zone`, `rect`) and its actions (`open`, `close`, `toggle`, `minimize`, `maximize`, `restore`, `snap`, `moveBy`, `resizeBy` and more). Without an id it is the window of the enclosing `Window.Root`.                                 |
+| `useWindowManager()` | The manager itself, for everything that is not about one window: `open(id)`, `toggle(id)`, `tile(gap)`, `cascade()`, `getLayout()`, `setLayout(layout)`, `forget(id)`. `tile(gap)` splits the area into a grid for the open windows, with `gap` pixels between them; `cascade()` staircases them at their own sizes. |
 
 A taskbar is one button per window. `open(id)` also brings a minimized window back, so one click is enough. `activate(id)` does nothing for a minimized window, and `toggle(id)` closes a window that is shown.
 
@@ -185,6 +197,42 @@ export default function Desktop() {
 
 `getWindow(state, id)` reads one window from the manager's `getSnapshot()`, and is safe for ids that come from data.
 
+### Your own manager
+
+Pass a manager you made with `createWindowManager()` through `manager` when code outside the tree has to open, move or arrange windows, or when the windows have to survive the root unmounting, as on a route change.
+
+<!-- example: examples/manager.tsx -->
+
+```tsx
+import { Window, WindowManager, createWindowManager } from "react-floating-windows";
+
+// Made once, outside any component: it outlives the root and can be driven from anywhere.
+const manager = createWindowManager({ snap: { edges: true } });
+
+export default function ManagedDesk() {
+  return (
+    <>
+      <button type="button" onClick={() => manager.toggle("notes")}>
+        Notes
+      </button>
+      <WindowManager.Root manager={manager}>
+        <WindowManager.Boundary style={{ height: 420 }} />
+        <Window.Root id="notes" title="Notes" defaultOpen defaultSize={{ width: 280, height: 160 }}>
+          <Window.Frame style={{ background: "Canvas", border: "1px solid" }}>
+            <Window.TitleBar style={{ display: "flex", padding: "4px 16px" }}>
+              <Window.Title style={{ flex: 1 }}>Notes</Window.Title>
+              <Window.Close>×</Window.Close>
+            </Window.TitleBar>
+          </Window.Frame>
+        </Window.Root>
+      </WindowManager.Root>
+    </>
+  );
+}
+```
+
+A root without `manager` makes its own store, and starts from `defaultLayout` (or the saved layout) every time it mounts. A store you pass in outlives the root and keeps its arrangement; `defaultLayout` applies to it only the first time a root shows it. The store keeps its own options: `keepInBounds`, `grabArea`, `snap` and `cascadeOffset` given to the root together with `manager` are ignored, and development warns. Give them to `createWindowManager()`, or call `setOptions()` on the store. `layout`, `onLayoutChange`, `persist`, `cycleKey` and `labels` work as before; with `persist`, the store's own layout version is used.
+
 ## Styling
 
 The library ships no CSS. A window is placed with inline styles and a few CSS variables; everything else is yours.
@@ -208,14 +256,14 @@ A `data-*` attribute you set yourself with one of these names is replaced by the
 
 **CSS variables.** The frame carries `--window-x`, `--window-y`, `--window-width` and `--window-height` (lengths in pixels) and `--window-z` (the stacking value). They change during a drag or a resize without a React render.
 
-**Inline styles you cannot override.** A `style` prop cannot change these, and a stylesheet rule cannot beat an inline style:
+**Inline styles.** The library sets some styles inline. A stylesheet rule cannot beat an inline style (short of `!important`). The ones listed here the library applies last, so a `style` prop cannot change them either:
 
 - On the frame: `position`, `top`, `left`, `transform`, `width`, `height` and `z-index`, `visibility: hidden` until the window is placed, and `display: none` while it is minimized (unless `hideWhenMinimized={false}`) or closed with `keepMounted`. Move and resize a window through the manager, not through CSS.
 - On resize handles: `position`, `touch-action` and the offsets and sizes that put them on an edge or a corner. A corner handle covers 12 pixels inside the frame's corner and 12 outside, so content there needs its own space: the examples pad the title bar.
 - On the title bar and drag handles: `touch-action: none`.
 - On `WindowManager.SnapPreview`: its position and size, `pointer-events: none` and `z-index`.
 
-The frame's `box-sizing` and `pointer-events`, the boundary's `position: relative` and the resize handles' `cursor` are defaults that your styles can replace.
+A few inline styles are defaults, and the `style` prop replaces them (a stylesheet rule does not): the frame's `box-sizing` and `pointer-events`, the boundary's `position: relative` and `isolation`, the viewport's `position`, `inset`, `isolation` and `pointer-events: none`, and the resize handles' `cursor`.
 
 **The snap preview** is one element that moves between zones, so a CSS transition on `left`, `top`, `width` and `height` animates it. It is drawn below the dragged window and above the windows under it.
 
@@ -254,7 +302,8 @@ This stylesheet styles the window from the quick start, with a variant for a dar
 .titlebar {
   display: flex;
   align-items: center;
-  padding: 4px 6px 4px 12px;
+  /* A corner resize handle covers 12px inside the frame: keep the buttons clear of it. */
+  padding: 4px 14px 4px 12px;
   border-bottom: 1px solid #dcdce0;
   cursor: grab;
   user-select: none;
@@ -372,7 +421,7 @@ Arrow keys do nothing to a maximized or a minimized window. A snapped window is 
 **Focus.**
 
 - Opening a window, or activating it from code or with the cycle key, moves focus into it: to its frame, or to the element `initialFocus` names. A window that is open when the page loads does not take focus.
-- Closing a window returns focus to the element that had it when the window opened, usually the trigger. Minimizing moves focus to the window that becomes active, else back to that element. `finalFocus` names another element.
+- Closing a window that holds focus returns it to the element that had focus when the window opened, usually the trigger. Minimizing a window that holds focus moves it to the window that becomes active, else back to that element. `finalFocus` names another element.
 - `initialFocus={false}` and `finalFocus={false}` turn the move off. Use `initialFocus={false}` for a window that opens from a timer or a notification, so that typing elsewhere is not interrupted. The cycle key still reaches such a window.
 - A pointer press inside a window activates and raises it, and leaves focus where the browser puts it.
 
@@ -385,7 +434,7 @@ Arrow keys do nothing to a maximized or a minimized window. A snapped window is 
 - A visible focus style for the title bar. The library sets no styles, so `:focus-visible` is yours to write.
 - Translations. `labels` on `WindowManager.Root` replaces every text the library shows or announces; keys you leave out keep their English default.
 - A name for what you build around the windows, such as the taskbar's `nav`.
-- Announcements for your own controls. The actions of the hooks, such as `moveBy` in the next example, move the window but announce nothing. Use `Window.Maximize` and `Window.Snap` where an announcement matters.
+- Announcements for your own controls. The actions of the hooks (`moveBy`, `snap`, `toggleMaximize` and the rest) move the window but announce nothing. `Window.Maximize`, `Window.Minimize` and `Window.Snap` announce what they did, and the title bar's keys announce moves and resizes.
 
 | Label                                | Default                                                                                                  |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------- |
@@ -400,7 +449,7 @@ Arrow keys do nothing to a maximized or a minimized window. A snapped window is 
 | `maximized`, `restored`, `minimized` | `Maximized`, `Restored`, `Minimized`                                                                     |
 | `snapped(zone)`                      | `Snapped to the left half`, `Snapped to the top left quarter`                                            |
 
-A set of buttons for the window's own actions, for people who cannot drag, is built from `useWindow()`:
+A set of buttons for the window's own actions, for people who cannot drag, is built from `useWindow()` for moving and resizing, and from `Window.Snap` and `Window.Maximize` for the actions that announce themselves:
 
 <!-- example: examples/keyboard-menu.tsx -->
 
@@ -418,9 +467,6 @@ function WindowActions() {
     ["Move down", () => win.moveBy({ x: 0, y: STEP })],
     ["Wider", () => win.resizeBy({ width: STEP, height: 0 })],
     ["Taller", () => win.resizeBy({ width: 0, height: STEP })],
-    ["Snap left", () => win.snap("left")],
-    ["Snap right", () => win.snap("right")],
-    [win.stage === "maximized" ? "Restore" : "Maximize", win.toggleMaximize],
   ];
   return (
     <div role="group" aria-label="Window actions" style={{ display: "flex", flexWrap: "wrap" }}>
@@ -429,6 +475,10 @@ function WindowActions() {
           {label}
         </button>
       ))}
+      {/* These parts announce what they did to screen readers; the hook's actions do not. */}
+      <Window.Snap zone="left">Snap left</Window.Snap>
+      <Window.Snap zone="right">Snap right</Window.Snap>
+      <Window.Maximize>{win.stage === "maximized" ? "Restore" : "Maximize"}</Window.Maximize>
     </div>
   );
 }
@@ -498,7 +548,7 @@ export default function Persist() {
 }
 ```
 
-`storage` is `localStorage` by default; pass any object with `getItem` and `setItem`. `version` is 1 by default, and a layout saved under another version is ignored. Storage that fails, such as a full or a blocked one, never breaks the manager. A new `key` while mounted switches to that key's saved layout, or to `defaultLayout` when it holds none; the arrangement under the old key stays there. `defaultLayout` is read once, when the store is first shown, and a store that has been used keeps its arrangement when the root mounts again.
+`storage` is `localStorage` by default; pass any object with `getItem` and `setItem`. `version` is 1 by default, and a layout saved under another version is ignored. Storage that fails, such as a full or a blocked one, never breaks the manager. A new `key` while mounted switches to that key's saved layout, or to `defaultLayout` when it holds none; the arrangement under the old key stays there. `defaultLayout` is where a store starts. A root that makes its own store starts from it, or from the saved layout, each time it mounts; a store passed through `manager` keeps its arrangement across mounts, and `defaultLayout` applies to it only the first time (see [Your own manager](#your-own-manager)).
 
 A saved layout remembers windows that are not mounted, so a window that comes back finds its place. For windows whose ids come from data and may never return, such as one window per document, pass `forgetOnUnmount` to `Window.Root`, so that the saved layout does not grow with every id ever used. For entries left over from an earlier session, call `forget(id)` on the manager from `useWindowManager()`.
 
@@ -559,7 +609,7 @@ export default function ControlledLayout() {
 
 The parts render on the server. A boundary and a trigger are in the server's HTML; windows register in an effect, so frames appear after hydration, and the first client render matches the server's output.
 
-The package's entry file has no `"use client"` directive, and the files that hold the parts and the hooks do. So you can write `<WindowManager.Root>`, `<Window.Root>` and the other parts directly in a Server Component, as long as the props you give them are plain values. A function prop (`onLayoutChange`, a `render` function, a `className` function) or a hook (`useWindows()`) belongs in a component of yours that starts with `"use client"`. `parseLayout`, `createWindowManager` and `getWindow` imported from the main entry can be called on the server; the geometry helpers come from `react-floating-windows/core`.
+The package's entry file has no `"use client"` directive, and the files that hold the parts and the hooks do. So you can write `<WindowManager.Root>`, `<Window.Root>` and the other parts directly in a Server Component, as long as the props you give them are plain values. A function cannot cross from a Server Component to a client one, so these belong in a component of yours that starts with `"use client"`: `onOpenChange`, `onLayoutChange`, `onRectChange`, `onRectChangeEnd` and `onStageChange`; a `render`, `className` or `style` function; `labels` with a function in it (`snap`, `moved`, `resized` or `snapped`, which a translation usually has); `initialFocus` and `finalFocus` as a function or a ref; `persist` with a `storage`; and `manager`. So do the hooks, such as `useWindows()`. `parseLayout`, `createWindowManager` and `getWindow` imported from the main entry can be called on the server; the geometry helpers come from `react-floating-windows/core`.
 
 ## Using the core without React
 
@@ -585,9 +635,9 @@ How the two layers fit together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 
 - React 18 or 19, with React DOM.
 - ESM only: there is no CommonJS build.
-- Node 22.18 or newer, for builds and server rendering.
+- Node 22.18 or newer (the `engines` field of the package).
 - The tests run in Chromium, Firefox and WebKit.
-- Size, minified and gzipped, React not included: the React entry is 21.03 kB and the core entry is 9.33 kB, as measured at the time of writing.
+- Size, minified and gzipped, React not included: the React entry is 21.03 kB, and that includes the core; the core entry on its own is 9.33 kB. Measured at the time of writing.
 
 ## Known limits
 
