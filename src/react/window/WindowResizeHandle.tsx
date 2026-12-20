@@ -86,7 +86,8 @@ function HandleBody({ props, direction, forwardedRef, state }: BodyProps) {
 /**
  * One edge or corner that resizes its window. It renders nothing where resizing is not possible:
  * `resizable={false}`, and a maximized or minimized window. A snapped window is resized by the
- * core, which releases it from its zone, so its handles stay.
+ * core, which moves the zone line at an edge it shares with a neighbour and releases the window
+ * from its zone at any other edge, so its handles stay.
  */
 export const ResizeHandle = forwardRef<HTMLElement, WindowResizeHandleProps>(function ResizeHandle(
   { direction, ...props },

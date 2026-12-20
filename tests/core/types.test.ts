@@ -6,6 +6,10 @@ describe("core defaults", () => {
     expect(DEFAULT_SNAP.threshold).toBe(12);
   });
 
+  it("links the resize of snapped windows by default", () => {
+    expect(DEFAULT_SNAP.linkedResize).toBe(true);
+  });
+
   it("keeps a window at least 120 by 80", () => {
     expect(DEFAULT_MIN_SIZE).toEqual({ width: 120, height: 80 });
   });

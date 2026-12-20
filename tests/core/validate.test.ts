@@ -104,6 +104,16 @@ describe("snap options that are undefined or not numbers", () => {
     expect(m.getSnapshot().gesture?.dropTarget).toBeNull();
   });
 
+  it("keeps the default for a linked resize that is not a boolean, and takes false", () => {
+    const m = setup([at("a")], { snap: { linkedResize: "no" as never } });
+    expect(m.getOptions().snap.linkedResize).toBe(true);
+    m.setOptions({ snap: { linkedResize: false } });
+    expect(m.getOptions().snap.linkedResize).toBe(false);
+    const options = m.getOptions();
+    m.setOptions({ snap: { linkedResize: false } });
+    expect(m.getOptions()).toBe(options);
+  });
+
   it("applies the same rules to a window's own snap options", () => {
     const m = setup(
       [at("a", R, { snap: { grid: undefined, threshold: NaN, windows: "no" as never } })],

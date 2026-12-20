@@ -60,10 +60,13 @@ const MIN_GRID = 1e-6;
 export function mergeSnap(base: SnapOptions, patch: unknown): SnapOptions {
   if (!isObject(patch)) return base;
   const next = { ...base };
-  const { edges, grid, windows, zones, threshold } = patch;
+  const { edges, grid, windows, zones, threshold, linkedResize } = patch;
   if (edges !== undefined) next.edges = isBoolean(edges) ? edges : base.edges;
   if (windows !== undefined) next.windows = isBoolean(windows) ? windows : base.windows;
   if (zones !== undefined) next.zones = isBoolean(zones) ? zones : base.zones;
+  if (linkedResize !== undefined) {
+    next.linkedResize = isBoolean(linkedResize) ? linkedResize : base.linkedResize;
+  }
   if (grid !== undefined) next.grid = isFiniteNumber(grid) && grid >= MIN_GRID ? grid : null;
   if (threshold !== undefined) {
     next.threshold = isFiniteNumber(threshold) && threshold >= 0 ? threshold : base.threshold;
@@ -110,6 +113,7 @@ export function sameSettings(a: Settings, b: Settings): boolean {
     a.snap.edges === b.snap.edges &&
     a.snap.windows === b.snap.windows &&
     a.snap.zones === b.snap.zones &&
+    a.snap.linkedResize === b.snap.linkedResize &&
     a.snap.grid === b.snap.grid &&
     a.snap.threshold === b.snap.threshold
   );

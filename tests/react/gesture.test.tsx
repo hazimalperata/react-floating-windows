@@ -1244,7 +1244,9 @@ describe("resizing", () => {
   });
 
   test("a snapped window is resized by the core and released from its zone", async () => {
-    const { boundary, store } = await renderDesktop(<Desk />);
+    const { boundary, store } = await renderDesktop(<Desk />, {
+      root: { manager: createWindowManager({ snap: { linkedResize: false } }) },
+    });
     store.snap("a", "left");
     await vi.waitFor(() => expect(store.getSnapshot().windows.a?.stage).toBe("snapped"));
     expect(document.querySelectorAll("[data-direction]")).toHaveLength(8);

@@ -3,6 +3,7 @@ import {
   type DropTarget,
   type Point,
   type Rect,
+  type ResizeDirection,
   type Size,
   type SizeLimits,
   type SnapZone,
@@ -123,4 +124,77 @@ export function placeLine(
   const value = p < range.lo ? range.lo / length : p > range.hi ? range.hi / length : fraction;
   if (!Number.isFinite(value) || value <= 0 || value >= 1 || value === split[line]) return split;
   return { ...split, [line]: value };
+}
+
+const LINKED: Partial<Record<SnapZone, Partial<Record<ResizeDirection, readonly ZoneLine[]>>>> = {
+  left: { right: ["x"] },
+  right: { left: ["x"] },
+  "top-left": { right: ["x"], bottom: ["left"], "bottom-right": ["x", "left"] },
+  "bottom-left": { right: ["x"], top: ["left"], "top-right": ["x", "left"] },
+  "top-right": { left: ["x"], bottom: ["right"], "bottom-left": ["x", "right"] },
+  "bottom-right": { left: ["x"], top: ["right"], "top-left": ["x", "right"] },
+};
+
+/**
+ * The lines that resizing a window of `zone` at `direction` moves: the edges it shares with a
+ * neighbour. `null` for an edge on the border of the surface, which only frees the window.
+ */
+export function linkedLines(zone: SnapZone, direction: ResizeDirection): ZoneLine[] | null {
+  const lines = LINKED[zone]?.[direction];
+  return lines === undefined ? null : [...lines];
+}
+
+/**
+ * `from` with each of `lines` moved by the pointer's distance, held to the limits of the windows
+ * at the line. A line within `threshold` pixels of the middle sticks to it, exactly.
+ */
+export function dragLines(
+  from: ZoneSplit,
+  lines: readonly ZoneLine[],
+  delta: Point,
+  bounds: Size,
+  holders: readonly ZoneHolder[],
+  threshold: number,
+): ZoneSplit {
+  let split = from;
+  for (const line of lines) {
+    const length = line === "x" ? bounds.width : bounds.height;
+    let p = from[line] * length + (line === "x" ? delta.x : delta.y);
+    if (Math.abs(p - length / 2) <= threshold) p = length / 2;
+    split = placeLine(split, line, p / length, bounds, holders);
+  }
+  return split;
+}
+
+/**
+ * The lines after resizing a snapped window of `zone` by `delta` from its far corner: the width
+ * moves the vertical line towards the window's own side, the height moves its side's line. `null`
+ * when the height changes on a half, which has no line there. The same object when nothing moves.
+ */
+export function resizeLines(
+  split: ZoneSplit,
+  zone: SnapZone,
+  delta: Size,
+  bounds: Size,
+  holders: readonly ZoneHolder[],
+): ZoneSplit | null {
+  const half = zone === "left" || zone === "right";
+  if (half && delta.height !== 0) return null;
+  let next = split;
+  if (delta.width !== 0) {
+    const signed = zone.endsWith("left") ? delta.width : -delta.width;
+    next = placeLine(next, "x", (next.x * bounds.width + signed) / bounds.width, bounds, holders);
+  }
+  if (delta.height !== 0) {
+    const line = zone.endsWith("right") ? "right" : "left";
+    const signed = zone.startsWith("top") ? delta.height : -delta.height;
+    next = placeLine(
+      next,
+      line,
+      (next[line] * bounds.height + signed) / bounds.height,
+      bounds,
+      holders,
+    );
+  }
+  return next;
 }

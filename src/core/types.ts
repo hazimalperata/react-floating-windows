@@ -47,6 +47,11 @@ export type SnapOptions = {
   windows: boolean;
   /** Offer drop targets (halves, quarters, maximize) when the pointer reaches an edge. */
   zones: boolean;
+  /**
+   * Resizing a snapped window at the line it shares with a neighbour moves that line, and the
+   * snapped windows on both sides follow, instead of freeing the window from its zone.
+   */
+  linkedResize: boolean;
   /** How close, in pixels, an edge or the pointer must come to snap. */
   threshold: number;
 };
@@ -70,6 +75,7 @@ export const DEFAULT_SNAP: Readonly<SnapOptions> = Object.freeze({
   grid: null,
   windows: false,
   zones: false,
+  linkedResize: true,
   threshold: 12,
 });
 

@@ -93,6 +93,7 @@ actions:\n${lines}`);
     if (chance(0.5)) s.edges = chance(0.5);
     if (chance(0.5)) s.windows = chance(0.5);
     if (chance(0.5)) s.zones = chance(0.5);
+    if (chance(0.5)) s.linkedResize = chance(0.5);
     // `undefined` and NaN are type-legal values a caller passes when a prop is unset or broken.
     // Grids too small to divide by are what the soundness path has to survive.
     if (chance(0.4)) s.grid = pick([null, 8, 20, 50, undefined, NaN, 1e-320, 1e-7, 1e-6, 0.001]);
@@ -328,6 +329,35 @@ actions:\n${lines}`);
           const p = { width: int(-300, 300), height: int(-300, 300) };
           m.resizeBy(id, p);
           return `resizeBy ${id} ${JSON.stringify(p)}`;
+        },
+      ],
+      [
+        0.03,
+        () => {
+          // A snapped window is where a resize moves a line, so it gets its own actions.
+          const snapped = s.ids.filter((id) => s.windows[id]?.stage === "snapped");
+          if (snapped.length === 0) return "resize snapped: none";
+          const id = pick(snapped);
+          const axis = [-60, 0, 40] as const;
+          const p = { width: pick(axis), height: pick(axis) };
+          m.resizeBy(id, p);
+          return `resizeBy snapped ${id} ${JSON.stringify(p)}`;
+        },
+      ],
+      [
+        0.03,
+        () => {
+          const snapped = s.ids.filter((id) => s.windows[id]?.stage === "snapped");
+          if (snapped.length === 0) return "begin resize snapped: none";
+          const id = pick(snapped);
+          const kind = { resize: pick(DIRECTIONS) };
+          const p = { x: between(0, B.width), y: between(0, B.height) };
+          const g = m.beginGesture(id, kind, p);
+          if (g !== null) {
+            if (handle !== null) staleHandles.push(handle);
+            handle = { id, g };
+          }
+          return `beginGesture snapped ${id} ${JSON.stringify(kind)} ${JSON.stringify(p)} -> ${g !== null}`;
         },
       ],
       [
@@ -567,7 +597,14 @@ actions:\n${lines}`);
       if (resting === "normal" && w.restoreRect !== null) fail("restoreRect on a normal window", w);
 
       const underGesture = s.gesture?.id === id;
-      if (!underGesture && !isDeepStrictEqual(live, w.rect)) {
+      // A linked resize moves the live rectangles of every open snapped window, not only its own.
+      const gestureWindow = s.gesture === null ? undefined : s.windows[s.gesture.id];
+      const followsLine =
+        s.gesture?.kind === "resize" &&
+        gestureWindow?.stage === "snapped" &&
+        w.open &&
+        w.stage === "snapped";
+      if (!underGesture && !followsLine && !isDeepStrictEqual(live, w.rect)) {
         fail("live rect differs from the snapshot outside a gesture", { id, live, w });
       }
       if (lastRect.has(id) && !isDeepStrictEqual(lastRect.get(id), live)) {

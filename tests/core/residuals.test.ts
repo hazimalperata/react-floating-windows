@@ -343,7 +343,14 @@ describe("R6: the store exposes its options", () => {
     expect(options).toEqual({
       keepInBounds: "titlebar",
       grabArea: { width: 64, height: 32 },
-      snap: { edges: false, windows: false, zones: false, grid: 20, threshold: 12 },
+      snap: {
+        edges: false,
+        windows: false,
+        zones: false,
+        grid: 20,
+        threshold: 12,
+        linkedResize: true,
+      },
       cascadeOffset: 32,
       layoutVersion: 4,
     });
@@ -385,6 +392,7 @@ describe("R6: the store exposes its options", () => {
       zones: false,
       grid: null,
       threshold: manager.threshold,
+      linkedResize: false,
     });
     m.setOptions({ snap: { grid: 40 } });
     m.configure("a", { snap: { zones: false } });

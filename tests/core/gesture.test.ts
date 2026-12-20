@@ -549,7 +549,7 @@ describe("resizing", () => {
   });
 
   it("leaves the snapped stage on the first update, and cancel brings it back", () => {
-    const m = pair();
+    const m = pair({ snap: { linkedResize: false } });
     m.snap("a", "left");
     const snapped = m.getSnapshot().windows.a;
     const gesture = m.beginGesture("a", { resize: "right" }, { x: 400, y: 300 });
@@ -572,7 +572,7 @@ describe("resizing", () => {
   });
 
   it("commits a resize of a snapped window as a normal one", () => {
-    const m = pair();
+    const m = pair({ snap: { linkedResize: false } });
     m.snap("a", "left");
     const gesture = m.beginGesture("a", { resize: "right" }, { x: 400, y: 300 });
     gesture?.update({ x: 420, y: 300 });

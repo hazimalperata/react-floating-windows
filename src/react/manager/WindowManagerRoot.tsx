@@ -37,7 +37,8 @@ export type WindowManagerRootProps = {
   grabArea?: Size;
   /**
    * Snapping for all windows; each key left out keeps its default. Default: off (no edges, no
-   * grid, no other windows, no zones; threshold 12 px).
+   * grid, no other windows, no zones; threshold 12 px), except `linkedResize`, which is on:
+   * resizing a snapped window at a line it shares with a neighbour moves that line.
    */
   snap?: Partial<SnapOptions>;
   /** The step, in pixels, of the cascade that places windows with no position. Default 32. */

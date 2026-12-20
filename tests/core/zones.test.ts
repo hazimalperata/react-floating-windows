@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { normalizeLimits } from "../../src/core/geometry/clamp";
 import {
+  dragLines,
   dropTargetAt,
   lineRange,
+  linkedLines,
   placeLine,
+  resizeLines,
   zoneLines,
   zoneRect,
   type ZoneHolder,
@@ -13,6 +16,7 @@ import {
   type DropTarget,
   type Point,
   type Rect,
+  type ResizeDirection,
   type Size,
   type SnapZone,
 } from "../../src/core/types";
@@ -207,5 +211,88 @@ describe("placeLine", () => {
 
   it("places a horizontal line without holders", () => {
     expect(placeLine(DEFAULT_ZONE_SPLIT, "left", 0.7, W, []).left).toBe(0.7);
+  });
+});
+
+describe("linkedLines", () => {
+  const table: [SnapZone, Partial<Record<ResizeDirection, string[]>>][] = [
+    ["left", { right: ["x"] }],
+    ["right", { left: ["x"] }],
+    ["top-left", { right: ["x"], bottom: ["left"], "bottom-right": ["x", "left"] }],
+    ["bottom-left", { right: ["x"], top: ["left"], "top-right": ["x", "left"] }],
+    ["top-right", { left: ["x"], bottom: ["right"], "bottom-left": ["x", "right"] }],
+    ["bottom-right", { left: ["x"], top: ["right"], "top-left": ["x", "right"] }],
+  ];
+  const directions: ResizeDirection[] = [
+    "top",
+    "right",
+    "bottom",
+    "left",
+    "top-left",
+    "top-right",
+    "bottom-left",
+    "bottom-right",
+  ];
+
+  for (const [zone, linked] of table) {
+    it.each(directions)(`${zone} resized at %s`, (direction) => {
+      expect(linkedLines(zone, direction)).toEqual(linked[direction] ?? null);
+    });
+  }
+});
+
+describe("dragLines", () => {
+  const W: Size = { width: 1000, height: 600 };
+  const both: ZoneHolder[] = (["left", "right"] as const).map((zone) => ({
+    id: zone,
+    zone,
+    limits: normalizeLimits(),
+  }));
+  const drag = (delta: Point) => dragLines(DEFAULT_ZONE_SPLIT, ["x"], delta, W, both, 12);
+
+  it("moves the line by the pointer's distance", () => {
+    expect(drag({ x: 100, y: 0 }).x).toBe(0.6);
+    expect(drag({ x: -13, y: 0 }).x).toBe(0.487);
+  });
+
+  it("sticks to the middle within the threshold, exactly", () => {
+    expect(drag({ x: 5, y: 0 }).x).toBe(0.5);
+    expect(drag({ x: -12, y: 0 }).x).toBe(0.5);
+  });
+});
+
+describe("resizeLines", () => {
+  const W: Size = { width: 1000, height: 600 };
+  const holder = (zone: SnapZone): ZoneHolder => ({ id: zone, zone, limits: normalizeLimits() });
+  const both = [holder("left"), holder("right")];
+
+  it("moves the vertical line by the width, towards the window's own side", () => {
+    expect(resizeLines(DEFAULT_ZONE_SPLIT, "left", { width: 40, height: 0 }, W, both)?.x).toBe(
+      0.54,
+    );
+    const moved = { ...DEFAULT_ZONE_SPLIT, x: 0.54 };
+    expect(resizeLines(moved, "right", { width: 40, height: 0 }, W, both)?.x).toBe(0.5);
+  });
+
+  it("is null for a height on a half", () => {
+    expect(resizeLines(DEFAULT_ZONE_SPLIT, "left", { width: 0, height: -40 }, W, both)).toBeNull();
+  });
+
+  it("moves the side's line by the height of a quarter, up for a bottom one", () => {
+    expect(
+      resizeLines(DEFAULT_ZONE_SPLIT, "bottom-right", { width: 20, height: 20 }, W, [
+        holder("bottom-right"),
+      ]),
+    ).toEqual({ x: 0.48, left: 0.5, right: 280 / 600 });
+    expect(
+      resizeLines(DEFAULT_ZONE_SPLIT, "top-left", { width: 0, height: 30 }, W, [holder("top-left")])
+        ?.left,
+    ).toBe(330 / 600);
+  });
+
+  it("returns the split itself for a zero delta", () => {
+    expect(resizeLines(DEFAULT_ZONE_SPLIT, "left", { width: 0, height: 0 }, W, both)).toBe(
+      DEFAULT_ZONE_SPLIT,
+    );
   });
 });

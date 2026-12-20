@@ -308,7 +308,12 @@ export type WindowManagerStore = {
   moveBy(id: string, delta: Point): void;
   /** Resizes a window from its top-left corner; see `moveTo`. A negative size is ignored. */
   resizeTo(id: string, size: Size): void;
-  /** Resizes a window by `delta` from its top-left corner; see `moveTo`. */
+  /**
+   * Resizes a window by `delta` from its top-left corner; see `moveTo`. A snapped window that is
+   * open, with `linkedResize` on, moves the zone lines it touches instead (the width moves the
+   * vertical line, the height the line of its side) and the snapped windows on both sides follow,
+   * all as one change; it stays snapped. A height on a half has no line, so it frees the window.
+   */
   resizeBy(id: string, delta: Size): void;
   /** Moves and resizes a window at once; see `moveTo`. A negative size is ignored. */
   setRect(id: string, rect: Rect): void;
@@ -322,6 +327,9 @@ export type WindowManagerStore = {
    * Starts a drag or a resize and focuses the window; `pointer` is the start point. Returns
    * `null` for a window that is unknown, closed, minimized or not placed, while another gesture
    * runs, for a resize of a maximized window, and for a kind or pointer it does not understand.
+   * A resize of a snapped window at an edge it shares with a neighbour (and `linkedResize` on)
+   * moves the zone line: the neighbours' live rectangles follow, only the end of the gesture
+   * changes the snapshot, and the window stays snapped. Any other resize frees it from its zone.
    * Closing, unregistering, stage actions, `tile`, `cascade` and `setLayout` end the gesture as
    * a cancel; the handle then does nothing.
    */
