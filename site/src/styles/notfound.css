@@ -1,0 +1,52 @@
+/* Toy Box, the 404 page: a headline, two buttons, and one window on a mat. The mat, the window and
+   the chunky buttons are the landing page's (landing/styles). */
+.lost {
+  width: min(1000px, calc(100% - var(--gutter) * 2));
+  margin: 36px auto 0;
+}
+
+.lost .kicker {
+  display: inline-block;
+  margin: 0 0 18px;
+  padding: 6px 16px;
+  font: 700 13px/1.2 var(--display);
+  background: var(--red);
+  border: var(--line);
+  border-radius: 999px;
+  transform: rotate(-1.5deg);
+}
+
+.lost__title {
+  max-width: 14ch;
+  font-size: clamp(2.5rem, 6vw, 4.8rem);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+
+.lost__lede {
+  max-width: 40ch;
+  margin: 20px 0 0;
+  font-size: 21px;
+  line-height: 1.4;
+}
+
+.lost__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 18px;
+  margin: 28px 0 44px;
+}
+
+@media (max-width: 700px) {
+  .lost {
+    margin-top: 24px;
+  }
+
+  .lost__lede {
+    font-size: 18px;
+  }
+
+  .lost__links {
+    margin-bottom: 32px;
+  }
+}

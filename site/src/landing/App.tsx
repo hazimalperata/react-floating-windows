@@ -18,6 +18,7 @@ import { Hero } from "./sections/Hero";
 import { Keyboard } from "./sections/Keyboard";
 import { LayoutSection } from "./sections/LayoutSection";
 import { Stack } from "./sections/Stack";
+import { SearchButton } from "./ui/SearchButton";
 
 /** Direction 5: Toy Box. Windows are objects: throw them, stack them, drop them into targets. */
 export function App() {
@@ -37,6 +38,7 @@ export function App() {
           <a href={LINKS.npm} target="_blank" rel="noreferrer">
             npm<span className="sr-only"> (opens in a new tab)</span>
           </a>
+          <SearchButton />
         </span>
       </nav>
       <main>

@@ -9,6 +9,8 @@ interface Props {
   file: string;
   /** A live example runs above its source. The default is live for a file the registry knows. */
   live?: boolean;
+  /** The source starts closed behind a native disclosure. The examples page uses it. */
+  collapsible?: boolean;
 }
 
 const sources = import.meta.glob<string>("../../../examples/*", {
@@ -17,7 +19,7 @@ const sources = import.meta.glob<string>("../../../examples/*", {
   eager: true,
 });
 
-const { file, live = file in examples } = Astro.props;
+const { file, live = file in examples, collapsible = false } = Astro.props;
 const source = sources[`../../../examples/${file}`];
 if (source === undefined) throw new Error(`There is no example file named ${file}`);
 
@@ -27,12 +29,21 @@ const locals = Astro.locals as { examplesOnPage?: number };
 const tone = tones[(locals.examplesOnPage ?? 0) % tones.length]!;
 if (live) locals.examplesOnPage = (locals.examplesOnPage ?? 0) + 1;
 
+const Wrapper = collapsible ? "details" : "div";
 const lang = file.endsWith(".tsx") ? "tsx" : file.endsWith(".css") ? "css" : "ts";
 ---
 
 <div class="example">
   {live && <ExampleMat client:visible file={file} tone={tone} />}
-  <CodeCard label={file} file>
-    <Code code={source.replace(/\n$/, "")} lang={lang} theme={codeTheme} />
-  </CodeCard>
+  <Wrapper class="example__source">
+    {collapsible && (
+      <summary class="press press--small example__summary">
+        <span class="example__show">Show the source</span>
+        <span class="example__hide">Hide the source</span>
+      </summary>
+    )}
+    <CodeCard label={file} file>
+      <Code code={source.replace(/\n$/, "")} lang={lang} theme={codeTheme} />
+    </CodeCard>
+  </Wrapper>
 </div>

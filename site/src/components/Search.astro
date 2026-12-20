@@ -1,0 +1,205 @@
+---
+// The search dialog. The buttons that open it are in the top bars (anything with `data-search-open`).
+// Pagefind's script is not part of the page: it is fetched the first time the dialog opens.
+import "../styles/search.css";
+
+const base = import.meta.env.BASE_URL;
+---
+
+<dialog class="search" id="search" aria-labelledby="search-title" data-base={base}>
+  <div class="search__panel" role="search">
+    <div class="search__head">
+      <h2 class="search__title" id="search-title">
+        Search the documentation
+      </h2>
+      <button type="button" class="search__close" data-search-close>
+        Close<span class="sr-only"> search</span>
+      </button>
+    </div>
+    <input
+      class="search__input"
+      type="search"
+      name="q"
+      autocomplete="off"
+      autocapitalize="off"
+      spellcheck="false"
+      enterkeyhint="search"
+      aria-labelledby="search-title"
+      aria-controls="search-results"
+      placeholder="A part, a prop, a key"
+    />
+    <p class="search__status" role="status" data-search-status>
+      Type to search the documentation.
+    </p>
+    <ul class="search__results" id="search-results" data-search-results></ul>
+    <p class="search__hint" aria-hidden="true">
+      <kbd>/</kbd> opens search, <kbd>Esc</kbd> closes it
+    </p>
+  </div>
+</dialog>
+
+<script>
+  type Sub = { url: string; title: string; excerpt: string };
+  type Data = { url: string; meta: { title?: string }; excerpt: string; sub_results?: Sub[] };
+  type Pagefind = {
+    options(options: { baseUrl: string }): Promise<void>;
+    debouncedSearch(
+      term: string,
+      options?: object,
+      wait?: number,
+    ): Promise<{ results: { data(): Promise<Data> }[] } | null>;
+  };
+
+  const dialog = document.querySelector<HTMLDialogElement>("dialog#search")!;
+  const input = dialog.querySelector<HTMLInputElement>(".search__input")!;
+  const status = dialog.querySelector<HTMLElement>("[data-search-status]")!;
+  const list = dialog.querySelector<HTMLUListElement>("[data-search-results]")!;
+  const base = dialog.dataset["base"] ?? "/";
+  const SHOWN = 8;
+
+  let engine: Promise<Pagefind> | undefined;
+  let opener: HTMLElement | null = null;
+
+  /** The excerpt is Pagefind's own markup (text and <mark>); rebuilding it as nodes keeps it inert. */
+  function excerptNodes(html: string): Node[] {
+    const parsed = new DOMParser().parseFromString(html, "text/html");
+    return [...parsed.body.childNodes].map((node) => {
+      if (node.nodeName === "MARK") {
+        const mark = document.createElement("mark");
+        mark.textContent = node.textContent;
+        return mark;
+      }
+      return document.createTextNode(node.textContent ?? "");
+    });
+  }
+
+  function load(): Promise<Pagefind> {
+    engine ??= (async () => {
+      const pagefind = (await import(/* @vite-ignore */ `${base}pagefind/pagefind.js`)) as Pagefind;
+      await pagefind.options({ baseUrl: base });
+      return pagefind;
+    })();
+    // A failed load must not stay cached: the next open tries again.
+    engine.catch(() => {
+      engine = undefined;
+    });
+    return engine;
+  }
+
+  function show(items: Data[], term: string) {
+    list.replaceChildren();
+    if (items.length === 0) {
+      status.textContent = `Nothing found for "${term}".`;
+      return;
+    }
+    status.textContent = `${items.length} ${items.length === 1 ? "page matches" : "pages match"}.`;
+    for (const item of items) {
+      const best = item.sub_results?.[0];
+      const li = document.createElement("li");
+      const link = document.createElement("a");
+      link.className = "search__result";
+      link.href = best?.url ?? item.url;
+      const title = document.createElement("span");
+      title.className = "search__result-title";
+      title.textContent = item.meta.title ?? "Documentation";
+      link.append(title);
+      if (best !== undefined && best.title !== "" && best.title !== item.meta.title) {
+        const where = document.createElement("span");
+        where.className = "search__result-where";
+        where.textContent = best.title;
+        link.append(where);
+      }
+      const text = document.createElement("span");
+      text.className = "search__result-text";
+      text.append(...excerptNodes(best?.excerpt ?? item.excerpt));
+      link.append(text);
+      li.append(link);
+      list.append(li);
+    }
+  }
+
+  let latest = 0;
+  async function run() {
+    const term = input.value.trim();
+    const ticket = ++latest;
+    if (term === "") {
+      list.replaceChildren();
+      status.textContent = "Type to search the documentation.";
+      return;
+    }
+    try {
+      const pagefind = await load();
+      const found = await pagefind.debouncedSearch(term, {}, 120);
+      // A newer keystroke replaced this search, or the dialog closed meanwhile.
+      if (found === null || ticket !== latest) return;
+      const items = await Promise.all(found.results.slice(0, SHOWN).map((result) => result.data()));
+      if (ticket !== latest) return;
+      show(items, term);
+    } catch {
+      if (ticket !== latest) return;
+      list.replaceChildren();
+      status.textContent = "Search is not available right now. Try again in a moment.";
+    }
+  }
+
+  function open(via: "pointer" | "key", from: HTMLElement | null) {
+    if (dialog.open) return;
+    opener = from;
+    dialog.dataset["via"] = via;
+    dialog.showModal();
+    input.focus();
+    input.select();
+    // Fetch the search engine now, so the first keystroke does not wait for it.
+    void load().catch(() => {});
+    if (input.value.trim() !== "") void run();
+  }
+
+  document.addEventListener("click", (event) => {
+    const button = (event.target as Element).closest<HTMLElement>("[data-search-open]");
+    // `detail` is 0 for a click made with the keyboard.
+    if (button) open(event.detail > 0 ? "pointer" : "key", button);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.defaultPrevented || dialog.open) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("input, textarea, select, [contenteditable='true']")) return;
+    event.preventDefault();
+    open("key", document.querySelector<HTMLElement>("[data-search-open]"));
+  });
+
+  input.addEventListener("input", () => void run());
+
+  // The keyboard moves through the results: down from the field, up and down between them.
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const links = [...list.querySelectorAll<HTMLAnchorElement>("a")];
+    const at = links.indexOf(document.activeElement as HTMLAnchorElement);
+    if (document.activeElement !== input && at === -1) return;
+    event.preventDefault();
+    const next = event.key === "ArrowDown" ? at + 1 : at - 1;
+    if (next < 0) input.focus();
+    else links[Math.min(next, links.length - 1)]?.focus();
+  });
+
+  dialog.querySelector("[data-search-close]")!.addEventListener("click", () => dialog.close());
+
+  // Escape in a search field would first clear it; here it always closes.
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    dialog.close();
+  });
+
+  // A press on the backdrop is a press on the dialog element itself, outside its panel.
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+
+  dialog.addEventListener("close", () => {
+    latest++;
+    opener?.focus();
+    opener = null;
+  });
+</script>

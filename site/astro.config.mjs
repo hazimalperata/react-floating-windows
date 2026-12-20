@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import mdx from "@astrojs/mdx";
 import react from "@astrojs/react";
+import sitemap from "@astrojs/sitemap";
 import { defineConfig } from "astro/config";
 import { codeTheme } from "./src/code-theme.mjs";
 
@@ -12,7 +13,12 @@ export default defineConfig({
   output: "static",
   trailingSlash: "always",
   build: { format: "directory" },
-  integrations: [mdx(), react()],
+  integrations: [
+    mdx(),
+    react(),
+    // /og/ is only the page the link-preview picture is drawn from.
+    sitemap({ filter: (page) => !new URL(page).pathname.endsWith("/og/") }),
+  ],
   // Fenced blocks are highlighted at build time; <Code> takes the same theme as a prop.
   markdown: { shikiConfig: { theme: codeTheme } },
   vite: {

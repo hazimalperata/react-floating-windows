@@ -112,8 +112,12 @@
   margin: 0 0 1.6em;
 }
 
-.example > .code-card {
+.example__source {
   margin-top: 28px;
+}
+
+.example__source > .code-card {
+  margin-bottom: 0;
 }
 
 .example-mat {
@@ -151,9 +155,12 @@
   margin-left: auto;
 }
 
+/* The padding keeps the example's own elements, such as its trigger button, clear of the mat's
+   outline and rounded corners. The example itself is never styled. */
 .example-mat__floor {
   position: relative;
   min-height: 420px;
+  padding: 28px 28px 32px;
   background: var(--yellow);
   isolation: isolate;
 }
@@ -200,25 +207,58 @@
   background: var(--blue);
 }
 
-/* The decorations settle once, when the mat first comes into view: a short slide and fade. */
-:root[data-motion="on"] .example-mat:not([data-seen]) .example-mat__dots {
-  opacity: 0;
-  transform: translate(10px, -10px);
+/* The decorations are there from the first paint. When the mat hydrates, which is when it comes
+   into view, they settle once with a short slide and fade. That is all the motion they have. */
+:root[data-motion="on"] .example-mat[data-settle] .example-mat__dots {
+  animation: mat-settle-dots 280ms ease-out;
 }
 
-:root[data-motion="on"] .example-mat:not([data-seen]) .example-mat__quarter {
-  opacity: 0;
-  transform: translate(24px, 24px);
+:root[data-motion="on"] .example-mat[data-settle] .example-mat__quarter {
+  animation: mat-settle-quarter 280ms ease-out;
 }
 
-:root[data-motion="on"] .example-mat__dots,
-:root[data-motion="on"] .example-mat__quarter {
-  transition:
-    opacity 280ms ease-out,
-    transform 280ms ease-out;
+@keyframes mat-settle-dots {
+  from {
+    opacity: 0;
+    transform: translate(10px, -10px);
+  }
+}
+
+@keyframes mat-settle-quarter {
+  from {
+    opacity: 0;
+    transform: translate(24px, 24px);
+  }
+}
+
+/* The examples page: a source that starts closed behind a native disclosure. */
+.example__summary {
+  display: inline-block;
+  list-style: none;
+}
+
+.example__summary::-webkit-details-marker {
+  display: none;
+}
+
+.example__hide,
+details[open] > .example__summary .example__show {
+  display: none;
+}
+
+details[open] > .example__summary .example__hide {
+  display: inline;
+}
+
+details.example__source > .code-card {
+  margin-top: 16px;
 }
 
 @media (max-width: 700px) {
+  .example-mat__floor {
+    padding: 20px 16px 24px;
+  }
+
   .example-mat {
     border-radius: 20px;
     box-shadow: 6px 6px 0 var(--ink);

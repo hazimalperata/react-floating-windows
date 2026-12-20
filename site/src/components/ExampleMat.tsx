@@ -16,15 +16,21 @@ export function ExampleMat({ file, tone, note }: Props) {
   const [run, setRun] = useState(0);
   const mat = useRef<HTMLDivElement>(null);
 
-  // The decorations settle once, when the mat is first on screen. It hydrates when it scrolls
-  // into view, so a frame after mounting is the first moment it can be seen.
+  // The decorations are drawn from the start. Once the mat hydrates, which is when it scrolls
+  // into view, they settle with a short slide; a page without script just shows them.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => mat.current?.setAttribute("data-seen", ""));
-    return () => cancelAnimationFrame(frame);
+    mat.current?.setAttribute("data-settle", "");
   }, []);
 
   if (!Example) throw new Error(`No example is registered for ${file}`);
-  const text = note ?? (file === "styled.tsx" ? undefined : "Unstyled on purpose");
+  // Reset mounts the example again; it does not clear what an example saved for itself.
+  const text =
+    note ??
+    (file === "styled.tsx"
+      ? undefined
+      : file === "persist.tsx"
+        ? "Unstyled on purpose. Saved in this browser: Reset keeps it"
+        : "Unstyled on purpose");
 
   return (
     <div className="example-mat" data-tone={tone} ref={mat}>

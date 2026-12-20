@@ -25,8 +25,11 @@ function promoteHeadings(body) {
   );
 }
 
-/** Replaces each example marker and its fenced block with one `<Example />` line. */
-function convertMarkers(text, { codeOnly, examples }) {
+/**
+ * Replaces each example marker and its fenced block with one `<Example />` line, or with what
+ * `inline(file)` returns when the caller wants the text itself.
+ */
+function convertMarkers(text, { codeOnly, examples, inline }) {
   const lines = normalize(text).split("\n");
   const out = [];
   let used = false;
@@ -67,7 +70,7 @@ function convertMarkers(text, { codeOnly, examples }) {
       end++;
     }
     if (end >= lines.length) throw new Error(`The block after "${trimmed}" is never closed`);
-    out.push(exampleLine(file, codeOnly));
+    out.push(inline === undefined ? exampleLine(file, codeOnly) : inline(file));
     used = true;
     i = end;
   }
@@ -80,20 +83,20 @@ function exampleLine(file, codeOnly) {
 }
 
 /** Puts the live examples after the first paragraph of a page. */
-function insertLive(text, files) {
+function insertLive(text, files, render = (file) => exampleLine(file, false)) {
   const lines = text.split("\n");
   let at = lines.findIndex((line) => line.trim() !== "" && !/^[#<`~]/.test(line));
   if (at === -1) throw new Error("A page with live examples needs a paragraph to follow");
   while (at < lines.length && lines[at].trim() !== "") at++;
-  lines.splice(at, 0, ...files.flatMap((file) => ["", exampleLine(file, false)]));
+  lines.splice(at, 0, ...files.flatMap((file) => ["", render(file)]));
   return lines.join("\n");
 }
 
 /**
- * Builds the page files. `map` is docs.map.mjs, `sources` holds `readme`, `migration` and
- * optionally `examples`, the file names in examples/.
+ * The text of the pages before examples are dealt with: sections picked, headings moved, links
+ * pointed at the site. `escape` is true for MDX, which must not read `{` or `<` as code.
  */
-export function buildPages(map, sources) {
+function composePages(map, sources, escape) {
   const base = map.base ?? "/react-floating-windows";
   const repo = map.repo ?? "hazimalperata/react-floating-windows";
   const parsed = {
@@ -186,12 +189,19 @@ export function buildPages(map, sources) {
             ? promoteHeadings(section.body)
             : `## ${section.heading}\n\n${section.body}`;
       }
-      return rewriteLinks(escapeForMdx(body), ctx);
+      return rewriteLinks(escape ? escapeForMdx(body) : body, ctx);
     });
-    const converted = convertMarkers(parts.join("\n\n"), {
-      codeOnly: page.codeOnly,
-      examples: sources.examples,
-    });
+    return { page, order, text: parts.join("\n\n"), base };
+  });
+}
+
+/**
+ * Builds the page files. `map` is docs.map.mjs, `sources` holds `readme`, `migration` and
+ * optionally `examples`, the file names in examples/.
+ */
+export function buildPages(map, sources) {
+  return composePages(map, sources, true).map(({ page, order, text }) => {
+    const converted = convertMarkers(text, { codeOnly: page.codeOnly, examples: sources.examples });
     let body = converted.text;
     if (page.live !== undefined && page.live.length > 0) body = insertLive(body, page.live);
     const importLine =
@@ -210,5 +220,38 @@ export function buildPages(map, sources) {
       file: `${page.slug === "" ? "index" : page.slug}.mdx`,
       content: `${front}\n\n${importLine}${body}\n`,
     };
+  });
+}
+
+/** A fenced block holding a file, as a reader of plain Markdown would meet it. */
+function fenced(file, source) {
+  const lang = file.endsWith(".tsx") ? "tsx" : file.endsWith(".css") ? "css" : "ts";
+  const body = source.replace(/\r\n?/g, "\n").replace(/\n$/, "");
+  // A fence longer than any run of backticks inside the file keeps the block closed.
+  const longest = Math.max(2, ...(body.match(/`+/g) ?? []).map((run) => run.length));
+  const mark = "`".repeat(longest + 1);
+  return `${mark}${lang}\n${body}\n${mark}`;
+}
+
+/**
+ * The same pages as plain Markdown: no imports and no components, each example marker replaced by
+ * the example file's source. `sources.exampleFiles` maps a file name in examples/ to its text.
+ * With `origin` (such as "https://example.github.io") the links to other pages are absolute.
+ */
+export function buildMarkdown(map, sources, { origin = "" } = {}) {
+  const files = sources.exampleFiles ?? {};
+  const inline = (file) => {
+    if (!(file in files)) throw new Error(`The example ${file} is not in examples/`);
+    return fenced(file, files[file]);
+  };
+  return composePages(map, sources, false).map(({ page, text, base }) => {
+    let body = convertMarkers(text, { codeOnly: page.codeOnly, inline }).text;
+    if (page.live !== undefined && page.live.length > 0) {
+      body = insertLive(body, page.live, inline);
+    }
+    if (origin !== "") {
+      body = mapProse(body, (line) => line.split(`](${base}/`).join(`](${origin}${base}/`));
+    }
+    return { slug: page.slug, title: page.title, description: page.description, markdown: body };
   });
 }

@@ -1,0 +1,261 @@
+/* Toy Box: the search button in the top bars and the search dialog. The values are in tokens.css. */
+
+/* The button is the same pill as the links beside it. On a phone it keeps only the magnifier, and
+   the label stays for assistive technology. */
+.search-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  font: 700 14px/1 var(--display);
+  color: var(--ink);
+  background: var(--paper);
+  border: var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.search-button:hover {
+  background: var(--yellow);
+}
+
+.search-button svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.search-button__label {
+  display: inline;
+}
+
+@media (max-width: 700px) {
+  .search-button__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .search-button {
+    padding: 5px 9px;
+  }
+
+  .search-button svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+/* The dialog: a paper card with the hard shadow, over a dimmed page. */
+.search {
+  width: min(640px, calc(100% - 32px));
+  max-height: min(80vh, 720px);
+  margin: 8vh auto auto;
+  padding: 0;
+  color: var(--ink);
+  background: var(--paper);
+  border: var(--line);
+  border-radius: 24px;
+  box-shadow: 8px 8px 0 var(--ink);
+  overflow: hidden;
+}
+
+.search::backdrop {
+  background: rgb(20 20 20 / 0.5);
+}
+
+html:has(dialog.search[open]) {
+  overflow: hidden;
+}
+
+.search__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: inherit;
+  padding: 18px 18px 14px;
+}
+
+.search__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.search__title {
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+
+.search__close {
+  padding: 8px 16px;
+  font: 700 13px/1 var(--display);
+  color: var(--ink);
+  background: var(--paper);
+  border: var(--line);
+  border-radius: 999px;
+  box-shadow: 3px 3px 0 var(--ink);
+  cursor: pointer;
+}
+
+.search__close:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.search__input {
+  width: 100%;
+  padding: 13px 20px;
+  font: 600 18px/1.2 var(--body);
+  color: var(--ink);
+  background: #fff;
+  border: var(--line);
+  border-radius: 999px;
+  appearance: none;
+}
+
+.search__input::placeholder {
+  color: #6a6455;
+  opacity: 1;
+}
+
+.search__input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.search__status {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.search__results {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+  margin: 0;
+  /* Room on the right and below for the cards' hard shadows. */
+  padding: 2px 8px 8px 2px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.search__results:empty {
+  display: none;
+}
+
+.search__result {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px 14px;
+  color: var(--ink);
+  text-decoration: none;
+  background: #fff;
+  border: var(--line);
+  border-radius: 16px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.search__result:hover {
+  background: #fff7de;
+}
+
+.search__result:active {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.search__result-title {
+  font: 800 15px/1.2 var(--display);
+  letter-spacing: -0.02em;
+}
+
+.search__result-where {
+  justify-self: start;
+  padding: 4px 10px;
+  font: 700 11.5px/1.2 var(--display);
+  color: var(--paper);
+  background: var(--blue);
+  border-radius: 999px;
+}
+
+.search__result-text {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.search__result-text mark {
+  padding: 0 2px;
+  color: inherit;
+  background: var(--yellow);
+  border-radius: 4px;
+}
+
+.search__hint {
+  margin: 0;
+  font-size: 13px;
+  color: #55504a;
+}
+
+.search kbd {
+  padding: 1px 6px;
+  font: 600 12px/1.4 var(--mono);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+}
+
+/* A mouse or touch opening gets a short rise and fade; opening it from the keyboard is instant. */
+:root[data-motion="on"] .search[data-via="pointer"][open] {
+  animation: search-in 200ms ease-out;
+}
+
+:root[data-motion="on"] .search[data-via="pointer"][open]::backdrop {
+  animation: search-fade 200ms ease-out;
+}
+
+:root[data-motion="on"] .search__result,
+:root[data-motion="on"] .search__close {
+  transition:
+    transform 150ms ease-out,
+    box-shadow 150ms ease-out,
+    background-color 150ms;
+}
+
+@keyframes search-in {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
+
+@keyframes search-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .search {
+    width: calc(100% - 24px);
+    max-height: calc(100dvh - 24px);
+    margin-top: 12px;
+    border-radius: 20px;
+    box-shadow: 6px 6px 0 var(--ink);
+  }
+
+  .search__input {
+    font-size: 17px;
+  }
+
+  .search__hint {
+    display: none;
+  }
+}

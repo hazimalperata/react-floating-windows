@@ -1,5 +1,6 @@
 ---
 import { LINKS, NAME } from "../landing/facts";
+import SearchButton from "./SearchButton.astro";
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 ---
@@ -11,18 +12,15 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
       {NAME}
     </a>
     <div class="topbar-docs__links">
-      <!-- The search button of the search task goes here. -->
-      <div class="topbar-docs__search" data-search-slot></div>
       <a href={`${base}/docs/`}>Docs</a>
-      <a href={`${LINKS.github}/tree/main/examples`} target="_blank" rel="noreferrer">
-        Examples<span class="sr-only"> (opens in a new tab)</span>
-      </a>
+      <a href={`${base}/examples/`}>Examples</a>
       <a href={LINKS.github} target="_blank" rel="noreferrer">
         GitHub<span class="sr-only"> (opens in a new tab)</span>
       </a>
       <a href={LINKS.npm} target="_blank" rel="noreferrer">
         npm<span class="sr-only"> (opens in a new tab)</span>
       </a>
+      <SearchButton />
     </div>
   </nav>
 </header>

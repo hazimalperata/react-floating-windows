@@ -14,8 +14,9 @@
   box-shadow: 1px 1px 0 var(--ink);
 }
 
+/* The lift on hover is motion, so it follows the gate. The current page's tab stays pressed. */
 @media (hover: hover) {
-  .press:hover:not(:active) {
+  :root[data-motion="on"] .press:hover:not(:active):not([aria-current="page"]) {
     transform: translate(-1px, -1px);
     box-shadow: 5px 5px 0 var(--ink);
   }
@@ -109,10 +110,6 @@
 
 .topbar-docs__links a:hover {
   background: var(--yellow);
-}
-
-.topbar-docs__search:empty {
-  display: none;
 }
 
 /* The three columns: pages, text, and this page's own headings. */
@@ -261,7 +258,8 @@
 }
 
 /* The page title */
-.docs .kicker {
+.docs .kicker,
+.examples .kicker {
   display: inline-block;
   margin: 0 0 16px;
   padding: 6px 16px;
@@ -482,6 +480,24 @@
 @media (max-width: 700px) {
   :root {
     --gutter: 16px;
+  }
+
+  /* Two rows on a phone: the name, then every link and the search button on one row, in smaller
+     pills so that nothing wraps and nothing scrolls. */
+  .topbar-docs__bar {
+    gap: 10px;
+    padding-top: 16px;
+  }
+
+  .topbar-docs__links {
+    flex-wrap: nowrap;
+    gap: 5px;
+    width: 100%;
+  }
+
+  .topbar-docs__links a {
+    padding: 7px 8px;
+    font-size: 12px;
   }
 
   .prose {

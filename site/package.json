@@ -8,23 +8,27 @@
   },
   "scripts": {
     "dev": "node scripts/generate-docs.mjs && astro dev --port 4340",
-    "build": "node scripts/generate-docs.mjs && astro build",
+    "build": "node scripts/generate-docs.mjs && astro build && pagefind --site dist",
     "generate": "node scripts/generate-docs.mjs",
     "preview": "astro preview --port 4341",
     "typecheck": "astro check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test:unit": "node --test scripts/lib/markdown.test.mjs",
-    "test": "playwright test"
+    "test:unit": "node --test \"scripts/lib/*.test.mjs\"",
+    "test": "playwright test",
+    "shots": "node scripts/shots.mjs",
+    "og": "node scripts/og.mjs"
   },
   "dependencies": {
     "@astrojs/mdx": "8.2.0",
     "@astrojs/react": "7.1.10",
+    "@astrojs/sitemap": "3.7.8",
     "@fontsource-variable/familjen-grotesk": "5.3.1",
     "@fontsource-variable/fraunces": "5.3.2",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource-variable/unbounded": "5.3.1",
     "astro": "7.5.2",
+    "pagefind": "1.6.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sugar-high": "2.8.0"
