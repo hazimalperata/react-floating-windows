@@ -6,17 +6,44 @@
 export const BASE = "/react-floating-windows/";
 export const ORIGIN = "https://hazimalperata.github.io";
 
-/** Text a page shows as code or runs as script can contain `href="..."` without being a link. */
+/**
+ * Text a page shows as code or runs as script can contain `href="..."` without being a link, so
+ * the bodies of those elements go. Their opening tags stay: `<script src>` is a reference.
+ */
 function withoutCodeAndScripts(html) {
-  return html.replace(/<(script|style|pre|code)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+  return html.replace(
+    /<(script|style|pre|code)\b([^>]*)>[\s\S]*?<\/\1>/gi,
+    (_all, name, attributes) => `<${name}${attributes}></${name}>`,
+  );
 }
 
-/** Every `href` and `src` of a page, plus the site's own absolute addresses in `<meta content>`. */
+/** Attributes that carry an address; the islands' three are Astro's, and break hydration. */
+const ADDRESS_ATTRIBUTES = [
+  "href",
+  "src",
+  "poster",
+  "component-url",
+  "renderer-url",
+  "before-hydration-url",
+];
+
+/** Every address attribute of a page (see ADDRESS_ATTRIBUTES), every `srcset` candidate, plus the site's own absolute addresses in `<meta content>`. */
 export function extractReferences(html) {
   const text = withoutCodeAndScripts(html);
   const found = [];
-  for (const match of text.matchAll(/\s(?:href|src)=(?:"([^"]*)"|'([^']*)')/gi)) {
+  const attribute = new RegExp(
+    `\\s(?:${ADDRESS_ATTRIBUTES.join("|")})=(?:"([^"]*)"|'([^']*)')`,
+    "gi",
+  );
+  for (const match of text.matchAll(attribute)) {
     found.push(match[1] ?? match[2] ?? "");
+  }
+  // srcset is a list: "address descriptor, address descriptor".
+  for (const match of text.matchAll(/\ssrcset=(?:"([^"]*)"|'([^']*)')/gi)) {
+    for (const candidate of (match[1] ?? match[2] ?? "").split(",")) {
+      const address = candidate.trim().split(/\s+/)[0];
+      if (address) found.push(address);
+    }
   }
   for (const match of text.matchAll(/<meta\b[^>]*\scontent="([^"]*)"/gi)) {
     if ((match[1] ?? "").startsWith(ORIGIN)) found.push(match[1] ?? "");

@@ -20,7 +20,7 @@
     "og": "node scripts/og.mjs",
     "check:facts": "node scripts/check-facts.mjs",
     "check:links": "node scripts/check-links.mjs",
-    "check": "pnpm generate && pnpm format:check && pnpm typecheck && pnpm test:unit && pnpm check:facts && pnpm build && pnpm check:links && pnpm test"
+    "check": "pnpm generate && pnpm format:check && pnpm typecheck && pnpm test:unit && pnpm check:facts && pnpm build && pnpm check:links && node scripts/test-built.mjs"
   },
   "dependencies": {
     "@astrojs/mdx": "8.2.0",

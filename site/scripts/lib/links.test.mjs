@@ -61,9 +61,45 @@ test("references come from href and src, never from code or script text", () => 
   ]);
 });
 
-test("anchors are the ids and names of a page", () => {
-  const anchors = extractAnchors(`<h2 id="close">x</h2><a name="old"></a><pre id="in-code"></pre>`);
+test("anchors are the ids and names of a page, also on a code block, but not inside its text", () => {
+  const anchors = extractAnchors(
+    `<h2 id="close">x</h2><a name="old"></a><pre id="block"><code>&lt;i id="in-code"&gt;</code></pre>`,
+  );
   assert.equal(anchors.has("close"), true);
   assert.equal(anchors.has("old"), true);
+  assert.equal(anchors.has("block"), true);
   assert.equal(anchors.has("in-code"), false);
+});
+
+const B = "/react-floating-windows/";
+
+test("script, island, image and srcset addresses are references, good and broken alike", () => {
+  const html = `
+    <script type="module" src="${B}_astro/a.js"></script>
+    <script type="module" src="${B}_astro/broken.js"></script>
+    <astro-island component-url="${B}_astro/Island.js" renderer-url="${B}_astro/client.js"
+      before-hydration-url="${B}_astro/before.js"></astro-island>
+    <video poster="${B}poster.png"></video>
+    <img srcset="${B}one.png 1x, ${B}two.png 2x" src="${B}one.png">
+    <link rel="modulepreload" href="${B}_astro/a.js">`;
+  const expected = [
+    `${B}_astro/a.js`,
+    `${B}_astro/broken.js`,
+    `${B}_astro/Island.js`,
+    `${B}_astro/client.js`,
+    `${B}_astro/before.js`,
+    `${B}poster.png`,
+    `${B}one.png`,
+    `${B}_astro/a.js`,
+    `${B}one.png`,
+    `${B}two.png`,
+  ];
+  assert.deepEqual(extractReferences(html).sort(), expected.sort());
+});
+
+test("a script's body, a style's body and a code block are still ignored", () => {
+  const html = `<script>load("src=\\"${B}fake.js\\"")</script><script>x = ' src="/nope.js" '</script>
+    <style>a { background: url(x) } /* href="/nope.css" */</style>
+    <pre><code>&lt;img src="/nope.png"&gt;</code></pre>`;
+  assert.deepEqual(extractReferences(html), []);
 });
