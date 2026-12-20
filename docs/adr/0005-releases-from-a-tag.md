@@ -10,9 +10,9 @@ The package has one maintainer and one published package. A release has to be so
 
 - `CHANGELOG.md` is written by hand, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) form. Changes that users will notice go under **Unreleased** as they are made.
 - To release, the maintainer sets the version in `package.json`, renames **Unreleased** in the changelog to the version with its date and adds a new empty **Unreleased**, commits, and pushes a tag `vX.Y.Z`.
-- A pushed tag starts the release workflow. It runs the checks, publishes to npm through npm Trusted Publishing (the workflow signs in with an OpenID Connect token, so no npm token is stored in the repository, and the package carries provenance), and creates the GitHub release with the notes from the changelog.
-- A pre-release (`1.0.0-rc.1`) is published to the `next` dist-tag and not to `latest`.
-- npm cannot attach a trusted publisher to a package that does not exist yet, so the first version under the new name is published by hand, as a release candidate on `next`. It has no provenance; every version on the `latest` tag comes from the workflow, with provenance. The first release through the workflow is a second release candidate, as a rehearsal, before 1.0.0.
+- A pushed tag starts the release workflow, which has two jobs. `build` runs the checks and packs the tarball. `publish` takes that tarball, checks that it is the same file, publishes it to npm through npm Trusted Publishing (the job signs in with an OpenID Connect token, so no npm token is stored in the repository, and the package carries provenance), and creates the GitHub release with the notes from the changelog.
+- A pre-release (`1.0.0-rc.1`) is published with `--tag next`, not `latest`.
+- At the time of writing, npm cannot attach a trusted publisher to a package that does not exist yet, so the first version under the new name is published by hand, as a release candidate. It has no provenance. npm's documentation does not say what tags the first version of a new package gets, so that version may also be tagged `latest` until 1.0.0 replaces it. Every version from 1.0.0 on is published by the workflow, with provenance. The first release through the workflow is a second release candidate, as a rehearsal, before 1.0.0.
 - After 1.0.0 is published, every version of the old package, `react-window-modals`, is deprecated on npm with a message that names `react-floating-windows` and links the migration guide.
 - The steps are in [docs/RELEASING.md](../RELEASING.md), and the workflow is [`.github/workflows/release.yml`](../../.github/workflows/release.yml). A manual run of the workflow is a dry run and publishes nothing.
 
@@ -30,3 +30,5 @@ The package has one maintainer and one published package. A release has to be so
 - The changelog is the source of the release notes, so a missing line under **Unreleased** is a missing line in the release.
 - `CHANGELOG.md` ships in the npm tarball and `docs/` does not, so the changelog links to documents on GitHub with full URLs.
 - Trusted Publishing has to be set up once for the package on npmjs.com, naming this repository and the release workflow.
+- The checks install dependencies from the registry (the Next.js check installs a fresh tree with no lockfile), and install scripts of packages run code. A job that can ask for the sign-in token of npm must not run that code, so the checks are in the `build` job, which cannot publish, and the `publish` job installs nothing from the registry: it downloads the tarball, compares its SHA-256 with the one `build` reported, and publishes it.
+- Nothing but a pushed tag reaches `publish`; a manual run stops after `build`.

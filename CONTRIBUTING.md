@@ -46,7 +46,7 @@ Some things are out of scope on purpose: docking, tabs and tiling panes; modal d
 
 ## Releasing (maintainers)
 
-A release is a tag on `main` that starts the release workflow. The steps, the one-time setup on GitHub and npm, and what to do when a release fails are in [docs/RELEASING.md](docs/RELEASING.md).
+A release is a tag on `main` that starts the release workflow: one job builds and checks the package, a second one publishes the tarball that the first one made. The steps, the one-time setup on GitHub and npm, and what to do when a release fails are in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Conduct
 

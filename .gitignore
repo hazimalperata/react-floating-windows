@@ -13,3 +13,6 @@ __screenshots__
 tests/next/node_modules
 tests/next/.next
 tests/next/next-env.d.ts
+# What the release guide writes in the repository root
+pack/
+notes.md

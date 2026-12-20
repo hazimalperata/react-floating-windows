@@ -24,7 +24,7 @@ pnpm size                         # size-limit
 pnpm check:next                   # a Next.js app built from the packed tarball; network, minutes
 ```
 
-CI runs `lint` to `size` on Node 22 and 24, the browser tests on React 18 and 19, and `check:next` as its own job. A pushed tag that starts with `v` starts `.github/workflows/release.yml`, which runs `pnpm check` and `pnpm check:next` and then publishes to npm and creates the GitHub release, so never push one unless the maintainer asked for it. A manual run of that workflow publishes nothing. See [docs/RELEASING.md](docs/RELEASING.md).
+CI runs everything in `pnpm check` from `lint` to `size` (that includes `test:scripts` and `check:readme`) on Node 22 and 24, the browser tests on React 18 and 19, and `check:next` as its own job. A pushed tag that starts with `v` starts `.github/workflows/release.yml`, so never push one unless the maintainer asked for it. It has two jobs: `build` runs `pnpm check` and `pnpm check:next` and packs the tarball, and `publish`, which installs nothing from the registry, publishes that tarball to npm and creates the GitHub release. A manual run of that workflow runs `build` only and publishes nothing. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Rules that are easy to break
 
@@ -37,7 +37,7 @@ CI runs `lint` to `size` on Node 22 and 24, the browser tests on React 18 and 19
 7. **No runtime dependency.** `dependencies` stays empty. `pnpm check:package` fails otherwise.
 8. **`src/index.ts` carries no `"use client"` and re-exports only what it does today:** the two part namespaces, the three hooks, `createWindowManager`, `getWindow`, `parseLayout`, and the types. Geometry helpers and the `DEFAULT_*` constants come from `/core` only. The three client modules are listed in `tsdown.config.ts`. `pnpm check:dist` and `tests/ssr/exports.test.ts` enforce it ([ADR 0006](docs/adr/0006-unbundled-build-with-a-client-boundary.md)).
 9. **Every text a user can see or hear comes from `labels`** (`src/react/labels.ts`), with an English default. That includes button names, the title bar's help and every announcement. Development warnings are for developers and start with `react-floating-windows:`.
-10. **The old package name, `react-window-modals`, appears only where 0.x is discussed or checked:** `CHANGELOG.md`, `docs/MIGRATION.md`, the migration section of `README.md`, this rule, and the legacy check in `scripts/check-readme.mjs`.
+10. **The old package name, `react-window-modals`, appears only where 0.x is discussed, checked or deprecated:** `CHANGELOG.md`, `docs/MIGRATION.md`, the migration section of `README.md`, `docs/RELEASING.md` (deprecating the old package), `docs/adr/0005-releases-from-a-tag.md`, this rule, and the legacy check in `scripts/check-readme.mjs`.
 11. **Code in the README and in `docs/MIGRATION.md` is an example file.** A block of code is preceded by `<!-- example: examples/<file> -->` and must equal that file. Change the example, then the document. Two other markers exist: `<!-- snippet -->` (README and guide) for a few words of code that cannot be a file, to be kept to a minimum, and `<!-- legacy -->` (`docs/MIGRATION.md` only) for 0.x code that is shown and never run, which must import from the old package and must not mention the new one. `pnpm check:readme` checks it, along with links and part names.
 12. **React stays within the Rules of React.** `eslint-plugin-react-hooks` 7 runs the compiler rules in `pnpm lint`: no ref reads or writes during render, no state set in an effect to derive a value.
 

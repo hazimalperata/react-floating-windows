@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Lint, types, core and SSR tests, build, package checks and size. Everything in `pnpm check`
-  # except the browser tests, which have their own job below.
+  # Lint, types, the core, SSR and release-script tests, build, package checks, the README check
+  # and size. Everything in `pnpm check` except the browser tests, which have their own job below.
   check:
     runs-on: ubuntu-latest
     strategy:
@@ -36,6 +36,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test:core
       - run: pnpm test:ssr
+      - run: pnpm test:scripts
       - run: pnpm build
       - run: pnpm check:dist
       - run: pnpm check:package
