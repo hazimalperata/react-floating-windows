@@ -1,10 +1,29 @@
-<!-- banner -->
+<p align="center">
+  <img src="docs/images/banner.webp" alt="react-floating-windows. Floating windows you style yourself. Three flat, colourful windows titled Throw me, Resize me and Snap me lie on a yellow mat." width="100%">
+</p>
 
 # react-floating-windows
 
 Floating windows for React: draggable, resizable, snappable and usable from the keyboard, managed together. The parts have no styles of their own, and the window manager underneath works without React.
 
-Documentation and live examples: https://hazimalperata.github.io/react-floating-windows/
+<p align="center">
+  <a href="https://github.com/hazimalperata/react-floating-windows/actions/workflows/ci.yml"><img src="https://github.com/hazimalperata/react-floating-windows/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2b59ff?labelColor=141414" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/React-18%20%7C%2019-f0442e?labelColor=141414" alt="Works with React 18 and 19">
+  <img src="https://img.shields.io/badge/TypeScript-types%20included-ffc83d?labelColor=141414" alt="Written in TypeScript, types included">
+  <img src="https://img.shields.io/badge/dependencies-0-19a974?labelColor=141414" alt="No runtime dependencies">
+</p>
+
+<p align="center">
+  <a href="https://hazimalperata.github.io/react-floating-windows/"><b>Documentation</b></a> ·
+  <a href="https://hazimalperata.github.io/react-floating-windows/examples/">Examples</a> ·
+  <a href="docs/MIGRATION.md">Migration guide</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/demo.webp" alt="A window is thrown across a yellow mat and bounces off the edge, another is resized from its corner, one is dragged to the left edge and lands as a half, and the last is moved with the arrow keys." width="640">
+</p>
 
 ## What it does
 
