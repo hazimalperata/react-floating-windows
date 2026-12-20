@@ -154,9 +154,16 @@ function isTopmost(state: WindowManagerState, id: string): boolean {
   return false;
 }
 
-/** The state of one window as parts see it. An unknown id is a closed, normal window. */
+/** The state an exiting frame shows, for the parts inside it; null otherwise. */
+export const FrameStateContext = createContext<WindowPartState | null>(null);
+
+/**
+ * The state of one window as parts see it. An unknown id is a closed, normal window. Inside an
+ * exiting frame it is the state the frame froze, so the parts do not change while it leaves.
+ */
 export function useWindowPartState(id: string): WindowPartState {
   const { store } = useManagerContext("Window part");
+  const frozen = useContext(FrameStateContext);
   const select = useCallback(
     (state: WindowManagerState): WindowPartState => {
       const win = getWindow(state, id);
@@ -174,5 +181,6 @@ export function useWindowPartState(id: string): WindowPartState {
     },
     [id],
   );
-  return useStoreSelector(store, select, sameState);
+  const live = useStoreSelector(store, select, sameState);
+  return frozen?.id === id ? frozen : live;
 }

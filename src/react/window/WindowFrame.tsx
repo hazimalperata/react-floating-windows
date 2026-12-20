@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useState,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type Ref,
@@ -10,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { getWindow, type WindowManagerState, type Rect } from "../../core";
 import {
+  FrameStateContext,
   frameDomId,
   noteActivation,
   useManagerContext,
@@ -22,10 +24,14 @@ import { useRenderElement, type PartProps } from "../render";
 import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
 import { useStoreSelector } from "../useStoreSelector";
 import { stateAttributes } from "./attributes";
+import { initialPresence, isShown, nextPresence, waitForExit, type Exit } from "./presence";
 
 /** The frame's `id` attribute belongs to the library: triggers point `aria-controls` at it. */
 export type WindowFrameProps = Omit<PartProps<WindowPartState>, "id"> & {
-  /** Default true: a minimized window is taken out of the layout. */
+  /**
+   * Default true: a minimized window is taken out of the layout. A minimizing frame stays until
+   * the animations on it finish.
+   */
   hideWhenMinimized?: boolean;
 };
 
@@ -44,15 +50,29 @@ function writeRect(node: HTMLElement, rect: Rect): void {
 
 type BodyProps = {
   props: Omit<WindowFrameProps, "hideWhenMinimized">;
+  hideWhenMinimized: boolean;
   forwardedRef: Ref<HTMLElement>;
   state: WindowPartState;
   /** The window's place in the stacking order, from 1. */
   z: number;
   placed: boolean;
   hidden: boolean;
+  /** Set while the frame stays on screen to finish its animations after a close or a minimize. */
+  exit: Exit | null;
+  onExitEnd: () => void;
 };
 
-function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps) {
+function FrameBody({
+  props,
+  hideWhenMinimized,
+  forwardedRef,
+  state,
+  z,
+  placed,
+  hidden,
+  exit,
+  onExitEnd,
+}: BodyProps) {
   const { store, frames, idPrefix, cycleKey, activations } = useManagerContext("Window.Frame");
   const { id, titleId, title, closeOnEscape, requestOpen, root } = useWindowContext("Window.Frame");
   const element = useRef<HTMLElement | null>(null);
@@ -81,7 +101,13 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
     if (node === null) return;
     const rect = store.getRect(id);
     if (rect !== undefined) writeRect(node, rect);
-    const unsubscribe = store.subscribeRect(id, (next) => writeRect(node, next));
+    // Not while the window is not shown: a frame that is leaving keeps the rectangle it had.
+    const unsubscribe = store.subscribeRect(id, (next) => {
+      const win = getWindow(store.getSnapshot(), id);
+      if (win !== undefined && isShown(win.open, win.stage, hideWhenMinimized)) {
+        writeRect(node, next);
+      }
+    });
     // The first frame of a window stays its frame: a second one (a mistake) must not take the
     // place focus goes to. A frame of another root with the same id is that root's to report.
     const existing = frames.get(id);
@@ -99,7 +125,32 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
       unsubscribe();
       if (frames.get(id) === node) frames.delete(id);
     };
-  }, [store, frames, id, root]);
+  }, [store, frames, id, root, hideWhenMinimized]);
+
+  // What the listener skipped while the window was not shown is written when it shows again.
+  const showing = !hidden && exit === null;
+  useIsomorphicLayoutEffect(() => {
+    if (!showing) return;
+    const node = element.current;
+    const rect = store.getRect(id);
+    if (node !== null && rect !== undefined) writeRect(node, rect);
+  }, [showing, store, id]);
+
+  // An exit ends when the animations on the frame have finished; with none it ends at once.
+  useIsomorphicLayoutEffect(() => {
+    if (exit === null) return;
+    const node = element.current;
+    if (node === null) {
+      onExitEnd();
+      return;
+    }
+    node.inert = true; // a DOM property: React 18 and 19 treat the prop differently
+    const stop = waitForExit(node, onExitEnd);
+    return () => {
+      stop();
+      node.inert = false;
+    };
+  }, [exit, onExitEnd]);
 
   const activate = () => {
     if (store.getSnapshot().activeId !== id) store.activate(id);
@@ -173,13 +224,14 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
     "--window-z": String(z * 2),
     ...(placed ? undefined : { visibility: "hidden" }),
     ...(hidden ? { display: "none" } : undefined),
+    ...(exit === null ? undefined : { pointerEvents: "none" }),
   } as CSSProperties;
 
-  return useRenderElement("div", { ...props, ref: forwardedRef }, state, {
+  const rendered = useRenderElement("div", { ...props, ref: forwardedRef }, state, {
     ref: element,
     props: {
       id: frameDomId(idPrefix, id),
-      "aria-hidden": hidden ? "true" : undefined,
+      "aria-hidden": hidden || exit !== null ? "true" : undefined,
       role: "dialog",
       "aria-modal": "false",
       "aria-labelledby": titleId,
@@ -192,14 +244,26 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
       onPointerDownCapture,
       onFocusCapture: activate,
     },
-    dataAttributes: { "data-window": id, ...stateAttributes(state) },
+    dataAttributes: {
+      "data-window": id,
+      ...stateAttributes(state),
+      "data-ending-style": exit !== null,
+      "data-exit": exit ?? undefined,
+    },
     lockedStyle,
   });
+  return (
+    <FrameStateContext.Provider value={exit === null ? null : state}>
+      {rendered}
+    </FrameStateContext.Provider>
+  );
 }
 
 /**
  * The window itself. It renders into the manager's surface, and renders nothing until the
- * window is registered and the surface exists, so the server output has no frames.
+ * window is registered and the surface exists, so the server output has no frames. A closing or
+ * minimizing frame stays on screen, inert and hidden from assistive technology, until the
+ * animations on it finish.
  */
 export const Frame = forwardRef<HTMLElement, WindowFrameProps>(function Frame(
   { hideWhenMinimized = true, ...rest },
@@ -225,16 +289,30 @@ export const Frame = forwardRef<HTMLElement, WindowFrameProps>(function Frame(
     ),
   );
 
-  if (surface === null || z === 0 || (!state.open && !keepMounted)) return null;
-  const hidden = (state.stage === "minimized" && hideWhenMinimized) || !state.open;
+  const shown = isShown(state.open, state.stage, hideWhenMinimized);
+  const [stored, setStored] = useState(() => initialPresence(state));
+  const presence = nextPresence(stored, surface !== null && z !== 0, shown, state);
+  // React's documented render-phase update for information from previous renders: no commit.
+  if (presence !== stored) setStored(presence);
+  const endExit = useCallback(
+    () => setStored((p) => (p.exit === null ? p : { ...p, exit: null })),
+    [setStored],
+  );
+
+  if (surface === null || z === 0 || (!state.open && !keepMounted && presence.exit === null)) {
+    return null;
+  }
   return createPortal(
     <FrameBody
       props={props}
+      hideWhenMinimized={hideWhenMinimized}
       forwardedRef={ref}
-      state={state}
+      state={presence.exit === null ? state : presence.last}
       z={z}
       placed={placed}
-      hidden={hidden}
+      hidden={presence.exit === null && !shown}
+      exit={presence.exit}
+      onExitEnd={endExit}
     />,
     surface,
   );
