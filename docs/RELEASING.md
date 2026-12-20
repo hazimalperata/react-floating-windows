@@ -29,6 +29,8 @@ GitHub redirects the old address, so old links keep working.
 
 A trusted publisher is configured on the settings page of a package on npmjs.com, and at the time of writing that means the package has to exist already: npm's documentation for the `npm trust` command says "The package you're configuring must already exist on the npm registry", and the documentation of Trusted Publishing tells you to start from your package settings. So the first version of `react-floating-windows` is published from your own machine, as a release candidate. If npm has since added a way to configure a trusted publisher before the first publish (look at the current documentation of `npm trust` and of Trusted Publishing), you can skip this step: do step 4 first, and release `1.0.0-rc.1` through the workflow in place of the rehearsal in step 5.
 
+This step and the ones after it are done on `main`, so merge the branch first.
+
 1. Set `version` in `package.json` to `1.0.0-rc.1`. In `CHANGELOG.md`, rename **Unreleased** to `[1.0.0-rc.1] - <date>` and add a new empty **Unreleased** above it. Commit this on `main`.
 2. From a clean checkout of `main`, build, check and pack, then publish the packed file. Publishing the file from `pnpm pack` gives the same contents the workflow publishes; a bare `npm publish` would publish whatever happens to be in `dist/`.
 
@@ -42,20 +44,20 @@ A trusted publisher is configured on the settings page of a package on npmjs.com
    mkdir -p pack
    pnpm pack --pack-destination pack
    npm login
-   npm publish pack/react-floating-windows-1.0.0-rc.1.tgz --tag next
+   npm publish ./pack/react-floating-windows-1.0.0-rc.1.tgz --tag next
    ```
 
-   `git status` must show nothing to commit. `npm publish` asks for a one-time code from your authenticator. The `pack/` folder is ignored by git.
+   `git status` must show nothing to commit. `npm publish` asks for a one-time code from your authenticator. The `pack/` folder is ignored by git. Keep the leading `./` in the last command: without it npm reads `pack/...tgz` as a GitHub repository, not a file, and stops with a git error.
 
 3. Do not push a tag for this version. The workflow would try to publish the same number again, and fail.
 
-This first version has no provenance, because it was not built by the workflow. Every version from 1.0.0 on is published by the workflow, with provenance.
+This first version has no provenance, because it was not built by the workflow. Every version from 1.0.0 on is published from GitHub Actions with provenance.
 
 Check the result with `npm view react-floating-windows dist-tags`. It lists `next: 1.0.0-rc.1`. npm's documentation does not say what tags the first version of a new package gets, so it may list `latest: 1.0.0-rc.1` as well. If it does, that stays until `1.0.0` is published and moves `latest`; people who install `react-floating-windows` without a version get the release candidate until then. Do not try to remove `latest`: npm needs every package to have one.
 
 ### 3. Run the workflow once without publishing
 
-When the branch is merged into `main`, open the Actions tab on GitHub, choose Release, and run it from the `main` branch with Run workflow. A manual run does the `build` job only: it installs, runs `pnpm check` and `pnpm check:next` on GitHub's machines, packs the tarball and uploads it as an artifact. It never publishes and never creates a release. It shows, before any tag exists, whether the runner has what the checks need (the browsers, the network for the Next.js check) and whether the tarball is packed.
+Open the Actions tab on GitHub, choose Release, and run it from the `main` branch with Run workflow. A manual run does the `build` job only: it installs, runs `pnpm check` and `pnpm check:next` on GitHub's machines, packs the tarball and uploads it as an artifact. It never publishes and never creates a release. It shows, before any tag exists, whether the runner has what the checks need (the browsers, the network for the Next.js check) and whether the tarball is packed.
 
 ### 4. Add the trusted publisher on npmjs.com
 
