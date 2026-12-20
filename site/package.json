@@ -18,6 +18,8 @@
     "test": "playwright test",
     "shots": "node scripts/shots.mjs",
     "og": "node scripts/og.mjs",
+    "banner": "node scripts/banner.mjs",
+    "demo": "node scripts/demo.mjs",
     "check:facts": "node scripts/check-facts.mjs",
     "check:links": "node scripts/check-links.mjs",
     "check": "pnpm generate && pnpm format:check && pnpm typecheck && pnpm test:unit && pnpm check:facts && pnpm build && pnpm check:links && node scripts/test-built.mjs"

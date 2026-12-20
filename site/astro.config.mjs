@@ -16,8 +16,10 @@ export default defineConfig({
   integrations: [
     mdx(),
     react(),
-    // /og/ is only the page the link-preview picture is drawn from.
-    sitemap({ filter: (page) => !new URL(page).pathname.endsWith("/og/") }),
+    // /og/ and /banner/ are only the pages the pictures are drawn from.
+    sitemap({
+      filter: (page) => !/\/(og|banner)\/$/.test(new URL(page).pathname),
+    }),
   ],
   // Fenced blocks are highlighted at build time; <Code> takes the same theme as a prop.
   markdown: { shikiConfig: { theme: codeTheme } },
