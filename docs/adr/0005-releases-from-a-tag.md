@@ -1,0 +1,30 @@
+# 5. A hand-written changelog and a tag start a release
+
+Status: accepted, 2026-12-20
+
+## Context
+
+The package has one maintainer and one published package. A release has to be something the maintainer can do in a few minutes and cannot do by accident, and it must not depend on a long-lived secret stored in the repository.
+
+## Decision
+
+- `CHANGELOG.md` is written by hand, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) form. Changes that users will notice go under **Unreleased** as they are made.
+- To release, the maintainer sets the version in `package.json`, renames **Unreleased** in the changelog to the version with its date and adds a new empty **Unreleased**, commits, and pushes a tag `vX.Y.Z`.
+- A pushed tag starts the release workflow. It runs the checks, publishes to npm through npm Trusted Publishing (the workflow signs in with an OpenID Connect token, so no npm token is stored in the repository, and the package carries provenance), and creates the GitHub release with the notes from the changelog.
+- A pre-release (`1.0.0-rc.1`) is published to the `next` dist-tag and not to `latest`.
+- After 1.0.0 is published, every 0.x version is deprecated on npm with a message that points to the migration guide.
+
+## Alternatives
+
+| Option             | Why not                                                                                                                                                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Changesets         | A bot, a version pull request and changelog text generated from change files. For one package and one maintainer, a hand-written changelog and a tag do the same job with less to maintain.                                 |
+| semantic-release   | Derives the version and the notes from commit messages, so every commit message becomes release input. The project would have to write its commits for the tool, and the changelog for users would be a by-product of them. |
+| A stored npm token | A secret that can publish, kept in the repository's settings. It can leak and it expires. Trusted Publishing gives the one workflow a short-lived credential for each run.                                                  |
+
+## Consequences
+
+- Pushing a tag is publishing. Nobody pushes a `v*` tag unless a release is meant (`AGENTS.md` says so).
+- The changelog is the source of the release notes, so a missing line under **Unreleased** is a missing line in the release.
+- `CHANGELOG.md` ships in the npm tarball and `docs/` does not, so the changelog links to documents on GitHub with full URLs.
+- Trusted Publishing has to be set up once for the package on npmjs.com, naming this repository and the release workflow.
