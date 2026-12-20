@@ -102,6 +102,8 @@ export function ToyWindow({ spec }: { spec: WinSpec }) {
       defaultSize={{ width: place.w, height: place.h }}
       minSize={{ width: spec.min?.w ?? 200, height: spec.min?.h ?? 120 }}
       closeOnEscape={false}
+      // The windows mount after hydration; a page that takes focus as it loads is wrong.
+      initialFocus={false}
       onRectChange={(rect: Rect) => thrower.current?.rectChange(rect)}
       onRectChangeEnd={(rect: Rect) => thrower.current?.rectChangeEnd(rect)}
       onStageChange={onStageChange}

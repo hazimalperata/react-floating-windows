@@ -16,6 +16,7 @@ export function Close() {
         place: { x: 90, y: 70, w: 520, h: 170 },
         phone: { x: 12, y: 60, w: 310, h: 170 },
         min: { w: 240, h: 130 },
+        frameClass: "window--wrap",
         body: (
           <>
             <p>Copy it, or throw this window.</p>

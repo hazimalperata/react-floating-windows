@@ -36,6 +36,8 @@
   margin: 0;
   font-size: 21px;
   line-height: 1.4;
+  /* Beside the install pill and the docs button the lede is narrow; no line may end on one word. */
+  text-wrap: pretty;
 }
 
 /* What it does */

@@ -1,0 +1,6 @@
+/* One entry for every landing stylesheet, so that the order is fixed here. Imported separately from
+   several scripts, a stylesheet becomes its own chunk, and the build may link the chunks in any
+   order; an @import is inlined and keeps this one. Later files override earlier ones. */
+@import "./kit.css";
+@import "./sections.css";
+@import "./scroll.css";

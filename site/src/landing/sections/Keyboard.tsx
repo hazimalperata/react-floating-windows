@@ -10,7 +10,7 @@ const WINDOWS: WinSpec[] = [
     title: "Focus my bar",
     tone: "yellow",
     place: { x: 36, y: 40, w: 300, h: 180 },
-    phone: { x: 14, y: 20, w: 250, h: 170 },
+    phone: { x: 14, y: 20, w: 275, h: 170 },
     body: (
       <>
         <p>Press Tab until this title bar has an outline. Then press the keys in the list.</p>

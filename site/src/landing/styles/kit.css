@@ -1,0 +1,4 @@
+/* The part of the landing styles that the 404 page shares: the toy-box base, the mat and its windows. */
+@import "./base.css";
+@import "./mat.css";
+@import "./window.css";

@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from "react";
+import { useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import {
   WindowManager,
   useWindowManager,
@@ -11,6 +11,9 @@ import { ToyWindow } from "./ToyWindow";
 import type { Rect } from "react-floating-windows";
 import type { WinSpec } from "./types";
 import { useIsPhone } from "../ui/hooks";
+
+/** The mounted flag never changes after hydration, so there is nothing to subscribe to. */
+const subscribeNever = () => () => {};
 
 export type MatProps = {
   /** Names the mat for assistive technology. */
@@ -69,6 +72,11 @@ export function MatReset({
 /** A play mat: a library `Boundary` with a coloured floor, its snap preview and its windows. */
 export function Mat(props: MatProps) {
   const phone = useIsPhone();
+  const mounted = useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
   const matRef = useRef<HTMLElement | null>(null);
   const field = useMemo(() => (props.withField ? createShapeField() : null), [props.withField]);
   if (props.fieldRef) props.fieldRef.current = field;
@@ -106,9 +114,10 @@ export function Mat(props: MatProps) {
           {props.tools}
         </div>
         {props.aside}
-        {windows.map((spec) => (
-          <ToyWindow key={spec.id} spec={spec} />
-        ))}
+        {/* A window reads its first place once, when it registers, and the server cannot know the
+            screen. So the windows mount after hydration, when `phone` is the real answer; one that
+            registered with the desktop place would stay there on a phone, piled on its neighbours. */}
+        {mounted ? windows.map((spec) => <ToyWindow key={spec.id} spec={spec} />) : null}
       </MatContext>
     </WindowManager.Root>
   );

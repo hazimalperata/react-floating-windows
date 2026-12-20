@@ -222,6 +222,14 @@
     font-size: 14px;
   }
 
+  /* A title that is the content (the install command) breaks at its hyphens and spaces instead of
+     ending in an ellipsis. */
+  .window--wrap .title {
+    font-size: 13px;
+    text-wrap: balance;
+    white-space: normal;
+  }
+
   .content {
     padding: 10px 12px 12px;
     font-size: 15px;
