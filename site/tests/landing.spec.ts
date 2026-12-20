@@ -91,6 +91,7 @@ test("a window is dragged by its title bar", async ({ page }) => {
 });
 
 test("screenshots of the page, to look at", async ({ browser, baseURL }) => {
+  test.skip(process.env["SHOTS"] !== "1", "set SHOTS=1 (pnpm shots) to write the images");
   for (const [name, width, height, mobile] of [
     ["desktop", 1440, 900, false],
     ["mobile", 390, 844, true],

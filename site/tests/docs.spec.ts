@@ -216,6 +216,7 @@ test("the page list is a disclosure on a phone and a list of tabs on a wide scre
 });
 
 test("screenshots of three pages, to look at", async ({ browser, baseURL }) => {
+  test.skip(process.env["SHOTS"] !== "1", "set SHOTS=1 (pnpm shots) to write the images");
   for (const [name, width, height, mobile] of [
     ["1440", 1440, 900, false],
     ["390", 390, 844, true],

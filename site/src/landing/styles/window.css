@@ -109,6 +109,7 @@
 }
 
 .wbtn {
+  position: relative;
   display: grid;
   flex: none;
   place-items: center;
@@ -207,6 +208,14 @@
   .wbtn {
     width: 32px;
     height: 32px;
+  }
+
+  /* The button looks the same, but a finger gets 44 by 44 pixels. The neighbours are 8 pixels
+     apart, so what each one adds is only ever empty space. */
+  .wbtn::after {
+    position: absolute;
+    inset: -6px;
+    content: "";
   }
 
   .title {

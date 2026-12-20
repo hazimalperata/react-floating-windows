@@ -1,9 +1,10 @@
 ---
 // A table is wider than a phone: it scrolls sideways inside its own outlined card, and the card
-// can be focused so the keyboard can scroll it.
+// can be focused so the keyboard can scroll it. It is a group, not a region: a page of tables
+// would otherwise list as many landmarks, all with the same name.
 ---
 
-<div class="table-card" role="region" aria-label="Table" tabindex="0">
+<div class="table-card" role="group" aria-label="Scrollable table" tabindex="0">
   <table>
     <slot />
   </table>
