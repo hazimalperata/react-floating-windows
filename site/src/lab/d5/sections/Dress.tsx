@@ -3,6 +3,7 @@ import { CSS_VARIABLES, DATA_ATTRIBUTES } from "../../facts";
 import { Mat } from "../mat/Mat";
 import type { WinSpec } from "../mat/types";
 import { Code } from "../ui/Code";
+import { squash } from "../physics/squash";
 import { SKINS, SKIN_ORDER, type SkinId } from "./skins";
 
 const WINDOWS: WinSpec[] = [
@@ -47,6 +48,15 @@ export function Dress() {
             snap={{ zones: true }}
             dataAttrs={{ "data-skin": skin }}
           />
+          <p className="hooks">
+            <span className="hooks__label">What the library gives you to write against</span>
+            {DATA_ATTRIBUTES.map((name) => (
+              <code key={name}>{name}</code>
+            ))}
+            {CSS_VARIABLES.map((name) => (
+              <code key={name}>{name}</code>
+            ))}
+          </p>
         </div>
 
         <div className="dress__side">
@@ -57,7 +67,12 @@ export function Dress() {
                 type="button"
                 className={`swatch swatch--${id}`}
                 aria-pressed={skin === id}
-                onClick={() => setSkin(id)}
+                onClick={() => {
+                  setSkin(id);
+                  requestAnimationFrame(() =>
+                    squash(document.querySelector('[data-window="dress-one"] .squash'), 0, 1, 0.06),
+                  );
+                }}
               >
                 <span className="swatch__art" aria-hidden="true" />
                 <span className="swatch__name">{SKINS[id].name}</span>
@@ -72,15 +87,7 @@ export function Dress() {
             </p>
             <Code code={SKINS[skin].css} label={`CSS of the ${SKINS[skin].name} skin`} className="code--sticker" />
           </div>
-          <p className="hooks">
-            <span className="hooks__label">What the library gives you to write against</span>
-            {DATA_ATTRIBUTES.map((name) => (
-              <code key={name}>{name}</code>
-            ))}
-            {CSS_VARIABLES.map((name) => (
-              <code key={name}>{name}</code>
-            ))}
-          </p>
+
         </div>
       </div>
     </section>

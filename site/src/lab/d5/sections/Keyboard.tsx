@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CAPABILITIES, KEYS } from "../../facts";
 import { Mat } from "../mat/Mat";
+import { Readout } from "./Readout";
 import type { WinSpec } from "../mat/types";
 
 const WINDOWS: WinSpec[] = [
@@ -8,11 +9,11 @@ const WINDOWS: WinSpec[] = [
     id: "key-one",
     title: "Focus my bar",
     tone: "yellow",
-    place: { x: 60, y: 50, w: 320, h: 190 },
+    place: { x: 36, y: 40, w: 300, h: 180 },
     phone: { x: 14, y: 20, w: 250, h: 170 },
     body: (
       <>
-        <p>Press Tab until this title bar has an outline. Then use the keys below.</p>
+        <p>Press Tab until this title bar has an outline. Then press the keys in the list.</p>
       </>
     ),
   },
@@ -20,7 +21,7 @@ const WINDOWS: WinSpec[] = [
     id: "key-two",
     title: "Next one",
     tone: "blue",
-    place: { x: 450, y: 170, w: 300, h: 170 },
+    place: { x: 340, y: 210, w: 290, h: 160 },
     phone: false,
     body: <p className="content__small">F6 moves focus to the next window. Shift and F6 goes back.</p>,
   },
@@ -47,6 +48,12 @@ function Arrow({ turn }: { turn: number }) {
 
 function expand(keys: readonly string[]): string[] {
   return keys.flatMap((key) => (key === "←↑→↓" ? ["←", "↑", "→", "↓"] : [key]));
+}
+
+const READOUT_IDS = ["key-one", "key-two"];
+
+function KeyReadout() {
+  return <Readout ids={READOUT_IDS} />;
 }
 
 export function Keyboard() {
@@ -100,7 +107,14 @@ export function Keyboard() {
         <Mat
           label="Keyboard play mat with two live windows"
           floor="red"
-          size="short"
+          size="std"
+          floorChildren={
+            <>
+              <div className="floor-dots" aria-hidden="true" />
+              <div className="floor-quarter" aria-hidden="true" />
+            </>
+          }
+          tools={<KeyReadout />}
           windows={WINDOWS}
           snap={{ zones: true }}
         />
