@@ -53,6 +53,7 @@
     "test": "vitest run",
     "test:core": "vitest run --project core",
     "test:ssr": "vitest run --project ssr",
+    "test:scripts": "vitest run --project scripts",
     "test:browser": "vitest run --project browser",
     "test:watch": "vitest",
     "lint": "eslint .",
@@ -64,7 +65,7 @@
     "check:package": "publint && attw --pack . --profile esm-only && node scripts/check-pack.mjs",
     "check:readme": "node scripts/check-readme.mjs",
     "size": "size-limit",
-    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test:core && pnpm test:ssr && pnpm build && pnpm check:dist && pnpm check:package && pnpm check:readme && pnpm size && pnpm test:browser"
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test:core && pnpm test:ssr && pnpm test:scripts && pnpm build && pnpm check:dist && pnpm check:package && pnpm check:readme && pnpm size && pnpm test:browser"
   },
   "dependencies": {},
   "peerDependencies": {
