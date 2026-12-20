@@ -1,0 +1,172 @@
+.hero .stage {
+  justify-content: space-between;
+  gap: 24px;
+  min-height: max(100svh, 700px);
+  padding-top: calc(var(--pad) + 8px);
+}
+
+.hero__top {
+  display: flex;
+  justify-content: space-between;
+  font: 600 12px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.hero__top i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin: 0 12px;
+  background: currentColor;
+}
+
+.hero__title {
+  --hf: min(17.5vw, 330px);
+  margin: 0 calc(var(--pad) * -1);
+  padding-left: calc(var(--pad) - 0.04em);
+  font-family: var(--display);
+  font-size: var(--hf);
+  font-weight: 900;
+  line-height: 0.86;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.hero__line {
+  display: block;
+  white-space: nowrap;
+  font-variation-settings:
+    "wdth" calc(var(--w, 100) * var(--k)),
+    "wght" 900;
+}
+
+.hero__line[data-word="react"] {
+  --w: 150;
+}
+.hero__line[data-word="floating"] {
+  --w: 100;
+}
+.hero__line[data-word="windows"] {
+  --w: 100;
+}
+
+.hero__char {
+  display: inline-block;
+  will-change: transform;
+}
+
+.hero__foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.hero__col {
+  max-width: 460px;
+}
+
+.hero__tag {
+  margin: 0 0 18px;
+  font: 500 18px/1.4 var(--body);
+}
+
+.install {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.install code {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  font: 600 13px/1 var(--mono);
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.hero .install code {
+  color: var(--acid);
+}
+
+.cue {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 14px;
+  font: 600 12px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+}
+
+.cue[hidden] {
+  display: none;
+}
+
+/* Motion 2, second half: the first window slides in from the right edge. `translate` is a
+   separate property from the `transform` the library owns, so the two never fight. */
+:root[data-motion="on"] .hero:not([data-skip]) .pw--hero {
+  animation: hero-in 720ms 700ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+:root[data-motion="on"] .hero:not([data-skip]) .pw--alt {
+  animation: hero-in 720ms 900ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@keyframes hero-in {
+  from {
+    translate: 70vw 0;
+  }
+}
+
+/* The hero's name squeezes as the section leaves, so it breathes out with the scroll. */
+@supports (animation-timeline: view()) {
+  :root[data-motion="on"] .hero {
+    animation: hero-out 1ms linear both;
+    animation-timeline: view();
+    animation-range: exit 0% exit 100%;
+  }
+}
+
+@keyframes hero-out {
+  to {
+    --k: 0.5;
+  }
+}
+
+@media (max-width: 700px) {
+  .hero .stage {
+    min-height: max(100svh, 720px);
+  }
+  .hero__title {
+    --hf: 24vw;
+  }
+  /* each word is fitted to fill the width at 24vw */
+  .hero__line[data-word="react"] {
+    --w: 113;
+  }
+  .hero__line[data-word="floating"] {
+    --w: 77;
+  }
+  .hero__line[data-word="windows"] {
+    --w: 68;
+  }
+  .hero__foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .install code {
+    font-size: 11px;
+    padding: 0 10px;
+  }
+  .cue {
+    align-self: flex-start;
+  }
+}

@@ -1,0 +1,95 @@
+.marquee {
+  position: relative;
+  overflow: hidden;
+  color: var(--acid);
+  background: var(--ink);
+  border-block: 2px solid var(--ink);
+}
+
+.marquee__track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+}
+
+.marquee__row {
+  display: flex;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.marquee__row li {
+  display: flex;
+  align-items: center;
+  padding: 18px 0;
+  font: 900 clamp(22px, 3.2vw, 46px) / 1 var(--display);
+  font-variation-settings:
+    "wdth" 100,
+    "wght" 900;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.marquee__row li::after {
+  content: "";
+  display: block;
+  width: 0.4em;
+  height: 0.4em;
+  margin: 0 1.1em;
+  background: var(--tomato);
+}
+
+/* Reduced motion: a static list that wraps. */
+.marquee--static .marquee__row {
+  flex-wrap: wrap;
+  padding: 16px var(--pad);
+}
+
+.marquee--static .marquee__row li {
+  padding: 6px 0;
+  font-size: 18px;
+}
+
+@media (max-width: 700px) {
+  html .corner {
+    top: 6px;
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+}
+
+.corner {
+  position: fixed;
+  top: 12px;
+  right: var(--pad);
+  z-index: 2000;
+  padding: 6px 8px;
+  font: 600 13px/1 var(--mono);
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+}
+.corner[data-field="ink"] {
+  color: var(--acid);
+  background: var(--ink);
+  border-color: var(--acid);
+}
+.corner[data-field="cobalt"] {
+  color: var(--paper);
+  background: var(--cobalt);
+  border-color: var(--paper);
+}
+.corner[data-field="tomato"] {
+  color: var(--ink);
+  background: var(--tomato);
+  border-color: var(--ink);
+}
+.corner[data-field="acid"] {
+  color: var(--ink);
+  background: var(--acid);
+  border-color: var(--ink);
+}
