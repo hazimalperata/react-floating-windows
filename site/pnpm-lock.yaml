@@ -64,7 +64,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       react-floating-windows:
         specifier: file:./vendor/react-floating-windows-lab.tgz
-        version: react-window-modals@file:vendor/react-floating-windows-lab.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: file:vendor/react-floating-windows-lab.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       sugar-high:
         specifier: 2.8.0
         version: 2.8.0
@@ -438,8 +438,8 @@ packages:
     peerDependencies:
       react: ^19.3.1
 
-  react-window-modals@file:vendor/react-floating-windows-lab.tgz:
-    resolution: {integrity: sha512-RUkcnc4Xa/C5+I+ensY7By5CikpWyuVFbB96qZ8vCNQagNVuRhX/CzFAG0DKd12362wDcngzEL7KESL0PHWSOA==, tarball: file:vendor/react-floating-windows-lab.tgz}
+  react-floating-windows@file:vendor/react-floating-windows-lab.tgz:
+    resolution: {integrity: sha512-tRVMi0WEElipvfRMG1MOVkL+WZEK+lrtjjejm3WREOEm6oCYOmeOYPtt2GtJn2GD+4xPPVFn8GMOCyrOZ/+bXQ==, tarball: file:vendor/react-floating-windows-lab.tgz}
     version: 0.2.0
     engines: {node: '>=22.18'}
     peerDependencies:
@@ -735,7 +735,7 @@ snapshots:
       react: 19.3.1
       scheduler: 0.28.0
 
-  react-window-modals@file:vendor/react-floating-windows-lab.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  react-floating-windows@file:vendor/react-floating-windows-lab.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     optionalDependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
