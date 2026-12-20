@@ -2,4 +2,3 @@ dist
 pnpm-lock.yaml
 .superpowers
 tests/next
-docs/superpowers
