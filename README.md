@@ -69,7 +69,7 @@ The window above has a border and nothing else: the library ships no styles. [`e
 
 ## Parts
 
-Every part accepts the props of its element, plus `className` and `style` (each may be a function of the window's state) and `render` (see below). The state a function receives depends on the part. Every `Window.*` part gets `{ id, open, active, topmost, stage, zone, dragging, resizing }`. `WindowManager.Boundary` and `WindowManager.Viewport` get `{ dragging, resizing }`, and `WindowManager.SnapPreview` gets `{ zone }`.
+Every part that renders an element accepts the props of its element (`Window.Frame` sets its own `id`), plus `className` and `style` (each may be a function of the window's state) and `render` (see below). The state a function receives depends on the part. Every `Window.*` part gets `{ id, open, active, topmost, stage, zone, dragging, resizing }`. `WindowManager.Boundary` and `WindowManager.Viewport` get `{ dragging, resizing }`, and `WindowManager.SnapPreview` gets `{ zone }`.
 
 | Part                        | What it renders                                                                                                                  | Main props                                                                                                                                                                                                                                                                                                        |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -121,7 +121,7 @@ The props include the part's event handlers, its ARIA attributes, its data attri
 
 ### Buttons and their names
 
-`Window.Close`, `Window.Minimize`, `Window.Maximize`, `Window.Snap` and `Window.Trigger` are buttons. A button whose content has no letter or digit (an icon, "×") gets a default accessible name from `labels`. A button with words keeps its own text. For a single-letter glyph such as "X", pass `aria-label`.
+`Window.Close`, `Window.Minimize`, `Window.Maximize` and `Window.Snap` are buttons. One whose content has no letter or digit (an icon, "×") gets a default accessible name from `labels`. A button with words keeps its own text. For a single-letter glyph such as "X", pass `aria-label`. `Window.Trigger` is a button too, but `labels` has no text for it and it never sets a name of its own: it is named by its content, so a trigger that shows only an icon needs an `aria-label`.
 
 ## Hooks
 
@@ -199,7 +199,7 @@ export default function Desktop() {
 
 ### Your own manager
 
-Pass a manager you made with `createWindowManager()` through `manager` when code outside the tree has to open, move or arrange windows, or when the windows have to survive the root unmounting, as on a route change.
+Pass a manager you made with `createWindowManager()` through `manager` when code outside the tree has to open, move or arrange windows, or when the windows have to survive the root unmounting, as on a route change. In the example, a button outside the root opens the window with `manager.open`.
 
 <!-- example: examples/manager.tsx -->
 
@@ -212,8 +212,8 @@ const manager = createWindowManager({ snap: { edges: true } });
 export default function ManagedDesk() {
   return (
     <>
-      <button type="button" onClick={() => manager.toggle("notes")}>
-        Notes
+      <button type="button" onClick={() => manager.open("notes")}>
+        Open notes
       </button>
       <WindowManager.Root manager={manager}>
         <WindowManager.Boundary style={{ height: 420 }} />
@@ -431,6 +431,7 @@ Arrow keys do nothing to a maximized or a minimized window. A snapped window is 
 
 - A title for every window: a `Window.Title`, or `title` on `Window.Root`. Development warns about a window with no name.
 - A name for a button that shows a single letter: `aria-label`.
+- A name for a `Window.Trigger` that shows only an icon: `aria-label`.
 - A visible focus style for the title bar. The library sets no styles, so `:focus-visible` is yours to write.
 - Translations. `labels` on `WindowManager.Root` replaces every text the library shows or announces; keys you leave out keep their English default.
 - A name for what you build around the windows, such as the taskbar's `nav`.

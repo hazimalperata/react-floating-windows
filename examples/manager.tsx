@@ -6,8 +6,8 @@ const manager = createWindowManager({ snap: { edges: true } });
 export default function ManagedDesk() {
   return (
     <>
-      <button type="button" onClick={() => manager.toggle("notes")}>
-        Notes
+      <button type="button" onClick={() => manager.open("notes")}>
+        Open notes
       </button>
       <WindowManager.Root manager={manager}>
         <WindowManager.Boundary style={{ height: 420 }} />

@@ -1,9 +1,12 @@
 // Keeps the documentation honest. In README.md and docs/MIGRATION.md:
 //   - a fenced block preceded by `<!-- example: <path> -->` must be equal to that file (line
-//     endings normalized, one trailing newline ignored). A block of code (ts, tsx, typescript,
-//     js, jsx, javascript, mjs, cjs, css, html) with no such line fails, unless the line before
-//     it is `<!-- snippet -->`: a deliberate exception for a few words of code that cannot be a
-//     file. Keep those to a minimum. In docs/MIGRATION.md only, `<!-- legacy -->` marks code of
+//     endings normalized, one trailing newline ignored). A fenced block with no language fails
+//     (give it one), and so does a block of any language except the plain ones in NON_CODE (sh,
+//     shell, bash, text): everything else counts as code, so it needs that line too, unless the
+//     line before it is `<!-- snippet -->`: a deliberate exception for a few words of code that
+//     cannot be a file. Keep those to a minimum. Indented code blocks are NOT detected: inside a
+//     list, a paragraph indented under an item looks the same, and telling them apart needs a
+//     Markdown parser. Write code as a fenced block. In docs/MIGRATION.md only, `<!-- legacy -->` marks code of
 //     the old package, shown and never run; such a block must import from react-window-modals and
 //     must not mention react-floating-windows, so that new code cannot hide behind the marker;
 //   - every relative link and every example path points to a file that exists, and every
@@ -20,19 +23,10 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-// Blocks of these languages must be an example file or a marked snippet.
-const CODE_LANGUAGES = new Set([
-  "ts",
-  "tsx",
-  "typescript",
-  "js",
-  "jsx",
-  "javascript",
-  "mjs",
-  "cjs",
-  "css",
-  "html",
-]);
+// Fenced blocks of these languages are shell commands and plain output, not code to run or
+// type-check. A block of any other language, or of none, is code: it must be an example file or a
+// marked snippet.
+const NON_CODE = new Set(["sh", "shell", "bash", "text"]);
 const MARKER = /^<!--\s*example:\s*(\S+)\s*-->$/;
 const SNIPPET = /^<!--\s*snippet\s*-->$/;
 const LEGACY = /^<!--\s*legacy\s*-->$/;
@@ -114,11 +108,18 @@ function checkDocument(file, { checkNames, allowLegacy = false }) {
   for (const block of blocks) {
     const language = block.language.toLowerCase();
     const marker = markerBefore(block.start);
+    if (language === "") {
+      fail(
+        block.start,
+        "this fenced block has no language: give the block a language (sh for commands)",
+      );
+      continue;
+    }
     if (marker === null) {
-      if (CODE_LANGUAGES.has(language)) {
+      if (!NON_CODE.has(language)) {
         fail(
           block.start,
-          `the ${language} block has no "<!-- example: <path> -->" line before it. Code in the documentation is a tested file from examples/ (or, as a rare exception, follows "<!-- snippet -->").`,
+          `the ${language} block has no "<!-- example: <path> -->" line before it. Code in the documentation is a tested file from examples/ (or, as a rare exception, follows "<!-- snippet -->"). A language that is not plain shell or text counts as code.`,
         );
       }
       continue;

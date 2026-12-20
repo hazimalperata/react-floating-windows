@@ -8,7 +8,9 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: npm
-    directory: /
+    directories:
+      - /
+      - /tests/next
     schedule:
       interval: monthly
     groups:

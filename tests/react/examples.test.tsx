@@ -251,12 +251,12 @@ describe("example interactions", () => {
     await expect.poll(live).toBe("Maximized");
   });
 
-  test("manager: a button outside the root toggles the window", async () => {
+  test("manager: a button outside the root opens the window again after it is closed", async () => {
     await renderApp(<ManagedDesk />);
     await shown("notes");
-    await userEvent.click(buttonIn(document.body, "Notes"));
+    await userEvent.click(buttonIn(frameOf("notes"), "Close"));
     await expect.poll(() => document.querySelector("[data-window]")).toBeNull();
-    await userEvent.click(buttonIn(document.body, "Notes"));
+    await userEvent.click(buttonIn(document.body, "Open notes"));
     await shown("notes");
   });
 

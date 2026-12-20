@@ -20,7 +20,6 @@ body:
     attributes:
       label: Minimal reproduction
       description: A link to a CodeSandbox or StackBlitz, a repository, or the smallest piece of code that shows the problem.
-      render: tsx
     validations:
       required: true
   - type: input
