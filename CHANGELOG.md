@@ -6,6 +6,8 @@ Versions 0.x were published as `react-window-modals`.
 
 ## [Unreleased]
 
+## [1.0.0-rc.3] - 2026-12-21
+
 ### Added
 
 - `reveal(id)` on the store and on `useWindow` brings a window that sticks out of the area fully back in.
@@ -64,5 +66,6 @@ Versions 0.x were published as `react-window-modals`.
 - The hooks `useDraggableWindow` and `useResizableWindow`.
 - The exports `WindowDirections` and the types `WindowRefType`, `WindowConstrain`, `WindowResizeDirection`, `WindowPosition`, `WindowPositionInitialValue`, `InitialWindowPosition`, `WindowSize`, `WindowSizeInitialValue` and `InitialWindowSize`.
 
-[Unreleased]: https://github.com/hazimalperata/react-floating-windows/compare/v1.0.0-rc.2...HEAD
+[Unreleased]: https://github.com/hazimalperata/react-floating-windows/compare/v1.0.0-rc.3...HEAD
+[1.0.0-rc.3]: https://github.com/hazimalperata/react-floating-windows/releases/tag/v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/hazimalperata/react-floating-windows/releases/tag/v1.0.0-rc.2
