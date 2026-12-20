@@ -318,3 +318,90 @@ test("buildPages keeps the levels on a page of several sections", () => {
   assert.match(content, /^### Sub$/m);
   assert.match(content, /^#### Subsub$/m);
 });
+
+test("buildPages throws when leftOut names a heading the README does not have", () => {
+  const broken = { ...map, leftOut: ["Contributing", "Not in the README"] };
+  assert.throws(() => buildPages(broken, { readme, migration }), /Not in the README/);
+});
+
+// One page holding one section whose body is `body`.
+function pageOf(body, extra = {}) {
+  return buildPages(
+    {
+      pages: [
+        {
+          slug: "styling",
+          title: "S",
+          description: "d",
+          sections: [{ source: "readme", heading: "Styling" }],
+          ...extra,
+        },
+      ],
+      leftOut: [],
+    },
+    { readme: `## Styling\n\n${body}\n`, migration },
+  );
+}
+
+test("escapeForMdx throws on a code span that wraps onto the next line", () => {
+  assert.throws(() => escapeForMdx("Use `Window.\nRoot` here."), /does not close/);
+  assert.doesNotThrow(() => escapeForMdx("Use `a` and ``b`c`` here."));
+});
+
+test("escapeForMdx throws on a fence indented four spaces or more", () => {
+  assert.throws(() => escapeForMdx("- item\n\n    ```ts\n    const a = {};\n    ```"), /indented/);
+  assert.doesNotThrow(() => escapeForMdx("   ```ts\n   const a = {};\n   ```"));
+});
+
+test("escapeForMdx lets an HTML comment marker inside inline code through", () => {
+  assert.equal(
+    escapeForMdx("Write `<!-- snippet -->` before it."),
+    "Write `<!-- snippet -->` before it.",
+  );
+  assert.throws(() => escapeForMdx("<!-- note -->"), /not a known marker/);
+});
+
+test("escapeForMdx throws on an autolink and on a reference-style link definition", () => {
+  assert.throws(() => escapeForMdx("See <https://example.com> now."), /autolink/);
+  assert.throws(() => escapeForMdx("[label]: https://example.com"), /reference-style/);
+  assert.doesNotThrow(() => escapeForMdx("See `<https://example.com>` now."));
+});
+
+test("a link error names the page and the section", () => {
+  assert.throws(
+    () => pageOf("See [it](#no-such-heading)."),
+    /Page "styling", the section "Styling": .*no-such-heading/,
+  );
+});
+
+test("buildPages throws on two headings with the same text", () => {
+  assert.throws(
+    () =>
+      buildPages(
+        {
+          pages: [
+            {
+              slug: "a",
+              title: "A",
+              description: "d",
+              sections: [{ source: "readme", heading: "One" }],
+            },
+          ],
+          leftOut: ["Two"],
+        },
+        { readme: "## One\n\n### Example\n\nx\n\n## Two\n\n### Example\n\ny\n", migration },
+      ),
+    /two headings called "Example"/,
+  );
+});
+
+test("insertLive skips a fence, a marker and a component, and treats a leading code span as prose", () => {
+  const body = pageOf(
+    "<!-- snippet -->\n\n```jsx\n<A />\n```\n\n`Window.Root` is the first prose.\n\nSecond.",
+    { live: ["styled.tsx"] },
+  )[0].content;
+  assert.ok(
+    body.indexOf("first prose.") < body.indexOf('<Example file="styled.tsx" />') &&
+      body.indexOf('<Example file="styled.tsx" />') < body.indexOf("Second."),
+  );
+});

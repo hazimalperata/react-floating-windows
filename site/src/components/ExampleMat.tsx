@@ -34,7 +34,7 @@ export function ExampleMat({ file, tone, note }: Props) {
 
   return (
     <div className="example-mat" data-tone={tone} ref={mat}>
-      <div className="example-mat__bar">
+      <div className="example-mat__bar" data-pagefind-ignore>
         <span className="example-mat__file">{file}</span>
         {text ? <span className="example-mat__note">{text}</span> : null}
         <button type="button" className="press press--small" onClick={() => setRun(run + 1)}>

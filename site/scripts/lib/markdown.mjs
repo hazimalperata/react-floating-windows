@@ -10,6 +10,7 @@ import {
   normalize,
   scan,
   sectionsOf,
+  walk,
 } from "./sections.mjs";
 import { escapeForMdx, rewriteLinks } from "./transform.mjs";
 
@@ -85,7 +86,15 @@ function exampleLine(file, codeOnly) {
 /** Puts the live examples after the first paragraph of a page. */
 function insertLive(text, files, render = (file) => exampleLine(file, false)) {
   const lines = text.split("\n");
-  let at = lines.findIndex((line) => line.trim() !== "" && !/^[#<`~]/.test(line));
+  // The first line of prose: not inside a fence, and not a heading, a marker or a component.
+  let at = -1;
+  walk(text, (line, index, fenced) => {
+    if (at !== -1 || fenced) return;
+    const trimmed = line.trim();
+    if (trimmed === "" || /^#{1,6}\s/.test(trimmed) || trimmed.startsWith("<!--")) return;
+    if (/^<Example\s/.test(trimmed)) return;
+    at = index;
+  });
   if (at === -1) throw new Error("A page with live examples needs a paragraph to follow");
   while (at < lines.length && lines[at].trim() !== "") at++;
   lines.splice(at, 0, ...files.flatMap((file) => ["", render(file)]));
@@ -129,6 +138,15 @@ function composePages(map, sources, escape) {
   for (const section of parsed.readme.sections) {
     if (!placed.readme.has(section.heading) && !map.leftOut.includes(section.heading)) {
       throw new Error(`The README section "${section.heading}" is on no page and not left out`);
+    }
+  }
+
+  // GitHub numbers a repeated heading (example, example-1), but a page gives its own headings
+  // ids of its own, so a link to the repeat would land nowhere. Say so instead of linking wrongly.
+  for (const source of ["readme", "migration"]) {
+    const repeat = scan(parsed[source].text).find((entry) => entry.duplicate);
+    if (repeat !== undefined) {
+      throw new Error(`The ${source} has two headings called "${repeat.text}": make them differ`);
     }
   }
 
@@ -189,7 +207,13 @@ function composePages(map, sources, escape) {
             ? promoteHeadings(section.body)
             : `## ${section.heading}\n\n${section.body}`;
       }
-      return rewriteLinks(escape ? escapeForMdx(body) : body, ctx);
+      try {
+        return rewriteLinks(escape ? escapeForMdx(body) : body, ctx);
+      } catch (error) {
+        // The person who sees this edits the README, so say where in it.
+        const where = heading === null ? "the whole guide" : `the section "${heading}"`;
+        throw new Error(`Page "${page.slug}", ${where}: ${error.message}`, { cause: error });
+      }
     });
     return { page, order, text: parts.join("\n\n"), base };
   });

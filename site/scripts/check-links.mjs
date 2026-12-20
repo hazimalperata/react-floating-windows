@@ -8,6 +8,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   BASE,
+  checkAddressForm,
   checkBasePrefix,
   extractAnchors,
   extractReferences,
@@ -51,7 +52,8 @@ let checked = 0;
 
 for (const page of pages) {
   const relativePage = relative(dist, page).split(sep).join("/");
-  // 404.html is served for any address, so its relative addresses resolve against the base.
+  // 404.html is served for any address; it may only carry root-relative or absolute ones (see
+  // checkAddressForm), so the base is the right place to resolve from.
   const pagePath =
     relativePage === "404.html" ? BASE : BASE + relativePage.replace(/index\.html$/, "");
   for (const address of extractReferences(readFileSync(page, "utf8"))) {
@@ -59,9 +61,12 @@ for (const page of pages) {
     const target = address.startsWith("#")
       ? { file: relativePage, fragment: decodeURIComponent(address.slice(1)) }
       : resolveReference(address, pagePath);
-    if (target.skip) continue;
-    checked += 1;
     const fail = (message) => failures.push(`${relativePage}: ${address}: ${message}`);
+    // The form is checked before the skip: an external address cannot be empty or relative.
+    if (!target.skip) checked += 1;
+    const form = checkAddressForm(address, relativePage === "404.html");
+    if (form) fail(form);
+    if (target.skip) continue;
     const prefix = checkBasePrefix(address);
     if (prefix) fail(prefix);
     if (target.problem) {

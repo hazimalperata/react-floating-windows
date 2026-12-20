@@ -19,7 +19,12 @@ const sources = import.meta.glob<string>("../../../examples/*", {
   eager: true,
 });
 
-const { file, live = file in examples, collapsible = false } = Astro.props;
+const { file, live: liveProp, collapsible = false } = Astro.props;
+// A runnable file with no entry in the registry would silently show only its source.
+if (liveProp !== false && file.endsWith(".tsx") && !(file in examples)) {
+  throw new Error(`${file} is a .tsx example but is not in src/examples/registry.ts`);
+}
+const live = liveProp ?? file in examples;
 const source = sources[`../../../examples/${file}`];
 if (source === undefined) throw new Error(`There is no example file named ${file}`);
 

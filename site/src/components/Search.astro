@@ -55,7 +55,7 @@ const base = import.meta.env.BASE_URL;
   const status = dialog.querySelector<HTMLElement>("[data-search-status]")!;
   const list = dialog.querySelector<HTMLUListElement>("[data-search-results]")!;
   const base = dialog.dataset["base"] ?? "/";
-  const SHOWN = 8;
+  const SHOWN = 10;
 
   let engine: Promise<Pagefind> | undefined;
   let opener: HTMLElement | null = null;

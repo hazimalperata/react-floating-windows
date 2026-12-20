@@ -23,18 +23,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The pnpm version comes from "packageManager" in package.json.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          # A build that is published does not restore a cache that other runs could have written.
+          package-manager-cache: false
       # The site reads the library's source, the README and the examples from this checkout and
       # takes everything else from its own lockfile, so the root's dependencies are not installed.
       - run: pnpm install --frozen-lockfile
         working-directory: site
-      - run: pnpm generate
-        working-directory: site
       - run: pnpm build
+        working-directory: site
+      # A broken address stops the publish: this workflow does not wait for ci.yml.
+      - run: node scripts/check-links.mjs
         working-directory: site
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

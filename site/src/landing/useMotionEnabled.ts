@@ -4,7 +4,7 @@ const QUERY = "(prefers-reduced-motion: reduce)";
 const PARAM = "motion";
 
 function forced(): boolean | null {
-  // `?motion=off` and `?motion=on` let a prototype be looked at both ways without changing the
+  // `?motion=off` and `?motion=on` let the page be looked at both ways without changing the
   // operating system's setting; the screenshot script uses it for the reduced-motion frame.
   const value = new URLSearchParams(window.location.search).get(PARAM);
   if (value === "off") return false;
@@ -23,8 +23,8 @@ function subscribe(notify: () => void): () => void {
 }
 
 /**
- * The one motion gate of the lab. False when the visitor asked for reduced motion (or the URL
- * says `?motion=off`): then every prototype renders final states, with no pinning, no loops and
+ * The one motion gate of the landing page. False when the visitor asked for reduced motion (or the URL
+ * says `?motion=off`): then every scene renders its final state, with no pinning, no loops and
  * no scroll-linked scenes. Dragging a window is direct manipulation and is not gated.
  */
 export function useMotionEnabled(): boolean {

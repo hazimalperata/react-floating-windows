@@ -49,6 +49,7 @@ export function scan(text) {
       level: match[1].length,
       text: match[2],
       anchor: count === 0 ? base : `${base}-${count}`,
+      duplicate: count > 0,
       line: index,
     });
   });

@@ -1,12 +1,12 @@
 /**
- * The one content file of the lab. Every statement a prototype shows about the library comes from
- * here (or, for more detail, from the verified inventory named in the common rules). Nothing
+ * The one content file of the landing page. Every statement the page makes about the library comes
+ * from here or from the repository itself (the README, the sizes the check compares). Nothing
  * else may be claimed: no invented numbers, users, quotes, logos or comparisons.
  */
 
 export const NAME = "react-floating-windows";
 
-/** One sentence each; a direction picks the one that fits its voice, or shortens it. */
+/** One sentence each; each place on the site picks the one that fits its voice. */
 export const TAGLINES = [
   "Floating windows for React: draggable, resizable, snappable and keyboard-accessible, with no styles.",
   "A window manager for React that you style yourself.",
@@ -40,7 +40,7 @@ export const NUMBERS = {
   snapThresholdPx: 12,
 } as const;
 
-/** What it does, in the words a developer would use. Grouped; a direction need not show all. */
+/** What it does, in the words a developer would use. Grouped; a place on the page need not show all. */
 export const CAPABILITIES = [
   {
     group: "Move and resize",

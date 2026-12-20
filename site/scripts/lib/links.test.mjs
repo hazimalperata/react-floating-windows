@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  checkAddressForm,
   checkBasePrefix,
   extractAnchors,
   extractReferences,
@@ -102,4 +103,23 @@ test("a script's body, a style's body and a code block are still ignored", () =>
     <style>a { background: url(x) } /* href="/nope.css" */</style>
     <pre><code>&lt;img src="/nope.png"&gt;</code></pre>`;
   assert.deepEqual(extractReferences(html), []);
+});
+
+test("an empty fragment is a fault anywhere", () => {
+  assert.match(checkAddressForm("#", false) ?? "", /empty fragment/);
+  assert.match(checkAddressForm("/react-floating-windows/docs/#", false) ?? "", /empty fragment/);
+  assert.equal(checkAddressForm("#close", false), null);
+});
+
+test("on 404.html only absolute, root-relative and own-page addresses are allowed", () => {
+  assert.match(checkAddressForm("docs/", true) ?? "", /relative address/);
+  assert.match(checkAddressForm("../docs/", true) ?? "", /relative address/);
+  assert.equal(checkAddressForm("/react-floating-windows/docs/", true), null);
+  assert.equal(checkAddressForm("https://github.com/x", true), null);
+  assert.equal(
+    checkAddressForm("https://hazimalperata.github.io/react-floating-windows/", true),
+    null,
+  );
+  assert.equal(checkAddressForm("#main", true), null);
+  assert.equal(checkAddressForm("docs/", false), null);
 });

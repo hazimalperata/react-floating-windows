@@ -9,7 +9,7 @@ const { label, file = false } = Astro.props;
 ---
 
 <figure class="code-card">
-  <figcaption class="code-card__bar">
+  <figcaption class="code-card__bar" data-pagefind-ignore>
     {label && (
       <span class:list={["code-card__label", { "code-card__label--file": file }]}>{label}</span>
     )}

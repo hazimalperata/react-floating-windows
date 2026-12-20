@@ -21,16 +21,35 @@ function mapOutsideCode(line, change) {
 
 /**
  * Makes prose safe for MDX: `{` and `}` would start an expression and `<` a tag. Fenced blocks
- * and inline code are left alone. A comment other than the three markers is an error, because
- * MDX would not read it and the author would not see that it is dropped.
+ * and inline code are left alone. Anything the generator cannot place is an error, because MDX
+ * would drop or mangle it without the author seeing it: a comment other than the three markers,
+ * a code span that wraps onto the next line, a fence indented four spaces or more, an autolink
+ * and a reference-style link definition.
  */
 export function escapeForMdx(body) {
   return mapProse(body, (line) => {
-    const comment = line.indexOf("<!--");
-    if (comment !== -1) {
+    // Only prose counts: `<!--` inside a code span is code.
+    const prose = line.replace(CODE_SPAN, "");
+    if (prose.includes("<!--")) {
       const trimmed = line.trim();
       if (MARKER.test(trimmed) || SNIPPET.test(trimmed) || LEGACY.test(trimmed)) return line;
       throw new Error(`An HTML comment that is not a known marker: ${trimmed}`);
+    }
+    if (/^(?: {4,}|\t)\s*(?:`{3,}|~{3,})/.test(line)) {
+      throw new Error(`A fence indented four spaces or more is not recognised: ${line.trim()}`);
+    }
+    if (prose.includes("`")) {
+      throw new Error(
+        `A code span that does not close on its line (wrapped spans are not supported): ${line.trim()}`,
+      );
+    }
+    if (/<[a-z][a-z0-9+.-]*:[^\s>]*>/i.test(prose)) {
+      throw new Error(`An autolink is not supported, write a link with text: ${line.trim()}`);
+    }
+    if (/^ {0,3}\[[^\]]+\]:\s/.test(line)) {
+      throw new Error(
+        `A reference-style link definition is not supported, write the link inline: ${line.trim()}`,
+      );
     }
     return mapOutsideCode(line, (text) =>
       text.replace(/[{}]/g, (char) => `\\${char}`).replace(/</g, () => "&lt;"),

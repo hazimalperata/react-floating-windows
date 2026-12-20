@@ -12,7 +12,7 @@ interface Props {
 const { previous, next } = Astro.props;
 ---
 
-<nav class="prev-next" aria-label="Previous and next page">
+<nav class="prev-next" data-pagefind-ignore aria-label="Previous and next page">
   {previous ? (
     <a class="press prev-next__link prev-next__link--previous" href={previous.href} rel="prev">
       <span class="prev-next__kicker">Previous</span>

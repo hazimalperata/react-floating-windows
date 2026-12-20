@@ -6,7 +6,13 @@ import Manager from "../../../examples/manager";
 import Persist from "../../../examples/persist";
 import Styled from "../../../examples/styled";
 import Taskbar from "../../../examples/taskbar";
+import { about } from "./about";
 
+/**
+ * Note: `examples/styled.css` is global on every page that loads this registry. It styles
+ * `.window`, `.titlebar`, `.title`, `.close`, `.content`, `.preview` and `.desk`, so the landing
+ * page and the 404 page must never load it.
+ */
 /** The examples that run on the pages, by the file name the pages use. They are used as written. */
 export const examples: Record<string, ComponentType> = {
   "basic.tsx": Basic,
@@ -17,3 +23,23 @@ export const examples: Record<string, ComponentType> = {
   "styled.tsx": Styled,
   "taskbar.tsx": Taskbar,
 };
+
+// A new file in examples/ must get its live demo and its entry on the examples page, or the build
+// stops here: without this a page would show only the source and nothing would say why.
+const onDisk = Object.keys(import.meta.glob("../../../examples/*.tsx")).map((path) =>
+  path.slice(path.lastIndexOf("/") + 1),
+);
+const names = (list: string[]) => [...list].sort().join(", ");
+const inRegistry = Object.keys(examples);
+const inAbout: string[] = about.map((entry) => entry.file);
+const missing = onDisk.filter((file) => !inRegistry.includes(file));
+const unknown = inRegistry.filter((file) => !onDisk.includes(file));
+const unexplained = onDisk.filter((file) => !inAbout.includes(file));
+const stale = inAbout.filter((file) => !onDisk.includes(file));
+if (missing.length + unknown.length + unexplained.length + stale.length > 0) {
+  throw new Error(
+    "examples/*.tsx and the site disagree. " +
+      `Not in registry.ts: [${names(missing)}]. In registry.ts but not on disk: [${names(unknown)}]. ` +
+      `Not in about.ts: [${names(unexplained)}]. In about.ts but not on disk: [${names(stale)}].`,
+  );
+}

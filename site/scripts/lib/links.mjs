@@ -90,3 +90,26 @@ export function checkBasePrefix(address) {
   }
   return null;
 }
+
+/**
+ * Faults in the form of an address, whatever it resolves to. A bare `#` or a trailing `#` is a link
+ * that goes nowhere. 404.html is served for any missing address at any depth, so a relative
+ * address on it would resolve differently from case to case: only absolute and root-relative
+ * ones, and fragments on the page itself, are safe there.
+ */
+export function checkAddressForm(address, onNotFoundPage) {
+  if (address === "#" || (address.length > 1 && address.endsWith("#"))) {
+    return "an empty fragment";
+  }
+  if (
+    onNotFoundPage &&
+    address !== "" &&
+    !address.startsWith("#") &&
+    !address.startsWith(BASE) &&
+    !isExternal(address) &&
+    !address.startsWith(ORIGIN)
+  ) {
+    return "a relative address on 404.html, which is served from any depth";
+  }
+  return null;
+}
