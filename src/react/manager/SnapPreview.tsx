@@ -1,4 +1,4 @@
-import { forwardRef, type CSSProperties } from "react";
+import { forwardRef, type CSSProperties, type Ref } from "react";
 import { createPortal } from "react-dom";
 import {
   zoneRect,
@@ -56,7 +56,7 @@ function PreviewBody({
   selection,
 }: {
   props: SnapPreviewProps;
-  forwardedRef: React.Ref<HTMLElement>;
+  forwardedRef: Ref<HTMLElement>;
   selection: NonNullable<Selection>;
 }) {
   const { zone, bounds, z } = selection;
@@ -86,7 +86,9 @@ function PreviewBody({
 
 /**
  * Shows where the dragged window would land if it were released now. It renders into the
- * manager's surface wherever it is placed, and nothing while there is no drop target.
+ * manager's surface wherever it is placed, and nothing while there is no drop target. It is
+ * drawn above every window except the dragged one, and below a window that is always on top
+ * of the dragged one.
  */
 export const SnapPreview = forwardRef<HTMLElement, SnapPreviewProps>(
   function SnapPreview(props, ref) {

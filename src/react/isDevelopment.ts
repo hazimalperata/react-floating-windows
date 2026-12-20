@@ -1,3 +1,6 @@
+/** What every development warning of the package starts with. */
+export const LOG_PREFIX = "react-window-modals:";
+
 /**
  * Development builds only. A bundler replaces `process.env.NODE_ENV` with a literal; a page
  * with no bundler has no `process`, the read throws, and that counts as production. A

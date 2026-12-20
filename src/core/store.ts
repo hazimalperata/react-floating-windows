@@ -113,11 +113,16 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
   /** True when `state` was replaced without telling anyone yet (a gesture cancelled on the way). */
   let unpublished = false;
 
-  /** Drops everything remembered about an id that is not registered; the snapshot never held it. */
-  function forgetId(id: string): void {
-    pending.delete(id);
-    rank.delete(id);
-    if (wantsFocus === id) wantsFocus = null;
+  /**
+   * Drops everything remembered about an id that is not registered; the snapshot never held it.
+   * Returns whether there was anything to drop.
+   */
+  function forgetId(id: string): boolean {
+    const hadEntry = pending.delete(id);
+    const hadRank = rank.delete(id);
+    const hadFocus = wantsFocus === id;
+    if (hadFocus) wantsFocus = null;
+    return hadEntry || hadRank || hadFocus;
   }
 
   /**
@@ -386,7 +391,11 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
     },
 
     forget(id) {
-      if (getWindow(state, id) === undefined) forgetId(id);
+      // The snapshot is the same object, so selectors and `useSyncExternalStore` see no change;
+      // listeners are told because `getLayout()` now answers differently.
+      if (getWindow(state, id) === undefined && forgetId(id)) {
+        emitter.deliver(() => emitter.notifyState());
+      }
     },
 
     configure(id, patch) {

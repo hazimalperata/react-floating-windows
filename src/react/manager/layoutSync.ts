@@ -1,5 +1,5 @@
 import { parseLayout, type Layout, type WindowManagerStore } from "../../core";
-import { isDevelopment } from "../isDevelopment";
+import { LOG_PREFIX, isDevelopment } from "../isDevelopment";
 
 /** Only these two are used, so a test double or a wrapper needs nothing else. */
 export type LayoutStorage = Pick<Storage, "getItem" | "setItem">;
@@ -49,21 +49,26 @@ export function createLayoutSync(): LayoutSync {
   let store: WindowManagerStore | null = null;
   /** The text of the layout last seen, so a change is told by content, not by notification. */
   let lastText = "";
+  /** The text the parent already has: the last one reported, or the controlled prop applied. */
+  let parentText = "";
   /** The controlled layout last looked at, so a parent's re-render does not revert a drag. */
   let lastPropText: string | undefined;
-  /** True while the controlled layout is being applied: that change is not reported. */
-  let applying = false;
   /** `undefined`: not looked up yet. `null`: unreachable. */
   let defaultStorage: LayoutStorage | null | undefined;
   let warned = false;
+  let versionWarned = false;
   let scheduled = false;
+  /** Counts attachments, so that a release can tell whether it was overtaken by a new one. */
+  let generation = 0;
+  /** Between the effect's cleanup and its release: nothing is checked, nothing is written. */
+  let leaving = false;
 
   // A storage that throws is a user's setting (private mode, a sandboxed frame, a full quota),
   // not a fault of the page, so it is never an error, and only a developer hears of it.
   const warn = (error: unknown) => {
     if (warned || !isDevelopment()) return;
     warned = true;
-    console.warn("react-window-modals: the layout storage could not be used.", error);
+    console.warn(`${LOG_PREFIX} the layout storage could not be used.`, error);
   };
 
   const storageOf = (): LayoutStorage | null => {
@@ -109,17 +114,26 @@ export function createLayoutSync(): LayoutSync {
     }
   };
 
+  /** Saves what changed, and tells the parent unless it already has exactly that. */
+  const commit = (layout: Layout) => {
+    const text = JSON.stringify(layout);
+    if (text !== lastText) {
+      lastText = text;
+      write(text);
+    }
+    // Apart from the storage: the parent may hold something else than what was last seen (a
+    // controlled layout the store adjusted as it took it).
+    if (text === parentText) return;
+    parentText = text;
+    latest.onLayoutChange?.(layout);
+  };
+
   const check = () => {
     const current = store;
-    if (current === null) return;
+    if (current === null || leaving) return;
     // A gesture does not commit anything; its end is a change of its own.
     if (current.getSnapshot().gesture !== null) return;
-    const layout = current.getLayout();
-    const text = JSON.stringify(layout);
-    if (text === lastText) return;
-    lastText = text;
-    write(text);
-    if (!applying) latest.onLayoutChange?.(layout);
+    commit(current.getLayout());
   };
 
   // Looked at once the current task's synchronous work is done, not at each notification:
@@ -134,6 +148,10 @@ export function createLayoutSync(): LayoutSync {
     });
   };
 
+  /** A layout as the store would report it, so that key order and defaults cannot make two equal layouts differ. */
+  const canonical = (layout: Layout, version: number): string =>
+    JSON.stringify(parseLayout(layout, version) ?? layout);
+
   return {
     update(props) {
       latest = props;
@@ -141,12 +159,14 @@ export function createLayoutSync(): LayoutSync {
     attach(next) {
       const version = next.getOptions().layoutVersion;
       if (
+        !versionWarned &&
         isDevelopment() &&
         latest.persist?.version !== undefined &&
         latest.persist.version !== version
       ) {
+        versionWarned = true;
         console.warn(
-          `react-window-modals: persist.version (${latest.persist.version}) is ignored: the manager passed in uses layout version ${version}.`,
+          `${LOG_PREFIX} persist.version (${latest.persist.version}) is ignored: the manager passed in uses layout version ${version}.`,
         );
       }
       // A controlled layout is not combined with a saved one: it wins outright.
@@ -154,12 +174,42 @@ export function createLayoutSync(): LayoutSync {
       const start = latest.layout ?? saved ?? latest.defaultLayout;
       if (start !== undefined) next.setLayout(start);
       store = next;
+      leaving = false;
+      const mine = ++generation;
       lastText = JSON.stringify(next.getLayout());
       lastPropText = latest.layoutText;
+      // The parent holds its own layout. If the store took it differently (a rectangle fitted
+      // into the surface, say), that difference is the first change to report.
+      parentText = latest.layout === undefined ? lastText : canonical(latest.layout, version);
+      if (parentText !== lastText) schedule();
+
       const unsubscribe = next.subscribe(schedule);
+
       return () => {
         unsubscribe();
-        store = null;
+        // Not yet let go: StrictMode's simulated unmount attaches again in the same task and
+        // must neither write nor report. A real unmount lets go two microtasks later, after the
+        // windows' own cleanups (which forget their ids in the first) have run; what is then
+        // left of the layout is written and reported once, with the focus it had before the
+        // windows left.
+        leaving = true;
+        const before = next.getLayout().activeId;
+        queueMicrotask(() =>
+          queueMicrotask(() => {
+            if (generation !== mine) return;
+            leaving = false;
+            const layout = next.getLayout();
+            if (
+              layout.activeId === null &&
+              before !== null &&
+              layout.windows[before] !== undefined
+            ) {
+              layout.activeId = before;
+            }
+            commit(layout);
+            store = null;
+          }),
+        );
       };
     },
     applyProp() {
@@ -167,15 +217,13 @@ export function createLayoutSync(): LayoutSync {
       const { layout, layoutText } = latest;
       if (current === null || layoutText === lastPropText) return;
       lastPropText = layoutText;
-      if (layout === undefined || layoutText === JSON.stringify(current.getLayout())) return;
-      applying = true;
-      try {
-        current.setLayout(layout);
-        // Inside the flag: the change is the prop's own and is saved but not reported.
-        check();
-      } finally {
-        applying = false;
-      }
+      if (layout === undefined) return;
+      const version = current.getOptions().layoutVersion;
+      // The parent has this one now: whatever the store makes of it differently comes back as a
+      // change, and exactly this does not.
+      parentText = canonical(layout, version);
+      if (parentText === JSON.stringify(current.getLayout())) return;
+      current.setLayout(layout);
     },
     check,
   };

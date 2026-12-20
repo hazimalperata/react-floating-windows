@@ -744,7 +744,7 @@ describe("windows that are not placed yet", () => {
 });
 
 describe("forgetting a window", () => {
-  it("drops the remembered entry and place of an unregistered id, quietly", () => {
+  it("drops the remembered entry and place of an unregistered id, telling listeners once", () => {
     const m = setup([at("a")]);
     const unregister = m.register(at("b", { x: 20, y: 30, width: 200, height: 100 }));
     m.moveTo("b", { x: 40, y: 50 });
@@ -754,7 +754,9 @@ describe("forgetting a window", () => {
     m.subscribe(states);
     m.forget("b");
     expect(m.getSnapshot()).toBe(before);
-    expect(states).not.toHaveBeenCalled();
+    expect(states).toHaveBeenCalledTimes(1);
+    m.forget("b");
+    expect(states).toHaveBeenCalledTimes(1);
     expect(m.getLayout().windows.b).toBeUndefined();
     expect(m.getLayout().order).toEqual(["a"]);
     // Without an entry the window starts over from its config and takes focus as a new one.
@@ -763,12 +765,51 @@ describe("forgetting a window", () => {
     expect(m.getSnapshot().activeId).toBe("b");
   });
 
-  it("does nothing for a registered or unknown id", () => {
+  it("does nothing, and notifies nobody, for a registered or unknown id", () => {
     const m = setup([at("a")]);
     const layout = m.getLayout();
+    const before = m.getSnapshot();
+    const states = vi.fn();
+    m.subscribe(states);
     m.forget("a");
     m.forget("nobody");
     expect(m.getLayout()).toEqual(layout);
+    expect(m.getSnapshot()).toBe(before);
+    expect(states).not.toHaveBeenCalled();
+  });
+
+  it("notifies for a remembered place or a wanted focus alone, and survives a throwing listener", () => {
+    const m = setup([]);
+    m.setLayout({
+      version: 1,
+      windows: {
+        x: {
+          open: true,
+          rect: { x: 1, y: 2, width: 200, height: 100 },
+          stage: "normal",
+          zone: null,
+          restoreRect: null,
+          prevStage: null,
+        },
+      },
+      order: ["x"],
+      activeId: "x",
+    });
+    const states = vi.fn(() => {
+      throw new Error("faulty listener");
+    });
+    m.subscribe(states);
+    // The error is reported out of band; it must not reach the caller of `forget`.
+    const queued: (() => void)[] = [];
+    const spy = vi.spyOn(globalThis, "queueMicrotask").mockImplementation((callback) => {
+      queued.push(callback);
+    });
+    expect(() => m.forget("x")).not.toThrow();
+    expect(states).toHaveBeenCalledTimes(1);
+    expect(m.getLayout().windows.x).toBeUndefined();
+    expect(queued).toHaveLength(1);
+    expect(() => queued[0]?.()).toThrow("faulty listener");
+    spy.mockRestore();
   });
 
   it("forgets on unregister when told to", () => {

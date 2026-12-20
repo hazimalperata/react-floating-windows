@@ -27,17 +27,23 @@ export type WindowManagerRootProps = {
   /** Where windows start, unless a saved layout (`persist`) or `layout` says otherwise. Read once, at mount. */
   defaultLayout?: Layout;
   /**
-   * Positions the windows whenever it changes (by content: a new object with the same content
-   * does nothing). It wins over a saved layout at mount. A change the user makes is reported
-   * through `onLayoutChange` and is not undone when the parent leaves `layout` as it was.
+   * Places the windows whenever its content changes (a new object with the same content does
+   * nothing). It wins over a saved layout at mount. It does not veto anything: a change the user
+   * makes is not undone when the parent leaves `layout` as it was. To override a change, pass a
+   * layout with different content.
    */
   layout?: Layout;
-  /** Called after each committed change of the layout, never during a gesture. */
+  /**
+   * Reports every committed change of the layout, including the ones the user makes, never during
+   * a gesture. A `layout` you passed in is not reported back, unless the manager had to adjust it
+   * (a rectangle fitted into the surface, say): then the adjusted layout is.
+   */
   onLayoutChange?: (layout: Layout) => void;
   /**
    * Saves the layout under `key` after each change and restores it at mount. `storage` is
    * `localStorage` by default; `version` (default 1) discards a layout saved under another one.
-   * Storage that fails is ignored.
+   * Storage that fails is ignored. Entries of windows that never mount again stay saved: call
+   * `forget(id)` on the store (`useWindowManager()`) to drop one.
    */
   persist?: PersistOptions;
   /** The key that moves focus to the next window (Shift reverses); `false` turns it off. */

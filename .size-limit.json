@@ -4,12 +4,12 @@
     "path": "dist/index.js",
     "ignore": ["react", "react-dom", "react/jsx-runtime"],
     "gzip": true,
-    "limit": "20.6 kB"
+    "limit": "20.8 kB"
   },
   {
     "name": "core entry (core/index)",
     "path": "dist/core/index.js",
     "gzip": true,
-    "limit": "10.2 kB"
+    "limit": "10.3 kB"
   }
 ]

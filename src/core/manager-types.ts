@@ -227,7 +227,9 @@ export type WindowManagerStore = {
   /**
    * Drops what the store remembers about an id that is not registered: its entry and its place
    * in the stack. The next registration starts from its config. Changes what `getLayout` returns,
-   * not the snapshot, so nobody is notified. Does nothing for a registered id.
+   * not the snapshot: listeners are notified once if something was dropped, and the snapshot
+   * stays the same object. Does nothing, and notifies nobody, for a registered id or one that
+   * was not remembered.
    */
   forget(id: string): void;
   /**

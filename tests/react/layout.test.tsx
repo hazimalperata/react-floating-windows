@@ -1,8 +1,16 @@
-import { StrictMode, useLayoutEffect, useState, type ReactNode } from "react";
+import { Profiler, StrictMode, useLayoutEffect, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { flushSync } from "react-dom";
 import { render } from "vitest-browser-react";
-import { WindowManager, createWindowManager, type Layout, type Rect } from "../../src";
-import { Win, barOf, dragBy, frameOf, rectOf } from "./desk";
+import {
+  WindowManager,
+  createWindowManager,
+  useWindowManager,
+  useWindows,
+  type Layout,
+  type Rect,
+} from "../../src";
+import { Win, barOf, dragBy, frameOf, rectOf, renderOwned } from "./desk";
 import { failOnConsoleError, renderApp, renderDesktop } from "./helpers";
 
 failOnConsoleError();
@@ -488,5 +496,249 @@ describe("forgetOnUnmount", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(store.getLayout().windows.a?.rect).toMatchObject({ x: 60, y: 70 });
     expect(barOf("a")).toBeTruthy();
+  });
+});
+
+describe("what the manager makes of a controlled layout", () => {
+  const outside = layoutOf({ a: { x: 2000, y: 20, width: 300, height: 200 } });
+
+  test("a rectangle outside the surface is reported back once, clamped, and feeding it back settles", async () => {
+    const calls: Layout[] = [];
+    function Parent() {
+      const [layout, setLayout] = useState(outside);
+      return (
+        <Owned
+          layout={layout}
+          onLayoutChange={(next) => {
+            calls.push(next);
+            setLayout(next);
+          }}
+        />
+      );
+    }
+    await renderApp(<Parent />);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(calls).toHaveLength(1);
+    const rect = calls[0]?.windows.a?.rect;
+    expect(rect?.x).toBeLessThanOrEqual(500);
+    expect(rect?.x).toBeGreaterThan(0);
+  });
+
+  test("a prop applied later that the store has to adjust is reported with the adjustment", async () => {
+    const onChange = vi.fn();
+    function Parent() {
+      const [layout, setLayout] = useState(
+        layoutOf({ a: { x: 10, y: 20, width: 300, height: 200 } }),
+      );
+      return (
+        <>
+          <button data-testid="far" onClick={() => setLayout(outside)} />
+          <Owned layout={layout} onLayoutChange={onChange} />
+        </>
+      );
+    }
+    await renderApp(<Parent />);
+    await vi.waitFor(() => expect(frameOf("a").style.getPropertyValue("--window-x")).toBe("10px"));
+    expect(onChange).not.toHaveBeenCalled();
+    document.querySelector<HTMLElement>('[data-testid="far"]')!.click();
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+    expect((onChange.mock.calls[0]?.[0] as Layout).windows.a?.rect.x).toBeLessThanOrEqual(500);
+  });
+
+  test("a user change in the same task as a prop application is reported", async () => {
+    const store = createWindowManager();
+    const onChange = vi.fn();
+    let setParent: (layout: Layout) => void = () => undefined;
+    function Parent() {
+      const [layout, setLayout] = useState(
+        layoutOf({ a: { x: 10, y: 20, width: 300, height: 200 } }),
+      );
+      useLayoutEffect(() => {
+        setParent = setLayout;
+      }, []);
+      return (
+        <WindowManager.Root manager={store} layout={layout} onLayoutChange={onChange}>
+          <WindowManager.Boundary style={SIZE} />
+          <Win id="a" />
+        </WindowManager.Root>
+      );
+    }
+    await renderApp(<Parent />);
+    await vi.waitFor(() => expect(rectOf(store, "a")).toMatchObject({ x: 10 }));
+    // The prop is applied when flushSync returns; the move comes right after, in the same task.
+    flushSync(() => setParent(layoutOf({ a: { x: 200, y: 220, width: 300, height: 200 } })));
+    expect(rectOf(store, "a")).toMatchObject({ x: 200 });
+    store.moveBy("a", { x: 5, y: 0 });
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+    expect((onChange.mock.calls[0]?.[0] as Layout).windows.a?.rect.x).toBe(205);
+  });
+});
+
+describe("persistence around unmount", () => {
+  const entries = () =>
+    JSON.stringify(
+      layoutOf({
+        a: { x: 60, y: 70, width: 300, height: 200 },
+        b: { x: 160, y: 170, width: 300, height: 200 },
+      }),
+    );
+
+  test("a keyboard move in the task the root unmounts in is saved", async () => {
+    const { screen } = await renderOwned(<Win id="a" />, { persist: { key: KEY } });
+    barOf("a").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+    );
+    await screen.unmount();
+    await vi.waitFor(() => expect(saved()?.windows.a?.rect).toMatchObject({ x: 116, y: 100 }));
+    expect(saved()?.activeId).toBe("a");
+  });
+
+  test("two forgetOnUnmount windows that really unmount leave neither entry behind", async () => {
+    localStorage.setItem(KEY, entries());
+    const { screen } = await renderOwned(
+      <>
+        <Win id="a" forgetOnUnmount />
+        <Win id="b" forgetOnUnmount />
+      </>,
+      { persist: { key: KEY } },
+    );
+    await vi.waitFor(() => expect(frameOf("b").style.getPropertyValue("--window-x")).toBe("160px"));
+    await screen.unmount();
+    await vi.waitFor(() => expect(Object.keys(saved()?.windows ?? { x: 1 })).toEqual([]));
+  });
+
+  test("the same tree under StrictMode, left mounted, keeps both entries and writes nothing", async () => {
+    const stored = entries();
+    localStorage.setItem(KEY, stored);
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const { store } = await renderOwned(
+      <>
+        <Win id="a" forgetOnUnmount />
+        <Win id="b" forgetOnUnmount />
+      </>,
+      { persist: { key: KEY } },
+    );
+    await vi.waitFor(() => expect(frameOf("b").style.getPropertyValue("--window-x")).toBe("160px"));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(Object.keys(store.getLayout().windows).sort()).toEqual(["a", "b"]);
+    expect(setItem).not.toHaveBeenCalled();
+    expect(localStorage.getItem(KEY)).toBe(stored);
+    setItem.mockRestore();
+  });
+
+  test("forget(id) on the store prunes an entry that never comes back", async () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify(
+        layoutOf({
+          a: { x: 60, y: 70, width: 300, height: 200 },
+          gone: { x: 160, y: 170, width: 300, height: 200 },
+        }),
+      ),
+    );
+    function Forget() {
+      const store = useWindowManager();
+      return <button data-testid="forget" onClick={() => store.forget("gone")} />;
+    }
+    await renderOwned(
+      <>
+        <Win id="a" />
+        <Forget />
+      </>,
+      { persist: { key: KEY } },
+    );
+    await vi.waitFor(() => expect(frameOf("a").style.getPropertyValue("--window-x")).toBe("60px"));
+    expect(Object.keys(saved()?.windows ?? {}).sort()).toEqual(["a", "gone"]);
+    document.querySelector<HTMLElement>('[data-testid="forget"]')!.click();
+    await vi.waitFor(() => expect(Object.keys(saved()?.windows ?? {})).toEqual(["a"]));
+  });
+
+  test("forget(id) re-renders nothing: the snapshot stays the same object", async () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify(
+        layoutOf({
+          a: { x: 60, y: 70, width: 300, height: 200 },
+          gone: { x: 160, y: 170, width: 300, height: 200 },
+        }),
+      ),
+    );
+    const renders = vi.fn();
+    function Reader() {
+      return <output>{useWindows().length}</output>;
+    }
+    function Forget() {
+      const store = useWindowManager();
+      return <button data-testid="forget" onClick={() => store.forget("gone")} />;
+    }
+    await renderOwned(
+      <>
+        <Win id="a" />
+        <Profiler id="reader" onRender={renders}>
+          <Reader />
+        </Profiler>
+        <Forget />
+      </>,
+      { persist: { key: KEY } },
+    );
+    await vi.waitFor(() => expect(frameOf("a").style.getPropertyValue("--window-x")).toBe("60px"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    renders.mockClear();
+    document.querySelector<HTMLElement>('[data-testid="forget"]')!.click();
+    await vi.waitFor(() => expect(Object.keys(saved()?.windows ?? {})).toEqual(["a"]));
+    expect(renders).not.toHaveBeenCalled();
+  });
+
+  test("a window that mounts later lands on the rectangle saved for its id", async () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify(
+        layoutOf({
+          a: { x: 60, y: 70, width: 300, height: 200 },
+          late: { x: 400, y: 300, width: 260, height: 180 },
+        }),
+      ),
+    );
+    function Later() {
+      const [shown, setShown] = useState(false);
+      useLayoutEffect(() => {
+        const timer = setTimeout(() => setShown(true), 80);
+        return () => clearTimeout(timer);
+      }, []);
+      return shown ? <Win id="late" /> : null;
+    }
+    await renderOwned(
+      <>
+        <Win id="a" />
+        <Later />
+      </>,
+      { persist: { key: KEY } },
+    );
+    await vi.waitFor(() =>
+      expect(frameOf("late").style.getPropertyValue("--window-x")).toBe("400px"),
+    );
+    expect(frameOf("late").style.getPropertyValue("--window-width")).toBe("260px");
+  });
+
+  test("a persist.version that differs from an external manager's warns once and the manager's wins", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    localStorage.setItem(
+      KEY,
+      JSON.stringify(layoutOf({ a: { x: 60, y: 70, width: 300, height: 200 } }, 3)),
+    );
+    const store = createWindowManager({ layoutVersion: 3 });
+    await renderApp(
+      <WindowManager.Root manager={store} persist={{ key: KEY, version: 2 }}>
+        <WindowManager.Boundary data-testid="boundary" style={SIZE} />
+        <Win id="a" />
+      </WindowManager.Root>,
+    );
+    await vi.waitFor(() => expect(rectOf(store, "a")).toMatchObject({ x: 60, y: 70 }));
+    await dragA(boundaryEl());
+    await vi.waitFor(() => expect(saved()?.version).toBe(3));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("persist.version");
+    warn.mockRestore();
   });
 });
