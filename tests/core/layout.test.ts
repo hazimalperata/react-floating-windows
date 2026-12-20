@@ -330,7 +330,7 @@ describe("setLayout", () => {
   });
 
   it("clamps a rectangle outside the surface instead of applying it", () => {
-    const m = setup([at("a")]);
+    const m = setup([at("a")], { keepInBounds: "full" });
     m.setLayout({
       version: 1,
       windows: { a: entryAt({ x: 5000, y: 5000, width: 300, height: 200 }) as never },

@@ -141,7 +141,7 @@ export type WindowManagerState = {
 export type WindowManagerOptions = {
   /**
    * `"full"` keeps every window inside the surface. `"titlebar"` lets a window leave it as long
-   * as its grab area stays on the surface, so it can be dragged back. Default `"full"`.
+   * as its grab area stays on the surface, so it can be dragged back. Default `"titlebar"`.
    */
   keepInBounds?: KeepInBounds;
   /** The part of a window, from its top-left corner, that stays reachable in `"titlebar"` mode. */
@@ -304,6 +304,12 @@ export type WindowManagerStore = {
   resizeBy(id: string, delta: Size): void;
   /** Moves and resizes a window at once; see `moveTo`. A negative size is ignored. */
   setRect(id: string, rect: Rect): void;
+  /**
+   * Brings a window that sticks out of the surface back inside it, as `"full"` would place it.
+   * It does nothing for a window that is already inside, is snapped, maximized or minimized,
+   * is not placed or unknown, or is in its own gesture.
+   */
+  reveal(id: string): void;
   /**
    * Starts a drag or a resize and focuses the window; `pointer` is the start point. Returns
    * `null` for a window that is unknown, closed, minimized or not placed, while another gesture

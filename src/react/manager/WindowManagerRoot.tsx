@@ -27,7 +27,7 @@ export type WindowManagerRootProps = {
   manager?: WindowManagerStore;
   /**
    * `"full"` keeps every window inside the surface. `"titlebar"` lets a window leave it as long
-   * as its grab area stays on the surface, so it can be dragged back. Default `"full"`.
+   * as its grab area stays on the surface, so it can be dragged back. Default `"titlebar"`.
    */
   keepInBounds?: KeepInBounds;
   /**
@@ -151,7 +151,7 @@ export function WindowManagerRoot({
   // Full values, so that dropping a prop puts the default back.
   const options = useMemo(
     () => ({
-      keepInBounds: keepInBounds ?? "full",
+      keepInBounds: keepInBounds ?? "titlebar",
       grabArea: grabArea ?? DEFAULT_GRAB_AREA,
       snap: { ...DEFAULT_SNAP, ...snap },
       cascadeOffset: cascadeOffset ?? DEFAULT_CASCADE_OFFSET,

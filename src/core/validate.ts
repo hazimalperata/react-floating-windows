@@ -79,7 +79,7 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  keepInBounds: "full",
+  keepInBounds: "titlebar",
   grabArea: DEFAULT_GRAB_AREA,
   snap: DEFAULT_SNAP,
   cascadeOffset: DEFAULT_CASCADE_OFFSET,

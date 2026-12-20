@@ -341,7 +341,7 @@ describe("R6: the store exposes its options", () => {
     });
     const options = m.getOptions();
     expect(options).toEqual({
-      keepInBounds: "full",
+      keepInBounds: "titlebar",
       grabArea: { width: 64, height: 32 },
       snap: { edges: false, windows: false, zones: false, grid: 20, threshold: 12 },
       cascadeOffset: 32,

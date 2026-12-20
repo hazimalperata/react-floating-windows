@@ -180,10 +180,10 @@ describe("other manager options that are numbers or sizes", () => {
     }
   });
 
-  it("uses full when keepInBounds is unknown, and keeps the previous value in setOptions", () => {
+  it("uses titlebar when keepInBounds is unknown, and keeps the previous value in setOptions", () => {
     const m = setup([at("a")], { keepInBounds: "nope" as never });
     m.moveTo("a", { x: 900, y: 10 });
-    expect(m.getSnapshot().windows.a?.rect.x).toBe(500);
+    expect(m.getSnapshot().windows.a?.rect.x).toBe(736);
 
     const t = setup([at("a")], { keepInBounds: "titlebar" });
     t.setOptions({ keepInBounds: "nope" as never });

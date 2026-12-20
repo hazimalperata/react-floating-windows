@@ -695,6 +695,7 @@ describe("what the manager makes of a controlled layout", () => {
       const [layout, setLayout] = useState(outside);
       return (
         <Owned
+          keepInBounds="full"
           layout={layout}
           onLayoutChange={(next) => {
             calls.push(next);
@@ -721,7 +722,7 @@ describe("what the manager makes of a controlled layout", () => {
       return (
         <>
           <button data-testid="far" onClick={() => setLayout(outside)} />
-          <Owned layout={layout} onLayoutChange={onChange} />
+          <Owned keepInBounds="full" layout={layout} onLayoutChange={onChange} />
         </>
       );
     }
@@ -771,7 +772,7 @@ describe("what the manager makes of a controlled layout", () => {
       useLayoutEffect(() => {
         setParent = setLayout;
       }, []);
-      return <Owned layout={layout} onLayoutChange={onChange} />;
+      return <Owned keepInBounds="full" layout={layout} onLayoutChange={onChange} />;
     }
     await renderApp(<Parent />);
     await vi.waitFor(() => expect(frameOf("a").style.getPropertyValue("--window-x")).toBe("500px"));

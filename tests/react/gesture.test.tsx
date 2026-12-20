@@ -108,6 +108,22 @@ describe("moving", () => {
     expect(store.getSnapshot().gesture).toBeNull();
   });
 
+  test("a drag may leave the area below, and the title bar stays reachable", async () => {
+    const { boundary } = await renderDesktop(
+      <Desk>
+        <Rect />
+      </Desk>,
+    );
+    const p = pointer(bar(), boundary());
+    p.down({ x: 150, y: 110 });
+    p.move({ x: 150, y: 500 });
+    await flushFrame();
+    p.move({ x: 150, y: 900 });
+    await flushFrame();
+    p.up();
+    await vi.waitFor(() => expect(rectText()).toBe("100,568,300,200"));
+  });
+
   test("a move of 2 px starts nothing, a move of 4 px sets data-dragging, up clears it", async () => {
     const { boundary, store } = await renderDesktop(<Desk />);
     const surface = boundary();

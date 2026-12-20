@@ -430,7 +430,7 @@ describe("moving", () => {
 
   describe("when the surface changes during a gesture", () => {
     it("keeps the gesture, clamps against the new bounds and fits the window on commit", () => {
-      const m = pair();
+      const m = pair({ keepInBounds: "full" });
       const gesture = m.beginGesture("a", "move", { x: 150, y: 110 });
       m.setBounds({ width: 400, height: 600 });
       expect(m.getSnapshot().gesture).not.toBeNull();
@@ -442,7 +442,7 @@ describe("moving", () => {
     });
 
     it("fits the restored rectangle for the new bounds on cancel", () => {
-      const m = pair();
+      const m = pair({ keepInBounds: "full" });
       const gesture = m.beginGesture("a", "move", { x: 150, y: 110 });
       gesture?.update({ x: 170, y: 140 });
       m.setBounds({ width: 350, height: 600 });
@@ -492,7 +492,12 @@ describe("moving", () => {
     });
 
     it("cancels back to the exact rectangle when nothing underneath changed", () => {
-      const m = setup([at("v", { x: 100, y: 100, width: 260, height: 200 }, { aspectRatio: 1.3 })]);
+      const m = setup(
+        [at("v", { x: 100, y: 100, width: 260, height: 200 }, { aspectRatio: 1.3 })],
+        {
+          keepInBounds: "full",
+        },
+      );
       // A height-driven resize leaves 132.6 x 102, and 132.6 / 1.3 is not exactly 102.
       const resize = m.beginGesture("v", { resize: "bottom" }, { x: 200, y: 300 });
       resize?.update({ x: 200, y: 202 });
@@ -738,7 +743,7 @@ describe("arranging", () => {
   });
 
   it("keeps the minimum size when the cells are smaller, and every window on the surface", () => {
-    const m = createWindowManager();
+    const m = createWindowManager({ keepInBounds: "full" });
     m.setBounds({ width: 300, height: 200 });
     for (const id of "abcdefghi") m.register(sized(id));
     m.tile();

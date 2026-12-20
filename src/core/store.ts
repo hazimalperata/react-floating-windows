@@ -559,6 +559,15 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
           : state,
       ),
 
+    reveal: (id) =>
+      updateFree(id, (win) => {
+        if (win.stage !== "normal") return state;
+        const fit = fitFor(state, id);
+        return withPatch(id, {
+          rect: clampRect(win.rect, fit.bounds, "full", fit.limits, fit.grab),
+        });
+      }),
+
     beginGesture: gestures.begin,
 
     tile(gap = 0) {

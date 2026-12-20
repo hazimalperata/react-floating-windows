@@ -280,6 +280,7 @@ actions:\n${lines}`);
         },
       ],
       [0.03, () => `restore ${id1((id) => m.restore(id))}`],
+      [0.03, () => `reveal ${id1((id) => m.reveal(id))}`],
       [
         0.03,
         () => {
@@ -471,7 +472,11 @@ actions:\n${lines}`);
 
     if (mode === "clean") {
       if (s !== before && stateCalls !== 1) fail(`changed with ${stateCalls} notifications`);
-      if (s === before && stateCalls !== 0) fail(`unchanged with ${stateCalls} notifications`);
+      // `forget` of a pending entry keeps the snapshot but tells listeners, because `getLayout()`
+      // answers differently (documented on the action).
+      if (s === before && stateCalls !== 0 && !desc.startsWith("forget ")) {
+        fail(`unchanged with ${stateCalls} notifications`);
+      }
       const firstState = events.indexOf("state");
       if (firstState !== -1 && events.slice(firstState).some((e) => e.startsWith("rect:"))) {
         fail("a rectangle listener was called after the state listener", events);
