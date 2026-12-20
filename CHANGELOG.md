@@ -6,6 +6,8 @@ Versions 0.x were published as `react-window-modals`.
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2026-12-20
+
 ### Added
 
 - Unstyled compound parts: `WindowManager.Root`, `Boundary`, `Viewport` and `SnapPreview`, and `Window.Root`, `Trigger`, `Frame`, `Title`, `TitleBar`, `DragHandle`, `ResizeHandle`, `Close`, `Minimize`, `Maximize` and `Snap`. They render plain elements, and each takes a `render` prop to render your own.

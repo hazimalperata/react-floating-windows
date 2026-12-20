@@ -1,6 +1,6 @@
 {
   "name": "react-floating-windows",
-  "version": "0.2.0",
+  "version": "1.0.0-rc.1",
   "description": "Movable, resizable, keyboard-accessible floating windows for React, unstyled, with a window manager.",
   "author": "hazimalperata",
   "license": "MIT",
