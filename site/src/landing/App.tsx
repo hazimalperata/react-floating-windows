@@ -2,6 +2,7 @@ import "@fontsource-variable/unbounded/wght.css";
 import "@fontsource-variable/familjen-grotesk/wght.css";
 import "@fontsource-variable/jetbrains-mono/wght.css";
 import "@fontsource-variable/fraunces/wght.css";
+import "../styles/tokens.css";
 import "./styles/base.css";
 import "./styles/mat.css";
 import "./styles/window.css";

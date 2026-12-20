@@ -1,0 +1,11 @@
+---
+import CodeCard from "./CodeCard.astro";
+
+// Fenced blocks of the pages come through here, so they get the same card as the example files.
+const props = Astro.props as Record<string, unknown>;
+const language = typeof props["data-language"] === "string" ? props["data-language"] : undefined;
+---
+
+<CodeCard label={language}>
+  <pre {...props}><slot /></pre>
+</CodeCard>

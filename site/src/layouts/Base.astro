@@ -32,11 +32,21 @@ const imageUrl = new URL(`${base}/${image}`, Astro.site);
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={imageUrl} />
-    <script>
-      // The motion gate sets `data-motion` on the root element, which the styles depend on. The
-      // module script runs before the page is first painted.
-      import { syncMotionAttribute } from "../landing/useMotionEnabled";
-      syncMotionAttribute();
+    <script is:inline>
+      // The motion gate sets `data-motion` on the root element, and the styles depend on it. It is
+      // inline so it has run before the first paint: a deferred module could run after it, and the
+      // page would flash in its animated state. This must agree with
+      // src/landing/useMotionEnabled.ts: the same query, the same `?motion=on|off` override.
+      (function () {
+        var query = window.matchMedia("(prefers-reduced-motion: reduce)");
+        var apply = function () {
+          var forced = new URLSearchParams(window.location.search).get("motion");
+          var on = forced === "off" ? false : forced === "on" ? true : !query.matches;
+          document.documentElement.dataset.motion = on ? "on" : "off";
+        };
+        apply();
+        query.addEventListener("change", apply);
+      })();
     </script>
   </head>
   <body>

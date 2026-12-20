@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import mdx from "@astrojs/mdx";
 import react from "@astrojs/react";
 import { defineConfig } from "astro/config";
+import { codeTheme } from "./src/code-theme.mjs";
 
 const root = (path) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -12,6 +13,8 @@ export default defineConfig({
   trailingSlash: "always",
   build: { format: "directory" },
   integrations: [mdx(), react()],
+  // Fenced blocks are highlighted at build time; <Code> takes the same theme as a prop.
+  markdown: { shikiConfig: { theme: codeTheme } },
   vite: {
     resolve: {
       // The site shows the library as it is in this checkout, so the package names point at its

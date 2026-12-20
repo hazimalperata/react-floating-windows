@@ -1,0 +1,28 @@
+---
+import { LINKS, NAME } from "../landing/facts";
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+---
+
+<header class="topbar-docs">
+  <nav class="topbar-docs__bar" aria-label="Project">
+    <a class="topbar-docs__name" href={`${base}/`}>
+      <span class="topbar-docs__dot" aria-hidden="true"></span>
+      {NAME}
+    </a>
+    <div class="topbar-docs__links">
+      <!-- The search button of the search task goes here. -->
+      <div class="topbar-docs__search" data-search-slot></div>
+      <a href={`${base}/docs/`}>Docs</a>
+      <a href={`${LINKS.github}/tree/main/examples`} target="_blank" rel="noreferrer">
+        Examples<span class="sr-only"> (opens in a new tab)</span>
+      </a>
+      <a href={LINKS.github} target="_blank" rel="noreferrer">
+        GitHub<span class="sr-only"> (opens in a new tab)</span>
+      </a>
+      <a href={LINKS.npm} target="_blank" rel="noreferrer">
+        npm<span class="sr-only"> (opens in a new tab)</span>
+      </a>
+    </div>
+  </nav>
+</header>

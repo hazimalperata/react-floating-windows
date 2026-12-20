@@ -1,0 +1,20 @@
+---
+interface Props {
+  headings: { depth: number; slug: string; text: string }[];
+}
+
+const items = Astro.props.headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
+---
+
+{items.length > 0 && (
+  <nav class="on-page" aria-label="On this page">
+    <p class="on-page__title">On this page</p>
+    <ul>
+      {items.map((item) => (
+        <li data-depth={item.depth}>
+          <a href={`#${item.slug}`}>{item.text}</a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+)}

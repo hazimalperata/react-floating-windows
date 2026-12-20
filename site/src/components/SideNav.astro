@@ -1,0 +1,43 @@
+---
+interface Props {
+  pages: { title: string; href: string; slug: string }[];
+  current: string;
+}
+
+const { pages, current } = Astro.props;
+---
+
+<!--
+  One list for both layouts. It starts open, so without a script a phone shows every page and a
+  wide screen shows its side list; the script below folds it on a phone before the first paint.
+-->
+<details class="page-list" open>
+  <summary>Pages</summary>
+  <nav aria-label="Pages">
+    <ul>
+      {pages.map((page) => (
+        <li>
+          <a
+            class="press tab"
+            href={page.href}
+            aria-current={page.slug === current ? "page" : undefined}
+          >
+            {page.title}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+</details>
+
+<script is:inline>
+  (function () {
+    var details = document.currentScript.previousElementSibling;
+    var wide = window.matchMedia("(min-width: 900px)");
+    var apply = function () {
+      details.open = wide.matches;
+    };
+    apply();
+    wide.addEventListener("change", apply);
+  })();
+</script>

@@ -1,0 +1,38 @@
+---
+import { Code } from "astro:components";
+import { codeTheme } from "../code-theme.mjs";
+import { examples } from "../examples/registry";
+import CodeCard from "./CodeCard.astro";
+import { ExampleMat } from "./ExampleMat";
+
+interface Props {
+  file: string;
+  /** A live example runs above its source. The default is live for a file the registry knows. */
+  live?: boolean;
+}
+
+const sources = import.meta.glob<string>("../../../examples/*", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
+const { file, live = file in examples } = Astro.props;
+const source = sources[`../../../examples/${file}`];
+if (source === undefined) throw new Error(`There is no example file named ${file}`);
+
+// The tone follows the example's place on the page: yellow, blue, red, and round again.
+const tones = ["yellow", "blue", "red"] as const;
+const locals = Astro.locals as { examplesOnPage?: number };
+const tone = tones[(locals.examplesOnPage ?? 0) % tones.length]!;
+if (live) locals.examplesOnPage = (locals.examplesOnPage ?? 0) + 1;
+
+const lang = file.endsWith(".tsx") ? "tsx" : file.endsWith(".css") ? "css" : "ts";
+---
+
+<div class="example">
+  {live && <ExampleMat client:visible file={file} tone={tone} />}
+  <CodeCard label={file} file>
+    <Code code={source.replace(/\n$/, "")} lang={lang} theme={codeTheme} />
+  </CodeCard>
+</div>

@@ -1,0 +1,65 @@
+---
+import "@fontsource-variable/unbounded/wght.css";
+import "@fontsource-variable/familjen-grotesk/wght.css";
+import "@fontsource-variable/jetbrains-mono/wght.css";
+import "../styles/tokens.css";
+import "../styles/docs.css";
+import "../styles/docs-code.css";
+import { getCollection } from "astro:content";
+import Footer from "../components/Footer.astro";
+import OnThisPage from "../components/OnThisPage.astro";
+import PrevNext from "../components/PrevNext.astro";
+import SideNav from "../components/SideNav.astro";
+import TopBar from "../components/TopBar.astro";
+import Base from "./Base.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  slug: string;
+  headings: { depth: number; slug: string; text: string }[];
+}
+
+const { title, description, slug, headings } = Astro.props;
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const entries = (await getCollection("docs")).sort((a, b) => a.data.order - b.data.order);
+const pages = entries.map((entry) => ({
+  title: entry.data.title,
+  slug: entry.data.slug,
+  href: `${base}/docs/${entry.data.slug === "" ? "" : `${entry.data.slug}/`}`,
+}));
+const at = pages.findIndex((page) => page.slug === slug);
+const previous = pages[at - 1];
+const next = pages[at + 1];
+---
+
+<Base
+  title={
+    slug === "" ? "Documentation | react-floating-windows" : `${title} | react-floating-windows`
+  }
+  description={description}
+  path={`docs/${slug === "" ? "" : `${slug}/`}`}
+>
+  <a class="skip-link" href="#content">
+    Skip to the page
+  </a>
+  <TopBar />
+  <div class="docs">
+    <aside class="docs__side">
+      <SideNav pages={pages} current={slug} />
+    </aside>
+    <main class="docs__main" id="content" data-pagefind-body>
+      <p class="kicker kicker--yellow">Docs</p>
+      <h1 class="docs__title">{title}</h1>
+      <div class="prose">
+        <slot />
+      </div>
+      <PrevNext previous={previous} next={next} />
+    </main>
+    <aside class="docs__aside">
+      <OnThisPage headings={headings} />
+    </aside>
+  </div>
+  <Footer />
+</Base>
