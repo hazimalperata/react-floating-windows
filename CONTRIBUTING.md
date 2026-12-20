@@ -22,7 +22,7 @@ pnpm dev
 pnpm check
 ```
 
-`pnpm check` runs everything CI runs on the package: lint, format check, type check (the library and the examples), the core and server-rendering tests, the build, the checks of `dist` and of the packed tarball, the README check, the size check, and the browser tests. While you work, parts of it are available on their own:
+`pnpm check` runs everything CI runs on the package: lint, format check, type check (the library and the examples), the core, server-rendering and release-script tests, the build, the checks of `dist` and of the packed tarball, the README check, the size check, and the browser tests. While you work, parts of it are available on their own:
 
 - `pnpm test:core`, `pnpm test:ssr` and `pnpm test:scripts` (the release script) run in Node, without a browser.
 - `pnpm test:browser` runs the tests in all three browsers. `BROWSERS=chromium pnpm test:browser` limits it to one; add a file name to run one file.

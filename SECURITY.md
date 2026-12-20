@@ -16,4 +16,4 @@ This is a spare-time project. I aim to answer within a week.
 - It reads and writes `localStorage`, or the storage object you give it, only when the `persist` option is set, and only under the key you give it.
 - During a drag it attaches listeners to the document. It removes them when the drag ends.
 - It has no runtime dependencies.
-- Releases are published from GitHub Actions with provenance, so you can check that a package on npm was built from this repository.
+- Every version on the `latest` tag is published from GitHub Actions with provenance, so you can check that the package on npm was built from this repository.

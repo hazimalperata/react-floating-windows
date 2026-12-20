@@ -11,7 +11,10 @@ on:
 permissions:
   contents: read
 
-# Two releases never run at once. A release that is half published must not be cancelled.
+# One release runs at a time, and a running release is never cancelled (a half published
+# release must not be). GitHub keeps one running and one waiting run per group, and a newer
+# waiting run replaces an older waiting one, so docs/RELEASING.md says to wait for a release to
+# finish before pushing the next tag.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -63,7 +66,9 @@ jobs:
       - run: pnpm check
       - run: pnpm check:next
 
-      # The tarball that is checked here is the one that is uploaded and published.
+      # `pnpm check` and `pnpm check:next` pack their own copies of the build to check them.
+      # The file packed here, from the same build, is the one that is uploaded and the one that
+      # is published.
       - name: Pack the tarball
         id: pack
         run: |
@@ -88,7 +93,20 @@ jobs:
           TARBALL: ${{ steps.pack.outputs.tarball }}
           DIST_TAG: ${{ steps.notes.outputs.dist-tag }}
         # No token: npm signs in with the OIDC token of this run, and attaches provenance itself.
-        run: npm publish "$TARBALL" --tag "$DIST_TAG"
+        # A version number that is published is used up, so stop on anything unexpected first.
+        run: |
+          case "$DIST_TAG" in
+            latest | next) ;;
+            *)
+              echo "::error::The dist-tag is '$DIST_TAG', expected latest or next."
+              exit 1
+              ;;
+          esac
+          if [ -z "$TARBALL" ] || [ ! -f "$TARBALL" ]; then
+            echo "::error::The tarball '$TARBALL' does not exist."
+            exit 1
+          fi
+          npm publish "$TARBALL" --tag "$DIST_TAG"
 
       - name: Create the GitHub release (pushed tag only)
         if: env.IS_RELEASE == 'true'
@@ -97,6 +115,10 @@ jobs:
           TARBALL: ${{ steps.pack.outputs.tarball }}
           PRERELEASE: ${{ steps.notes.outputs.prerelease }}
         run: |
+          if [ -z "$TARBALL" ] || [ ! -f "$TARBALL" ]; then
+            echo "::error::The tarball '$TARBALL' does not exist."
+            exit 1
+          fi
           flags=()
           if [ "$PRERELEASE" = "true" ]; then
             flags+=(--prerelease)
