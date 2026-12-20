@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, type Dispatch, type SetStateAction } from "react";
-import type { ManagerState, SnapZone, Stage, WindowManager } from "../core";
+import type { ManagerState, SnapOptions, SnapZone, Stage, WindowManager } from "../core";
 import type { Labels } from "./labels";
 import { useStoreSelector } from "./useStoreSelector";
 
@@ -16,8 +16,20 @@ export type ManagerContextValue = {
   setSurface: (element: HTMLElement | null) => boolean;
   /** Frame elements by window id, for focusing. */
   frames: Map<string, HTMLElement>;
+  /**
+   * The trigger that is about to open a window, by window id. Safari does not focus a button
+   * when it is clicked, so `document.activeElement` cannot tell which trigger it was.
+   */
+  openerHints: Map<string, HTMLElement>;
   /** A no-op until the live region exists. */
   announce: (message: string) => void;
+  /** The id of the title bar's help text, which title bars point `aria-describedby` at. */
+  helpId: string;
+  /**
+   * The snap options the root was given, for the keyboard step. Unknown (undefined) when the
+   * store was created outside, since the root then ignores its option props.
+   */
+  snap: Partial<SnapOptions> | undefined;
   /** Unique per manager root, so DOM ids built from window ids do not collide across managers. */
   idPrefix: string;
 };
@@ -41,6 +53,8 @@ export type WindowContextValue = {
   resizable: boolean;
   closeOnEscape: boolean;
   keepMounted: boolean;
+  /** The window's own snap override, for the keyboard step. */
+  snap: Partial<SnapOptions> | false | undefined;
   /** Set by `Window.Title`; the frame uses it as `aria-labelledby`. */
   titleId: string | undefined;
   /** A state setter: a title clears the id only while the id is still its own. */

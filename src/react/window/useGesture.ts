@@ -24,6 +24,22 @@ export type GestureOptions = {
 const INTERACTIVE =
   'button, a[href], input, select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [data-no-drag]';
 
+/**
+ * Whether an event on `target` belongs to a control inside `handle` (a button, a field, a
+ * `data-no-drag` element) rather than to the handle itself. Shared by the press that starts a
+ * drag and the double click that toggles maximize, so both leave the same things alone.
+ */
+export function isOnControl(handle: HTMLElement, target: EventTarget | null): boolean {
+  // `closest` is checked instead of `instanceof Element`: a target in an iframe or popup
+  // document is an element of another realm.
+  const node = target as Partial<Element> | null;
+  if (node === null || typeof node.closest !== "function") return false;
+  const control = node.closest(INTERACTIVE);
+  // A target outside the handle's own DOM reached it through a React portal; any control
+  // on its way up is then the portal content's own.
+  return control !== null && (handle.contains(control) || !handle.contains(target as Node));
+}
+
 /** The inline values the document element had, so that ending a gesture puts exactly those back. */
 function lockSelection(root: HTMLElement): () => void {
   const properties = ["user-select", "-webkit-user-select"];
@@ -65,20 +81,7 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
     if (win === undefined || !win.open || win.stage === "minimized") return;
     if (surface === null) return;
     const element = event.currentTarget;
-    // `closest` is checked instead of `instanceof Element`: a target in an iframe or popup
-    // document is an element of another realm.
-    const target = event.target as Partial<Element>;
-    if (ignoreInteractive && typeof target.closest === "function") {
-      const control = target.closest(INTERACTIVE);
-      // A target outside the handle's own DOM reached it through a React portal; any control
-      // on its way up is then the portal content's own.
-      if (
-        control !== null &&
-        (element.contains(control) || !element.contains(event.target as Node))
-      ) {
-        return;
-      }
-    }
+    if (ignoreInteractive && isOnControl(element, event.target)) return;
     // A session whose end event never arrived (a missed release) must not lock the handle: a
     // new press lands where the pointer is now, so the old drag ends where it stopped.
     active.current?.("commit");

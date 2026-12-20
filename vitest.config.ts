@@ -25,6 +25,8 @@ export default defineConfig({
         },
       },
       {
+        // Listed so that Vite does not optimize it mid-run and reload the page under a test.
+        optimizeDeps: { include: ["axe-core"] },
         test: {
           name: "browser",
           include: ["tests/react/**/*.test.{ts,tsx}"],

@@ -11,6 +11,7 @@ import {
 } from "../../core";
 import { ManagerContext, type ManagerContextValue } from "../context";
 import { DEFAULT_LABELS, type Labels } from "../labels";
+import { Announcer, useAnnouncer } from "./Announcer";
 import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
 
 export type WindowManagerRootProps = {
@@ -20,7 +21,7 @@ export type WindowManagerRootProps = {
   grabArea?: Size;
   snap?: Partial<SnapOptions>;
   cascadeOffset?: number;
-  /** Stored for the keyboard layer; `false` turns window cycling off. */
+  /** The key that moves focus to the next window (Shift reverses); `false` turns it off. */
   cycleKey?: string | false;
   labels?: Partial<Labels>;
   children?: ReactNode;
@@ -59,16 +60,16 @@ function useStableObject<T extends object>(value: T | undefined): T | undefined 
   return value;
 }
 
-const announceNothing = () => undefined;
-
 /**
  * Function labels as stable wrappers that call the latest function the consumer passed, so an
  * inline `moved: (rect) => ...` changes neither the labels object nor the context. The latest
  * overrides are kept here and updated from an effect, and read only when a label is used,
  * never during render.
  */
-function createLabelWrappers() {
-  let latest: Partial<Labels> | undefined;
+function createLabelWrappers(initial: Partial<Labels> | undefined) {
+  // Starts as the first render's labels, so a part that calls a label function while that
+  // render is still happening already gets the consumer's text.
+  let latest = initial;
   const wrappers: Pick<Labels, "snap" | "moved" | "resized"> = {
     snap: (zone) => (latest?.snap ?? DEFAULT_LABELS.snap)(zone),
     moved: (rect) => (latest?.moved ?? DEFAULT_LABELS.moved)(rect),
@@ -146,7 +147,8 @@ export function WindowManagerRoot({
   }, []);
 
   const [frames] = useState(() => new Map<string, HTMLElement>());
-  const [labelWrappers] = useState(createLabelWrappers);
+  const [openerHints] = useState(() => new Map<string, HTMLElement>());
+  const [labelWrappers] = useState(() => createLabelWrappers(labelsProp));
   const { wrappers } = labelWrappers;
   useIsomorphicLayoutEffect(() => {
     labelWrappers.update(labelsProp);
@@ -162,6 +164,9 @@ export function WindowManagerRoot({
   );
 
   const idPrefix = useId();
+  const helpId = `${idPrefix}-help`;
+  const { announce, regionRef } = useAnnouncer();
+  const managerSnap = ownsStore ? snap : undefined;
   const value = useMemo<ManagerContextValue>(
     () => ({
       store,
@@ -170,11 +175,31 @@ export function WindowManagerRoot({
       surface,
       setSurface,
       frames,
-      announce: announceNothing,
+      openerHints,
+      announce,
+      helpId,
+      snap: managerSnap,
       idPrefix,
     }),
-    [store, labels, cycleKey, surface, setSurface, frames, idPrefix],
+    [
+      store,
+      labels,
+      cycleKey,
+      surface,
+      setSurface,
+      frames,
+      openerHints,
+      announce,
+      helpId,
+      managerSnap,
+      idPrefix,
+    ],
   );
 
-  return <ManagerContext.Provider value={value}>{children}</ManagerContext.Provider>;
+  return (
+    <ManagerContext.Provider value={value}>
+      {children}
+      <Announcer regionRef={regionRef} helpId={helpId} help={titleBarHelp} />
+    </ManagerContext.Provider>
+  );
 }

@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useContext } from "react";
+import { forwardRef, useCallback, useContext, type MouseEvent } from "react";
 import type { ManagerState } from "../../core";
 import {
   findWindow,
@@ -24,7 +24,7 @@ export const Trigger = forwardRef<HTMLElement, WindowTriggerProps>(function Trig
   { windowId, action = "open", ...props },
   ref,
 ) {
-  const { store, surface, idPrefix } = useManagerContext("Window.Trigger");
+  const { store, surface, idPrefix, openerHints } = useManagerContext("Window.Trigger");
   const inRoot = useContext(WindowContext);
   const targetId = windowId ?? inRoot?.id;
   if (targetId === undefined) {
@@ -39,9 +39,11 @@ export const Trigger = forwardRef<HTMLElement, WindowTriggerProps>(function Trig
     ),
   );
 
-  const onClick = () => {
+  const onClick = (event: MouseEvent<HTMLElement>) => {
     const isOpen = findWindow(store.getSnapshot(), targetId)?.open === true;
     const next = action === "toggle" ? !isOpen : true;
+    // Focus comes back to this button when the window closes.
+    if (next && !isOpen) openerHints.set(targetId, event.currentTarget);
     if (inRoot?.id === targetId) {
       // Inside its own root the window decides: a controlled one only reports the request.
       inRoot.requestOpen(next);

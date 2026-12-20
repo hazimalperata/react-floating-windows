@@ -1,4 +1,11 @@
-import { forwardRef, useCallback, useRef, type CSSProperties, type Ref } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useRef,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type Ref,
+} from "react";
 import { createPortal } from "react-dom";
 import type { ManagerState, Rect } from "../../core";
 import {
@@ -41,8 +48,8 @@ type BodyProps = {
 };
 
 function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps) {
-  const { store, frames, idPrefix } = useManagerContext("Window.Frame");
-  const { id, titleId } = useWindowContext("Window.Frame");
+  const { store, frames, idPrefix, cycleKey } = useManagerContext("Window.Frame");
+  const { id, titleId, closeOnEscape, requestOpen } = useWindowContext("Window.Frame");
   const element = useRef<HTMLElement | null>(null);
 
   useIsomorphicLayoutEffect(() => {
@@ -60,6 +67,41 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
 
   const activate = () => {
     if (store.getSnapshot().activeId !== id) store.activate(id);
+  };
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    // A key that bubbles out of a window of a nested manager belongs to that manager.
+    const target = event.target as Partial<Element>;
+    if (
+      typeof target.closest === "function" &&
+      target.closest("[data-window]") !== event.currentTarget
+    ) {
+      return;
+    }
+    if (
+      cycleKey !== false &&
+      event.key === cycleKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.metaKey
+    ) {
+      // Focus follows the activation, in the window root. With one window nothing changes,
+      // but the key is still ours: the browser would otherwise use it for its own chrome.
+      if (event.shiftKey) store.activatePrevious();
+      else store.activateNext();
+      event.preventDefault();
+      return;
+    }
+    if (
+      closeOnEscape &&
+      event.key === "Escape" &&
+      !event.defaultPrevented &&
+      // A gesture cancels itself on Escape before this runs; this covers one that has not
+      // swallowed the key yet.
+      store.getSnapshot().gesture === null
+    ) {
+      requestOpen(false);
+    }
   };
 
   // These are the properties a consumer's stylesheet or style prop must not change: a class
@@ -90,6 +132,7 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
       // Focusable by script, so focus can move into the window without joining the tab order.
       tabIndex: -1,
       style: OWN_STYLE,
+      onKeyDown,
       onPointerDownCapture: activate,
       onFocusCapture: activate,
     },

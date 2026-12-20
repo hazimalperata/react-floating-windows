@@ -3,6 +3,7 @@ import type { Length, PositionValue, Rect, Size, SnapOptions, Stage } from "../.
 import { findWindow, useManagerContext, WindowContext, type WindowContextValue } from "../context";
 import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
 import { useStableValue } from "../useStableValue";
+import { useWindowFocus } from "./useWindowFocus";
 
 export type WindowRootProps = {
   /** Unique within one manager. */
@@ -196,9 +197,12 @@ export function WindowRoot({
   }, [store, id]);
 
   const [titleId, setTitleId] = useState<string | undefined>(undefined);
+  const { noteOpener } = useWindowFocus(id);
 
   const requestOpen = useCallback(
     (next: boolean) => {
+      // Before anything changes, while the trigger that was pressed still has focus.
+      if (next && findWindow(store.getSnapshot(), id)?.open !== true) noteOpener();
       const callbacks = latest.current;
       if (callbacks.open === undefined) {
         if (next) store.open(id);
@@ -207,7 +211,7 @@ export function WindowRoot({
         callbacks.onOpenChange?.(next);
       }
     },
-    [store, id],
+    [store, id, noteOpener],
   );
 
   const value = useMemo<WindowContextValue>(
@@ -217,11 +221,12 @@ export function WindowRoot({
       resizable,
       closeOnEscape,
       keepMounted,
+      snap: settings.snap,
       titleId,
       setTitleId,
       requestOpen,
     }),
-    [id, draggable, resizable, closeOnEscape, keepMounted, titleId, requestOpen],
+    [id, draggable, resizable, closeOnEscape, keepMounted, settings.snap, titleId, requestOpen],
   );
 
   return <WindowContext.Provider value={value}>{children}</WindowContext.Provider>;
