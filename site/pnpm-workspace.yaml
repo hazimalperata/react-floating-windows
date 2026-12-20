@@ -1,0 +1,2 @@
+# The site is its own project: it installs the library as a consumer would, from a tarball.
+packages: []
