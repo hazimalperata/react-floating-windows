@@ -43,16 +43,14 @@ export const cycleText = (ctl: Ctl) => (ctl.cycleKey === "off" ? "{false}" : `"$
 
 function hero(ctl: Ctl): CodeFile {
   const lines: CodeLine[] = [
+    l("note", "// Panel: the frame, title bar, buttons and resize handle"),
     l("root", "<WindowManager.Root"),
     l("snap", `  snap=${snapText(ctl)}`),
     l("cycle", `  cycleKey=${cycleText(ctl)}`),
     l("root-end", ">"),
     l("boundary", '  <WindowManager.Boundary className="desk" />'),
     l("preview", '  <WindowManager.SnapPreview className="preview" />'),
-    l("wroot", "  <Window.Root", "notes"),
-    l("id", '    id="notes"'),
-    l("title", '    title="Notes"'),
-    l("open", "    defaultOpen"),
+    l("wroot", '  <Window.Root id="notes" title="Notes" defaultOpen', "notes"),
     l("pos", "    defaultPosition={{ x: LIVE_notes_x, y: LIVE_notes_y }}"),
     l("size", "    defaultSize={{ width: LIVE_notes_w, height: LIVE_notes_h }}"),
     l("min", `    minSize={{ width: ${ctl.minW}, height: ${MIN_H} }}`),
@@ -60,19 +58,23 @@ function hero(ctl: Ctl): CodeFile {
   if (ctl.onTop) lines.push(l("top", "    alwaysOnTop"));
   lines.push(
     l("wroot-end", "  >"),
-    l("frame", '    <Window.Frame className="window">'),
-    l("bar", '      <Window.TitleBar className="titlebar">'),
-    l("wtitle", "        <Window.Title>Notes</Window.Title>"),
-    l("min-btn", "        <Window.Minimize />"),
-    l("max-btn", "        <Window.Maximize />"),
-    l("close-btn", "        <Window.Close />"),
-    l("bar-end", "      </Window.TitleBar>"),
-    l("p", "      <p>Drag me by the title bar.</p>"),
-    l("handle", '      <Window.ResizeHandle direction="bottom-right" />'),
-    l("frame-end", "    </Window.Frame>"),
-    l("wroot-close", "  </Window.Root>"),
-    l("root-close", "</WindowManager.Root>"),
+    l("panel", '    <Panel title="Notes" />'),
+    l("notes-end", "  </Window.Root>"),
   );
+  for (const [id, title] of [
+    ["files", "Files"],
+    ["tasks", "Tasks"],
+  ] as const) {
+    lines.push(
+      l(`${id}-root`, `  <Window.Root id="${id}" title="${title}" defaultOpen`, id),
+      l(`${id}-pos`, `    defaultPosition={{ x: LIVE_${id}_x, y: LIVE_${id}_y }}`),
+      l(`${id}-size`, `    defaultSize={{ width: LIVE_${id}_w, height: LIVE_${id}_h }}`),
+      l(`${id}-gt`, "  >"),
+      l(`${id}-panel`, `    <Panel title="${title}" />`),
+      l(`${id}-end`, "  </Window.Root>"),
+    );
+  }
+  lines.push(l("root-close", "</WindowManager.Root>"));
   return { id: "hero", name: "hero.tsx", lang: "ts", lines };
 }
 

@@ -469,3 +469,37 @@
     min-width: 15ch;
   }
 }
+
+/* ---- polish: the ruler marks only show while a window is being moved or resized ---- */
+.mark {
+  opacity: 0;
+}
+
+.mark.is-live {
+  opacity: 1;
+}
+
+@media (max-height: 800px) {
+  .console-body {
+    height: 96px;
+  }
+}
+
+.cue {
+  top: 14px;
+  bottom: auto;
+}
+
+.cue {
+  top: 36px;
+}
+
+@media (max-width: 959px) {
+  .cue {
+    top: auto;
+    right: 10px;
+    bottom: 8px;
+    left: auto;
+    transform: none;
+  }
+}

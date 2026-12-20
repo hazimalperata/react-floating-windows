@@ -265,3 +265,45 @@
 .install-view .code {
   min-width: 0;
 }
+
+/* ---- polish: whole-line scrolling, soft wrap on wide screens ---- */
+.code {
+  line-height: 22px;
+}
+
+.editor[data-fixed] .code {
+  padding: 0;
+}
+
+@media (min-width: 960px) {
+  .code {
+    min-width: 0;
+  }
+
+  .line {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .editor-scroll {
+    overflow-x: hidden;
+  }
+}
+
+@media (min-width: 960px) and (max-width: 1400px) {
+  .code {
+    font-size: 12.5px;
+  }
+}
+
+@media (min-width: 960px) {
+  .line {
+    padding-right: 30px;
+  }
+}
+
+@media (min-width: 960px) and (max-width: 1500px) {
+  .code {
+    font-size: 12.5px;
+  }
+}

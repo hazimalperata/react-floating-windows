@@ -50,10 +50,7 @@ export const SECTIONS: SectionDef[] = [
     vh: 1.1,
     controls: ["zones", "edges", "grid", "minW", "onTop", "cycleKey"],
     enter: (s) => {
-      s.a?.close("files");
-      s.a?.close("tasks");
-      s.a?.open("notes");
-      s.a?.restore("notes");
+      openAll(s);
     },
     steps: [
       { focus: "pos", caption: "Drag the window. The two numbers in defaultPosition follow it." },

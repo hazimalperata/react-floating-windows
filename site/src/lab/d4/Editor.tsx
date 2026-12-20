@@ -10,10 +10,11 @@ import type { CodeFile, CodeLine, Lang } from "./files";
 
 const LANGS = { ts: typescript, css, json, md: markdown, sh: typescript } as const;
 const LIVE = /^LIVE_([a-z]+)_([xywh])$/;
+const LINE = 22;
 const FALLBACK: Record<string, Record<LiveKey, string>> = {
   notes: { x: "120", y: "64", w: "300", h: "200" },
-  files: { x: "200", y: "120", w: "300", h: "200" },
-  tasks: { x: "380", y: "60", w: "300", h: "200" },
+  files: { x: "440", y: "150", w: "300", h: "220" },
+  tasks: { x: "240", y: "300", w: "300", h: "200" },
 };
 
 /** The text of a file as it would be pasted: live placeholders replaced by the current numbers. */
@@ -74,13 +75,25 @@ type Props = {
   /** A fixed-height editor that scrolls to the focus line by itself (stage layout). */
   fixed: boolean;
   label: string;
+  /** The opening: the whole file types in, and each finished line is reported. */
+  intro?: boolean;
+  onLine?: (key: string) => void;
+  onIntroDone?: () => void;
   children?: ReactNode;
 };
 
-export function Editor({ file, focusKey, animate, fixed, label, children }: Props) {
+export function Editor({ file, focusKey, animate, fixed, label, intro = false, onLine, onIntroDone, children }: Props) {
+  const introRef = useRef(intro);
+  introRef.current = intro;
+  const onLineRef = useRef(onLine);
+  onLineRef.current = onLine;
+  const onDoneRef = useRef(onIntroDone);
+  onDoneRef.current = onIntroDone;
   const [shown, setShown] = useState(file);
   const [leaving, setLeaving] = useState<Set<string> | null>(null);
-  const [typing, setTyping] = useState<Set<string> | null>(null);
+  const [typing, setTyping] = useState<Set<string> | null>(() =>
+    intro ? new Set(file.lines.map((line) => line.key)) : null,
+  );
   const [changed, setChanged] = useState<Set<string>>(() => new Set());
   const view = shown.id === file.id ? file : shown;
   const root = useRef<HTMLDivElement>(null);
@@ -121,7 +134,7 @@ export function Editor({ file, focusKey, animate, fixed, label, children }: Prop
     const nodes = Array.from(root.current.querySelectorAll<HTMLElement>("[data-typing] .code-text"));
     if (nodes.length === 0) return;
     const total = nodes.reduce((sum, node) => sum + (node.textContent?.length ?? 0), 0) || 1;
-    const perChar = Math.min(0.012, 0.5 / total);
+    const perChar = Math.min(0.012, (introRef.current ? 1.05 : 0.5) / total);
     const timeline = gsap.timeline();
     let at = 0;
     for (const node of nodes) {
@@ -134,8 +147,18 @@ export function Editor({ file, focusKey, animate, fixed, label, children }: Prop
         at,
       );
       at += duration;
+      const key = node.closest<HTMLElement>(".line")?.dataset.key;
+      if (key) timeline.call(() => onLineRef.current?.(key), [], at);
+    }
+    timeline.eventCallback("onComplete", () => onDoneRef.current?.());
+    const skip = () => timeline.progress(1);
+    if (introRef.current) {
+      window.addEventListener("pointerdown", skip, { once: true, capture: true });
+      window.addEventListener("keydown", skip, { once: true, capture: true });
     }
     return () => {
+      window.removeEventListener("pointerdown", skip, true);
+      window.removeEventListener("keydown", skip, true);
       timeline.kill();
       gsap.set(nodes, { clearProps: "clipPath" });
     };
@@ -169,15 +192,40 @@ export function Editor({ file, focusKey, animate, fixed, label, children }: Prop
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature, view.id]);
 
-  // The editor scrolls itself to the line being explained; there is no wheel capture.
-  useLayoutEffect(() => {
+  // The editor scrolls itself, a whole line at a time, so no line is ever cut at an edge.
+  const place = useRef<() => void>(() => undefined);
+  place.current = () => {
     const box = scroller.current;
-    if (!box || !fixed) return;
-    const line = focusKey ? box.querySelector<HTMLElement>(`[data-key="${CSS.escape(focusKey)}"]`) : null;
-    const step = line ? line.offsetHeight || 22 : 22;
-    const target = line ? line.offsetTop - box.clientHeight * 0.4 : 0;
-    box.scrollTop = Math.max(0, Math.round(target / step) * step);
-  }, [focusKey, view.id, fixed, fontsReady]);
+    const host = root.current;
+    if (!box || !host) return;
+    if (!fixed) {
+      box.style.height = "";
+      return;
+    }
+    box.style.height = Math.max(LINE, Math.floor((host.clientHeight - 2) / LINE) * LINE) + "px";
+    const lines = Array.from(box.querySelectorAll<HTMLElement>(".line"));
+    if (lines.length === 0) return;
+    const visible = Math.max(1, Math.floor(box.clientHeight / LINE));
+    const at = focusKey ? lines.findIndex((el) => el.dataset.key === focusKey) : 0;
+    const first = Math.min(lines.length - 1, Math.max(0, (at < 0 ? 0 : at) - Math.floor(visible * 0.35)));
+    const max = Math.max(0, box.scrollHeight - box.clientHeight);
+    let top = lines[first]!.offsetTop;
+    if (top > max) {
+      top = 0;
+      for (const el of lines) if (el.offsetTop <= max) top = el.offsetTop;
+    }
+    box.scrollTop = top;
+  };
+  useLayoutEffect(() => {
+    place.current();
+  }, [focusKey, view.id, fixed, fontsReady, signature]);
+  useEffect(() => {
+    const host = root.current;
+    if (!host || !fixed) return;
+    const observer = new ResizeObserver(() => place.current());
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [fixed]);
 
   // The blinking cursor is the one allowed loop: it stops off-screen and in a hidden tab.
   useEffect(() => {

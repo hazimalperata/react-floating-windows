@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { getActiveWindow, onFrame } from "./bus";
+import { gsap } from "gsap";
+import { getActiveWindow, onDraw, onFrame } from "./bus";
 
 /**
  * A thin phosphor line from the line of code that declares the active window to that window's
@@ -47,6 +48,14 @@ export function Connector({ enabled, tick }: { enabled: boolean; tick: unknown }
     };
     schedule();
     const off = onFrame(schedule);
+    const offDraw = onDraw(() => {
+      schedule();
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() =>
+          gsap.fromTo(el, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.4, ease: "power2.out" }),
+        ),
+      );
+    });
     window.addEventListener("scroll", schedule, { passive: true, capture: true });
     window.addEventListener("resize", schedule);
     const mutations = new MutationObserver(schedule);
@@ -55,6 +64,8 @@ export function Connector({ enabled, tick }: { enabled: boolean; tick: unknown }
     void document.fonts.ready.then(schedule);
     return () => {
       off();
+      offDraw();
+      gsap.killTweensOf(el);
       window.removeEventListener("scroll", schedule, true);
       mutations.disconnect();
       window.removeEventListener("resize", schedule);
@@ -69,7 +80,7 @@ export function Connector({ enabled, tick }: { enabled: boolean; tick: unknown }
           <rect width="6" height="6" fill="#B6F36A" />
         </marker>
       </defs>
-      <path ref={path} d="" fill="none" stroke="#B6F36A" strokeWidth="1" markerStart="url(#cap)" markerEnd="url(#cap)" />
+      <path ref={path} d="" pathLength={1} strokeDasharray="1" fill="none" stroke="#B6F36A" strokeWidth="1" markerStart="url(#cap)" markerEnd="url(#cap)" />
     </svg>
   );
 }

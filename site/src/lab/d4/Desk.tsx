@@ -29,13 +29,13 @@ type Geometry = { x: number; y: number; width: number; height: number };
 
 const DESKTOP: Record<string, Geometry> = {
   notes: { x: 120, y: 64, width: 300, height: 200 },
-  files: { x: 300, y: 170, width: 300, height: 210 },
-  tasks: { x: 470, y: 70, width: 290, height: 200 },
+  files: { x: 440, y: 150, width: 300, height: 220 },
+  tasks: { x: 240, y: 300, width: 300, height: 200 },
 };
 const PHONE: Record<string, Geometry> = {
-  notes: { x: 20, y: 18, width: 230, height: 160 },
-  files: { x: 70, y: 96, width: 230, height: 160 },
-  tasks: { x: 110, y: 40, width: 220, height: 150 },
+  notes: { x: 14, y: 12, width: 200, height: 130 },
+  files: { x: 140, y: 70, width: 200, height: 130 },
+  tasks: { x: 40, y: 170, width: 220, height: 130 },
 };
 
 export const geometryOf = (id: string, compact: boolean): Geometry =>
@@ -270,7 +270,8 @@ export function DeskA({
   skin,
   showTaskbar,
   onStore,
-}: DeskProps & { skin: SkinId | null; showTaskbar: boolean }) {
+  introPending,
+}: DeskProps & { skin: SkinId | null; showTaskbar: boolean; introPending: boolean }) {
   const skinned = skin !== null;
   return (
     <WindowManager.Root
@@ -293,13 +294,13 @@ export function DeskA({
         <Tray />
         {showTaskbar ? <Taskbar /> : null}
       </div>
-      <Win tag="a" id="notes" title="Notes" compact={compact} open skinned={skinned} eight={eight} minW={ctl.minW} onTop={ctl.onTop}>
+      <Win tag="a" id="notes" title="Notes" compact={compact} open={!introPending} skinned={skinned} eight={eight} minW={ctl.minW} onTop={ctl.onTop}>
         <Contents id="notes" />
       </Win>
-      <Win tag="a" id="files" title="Files" compact={compact} open={false} skinned={skinned} eight={eight}>
+      <Win tag="a" id="files" title="Files" compact={compact} open={!introPending} skinned={skinned} eight={eight}>
         <Contents id="files" />
       </Win>
-      <Win tag="a" id="tasks" title="Tasks" compact={compact} open={false} skinned={skinned} eight={eight}>
+      <Win tag="a" id="tasks" title="Tasks" compact={compact} open={!introPending} skinned={skinned} eight={eight}>
         <Contents id="tasks" />
       </Win>
     </WindowManager.Root>

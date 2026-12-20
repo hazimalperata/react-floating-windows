@@ -50,6 +50,18 @@ export function bindRuler(x: HTMLElement | null, y: HTMLElement | null) {
   ruler.y = y;
 }
 
+const drawListeners = new Set<() => void>();
+export function onDraw(listener: () => void) {
+  drawListeners.add(listener);
+  return () => {
+    drawListeners.delete(listener);
+  };
+}
+/** Asks the connecting line to draw itself in (the opening uses it). */
+export function requestDraw() {
+  for (const listener of drawListeners) listener();
+}
+
 function moveRuler(rect: Rect) {
   // One pixel wide marks, stretched with a transform: nothing here changes layout.
   ruler.x?.style.setProperty("transform", `translate3d(${rect.x}px, 0, 0) scaleX(${rect.width})`);
@@ -87,6 +99,8 @@ export function setChanging(id: string, on: boolean) {
   const pending = settleTimers.get(id);
   if (pending !== undefined) window.clearTimeout(pending);
   const apply = (value: boolean) => {
+    ruler.x?.classList.toggle("is-live", value);
+    ruler.y?.classList.toggle("is-live", value);
     if (value) changing.add(id);
     else changing.delete(id);
     for (const key of KEYS) {

@@ -10,8 +10,8 @@ import "./css/desk.css";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Layout, WindowManagerStore } from "react-floating-windows";
 import { NAME } from "../facts";
-import { useMotionEnabled } from "../useMotionEnabled";
-import { log } from "./bus";
+import { motionEnabled, useMotionEnabled } from "../useMotionEnabled";
+import { log, requestDraw } from "./bus";
 import { Connector } from "./Connector";
 import { Console } from "./Console";
 import { runCore } from "./core";
@@ -68,11 +68,37 @@ export function Shell() {
   const [coreOutput, setCoreOutput] = useState(() => runCore().last);
   const [consoleOpen, setConsoleOpen] = useState(() => !window.matchMedia("(max-width: 599px)").matches);
   const [cue, setCue] = useState(true);
+  // The opening runs once, on a wide screen with motion on; any press or key skips it.
+  const [intro, setIntro] = useState(
+    () => motionEnabled() && window.matchMedia("(min-width: 960px)").matches,
+  );
+  const introRef = useRef(intro);
+  introRef.current = intro;
 
   const stores = useRef<Stores>({});
   const onStore = useCallback((tag: DeskTag, store: WindowManagerStore) => {
     stores.current[tag] = store;
     if (tag === "b") setLayout((current) => current ?? store.getLayout());
+  }, []);
+
+  const finishIntro = useCallback(() => {
+    if (!introRef.current) return;
+    introRef.current = false;
+    setIntro(false);
+    const a = stores.current.a;
+    for (const id of ["notes", "files", "tasks"]) a?.open(id);
+    a?.activate("notes");
+    setOverride({ section: "hero", key: "pos" });
+    requestDraw();
+  }, []);
+
+  const onIntroLine = useCallback((key: string) => {
+    const id = key === "notes-end" ? "notes" : key === "files-end" ? "files" : key === "tasks-end" ? "tasks" : null;
+    if (id) {
+      stores.current.a?.open(id);
+      requestDraw();
+    }
+    setOverride({ section: "hero", key });
   }, []);
 
   useEffect(() => {
@@ -119,7 +145,7 @@ export function Shell() {
     setStep(0);
     setOverride(null);
     ran.current = `${active}:0`;
-    def.enter?.(stores.current);
+    if (!introRef.current) def.enter?.(stores.current);
   }, [active, def]);
 
   // Within a pinned section the scroll position picks the step being explained.
@@ -188,6 +214,9 @@ export function Shell() {
       onSub: (sub) => setSubs((current) => ({ ...current, [section.id]: sub })),
       onFocus: (key) => setOverride({ section: section.id, key }),
       onRunCore,
+      intro: intro && stage,
+      onIntroLine,
+      onIntroDone: finishIntro,
     };
   };
 
@@ -208,12 +237,13 @@ export function Shell() {
           eight={eight}
           visible={!layoutVisible}
           skin={skin}
+          introPending={intro}
           showTaskbar={active === "taskbar"}
           onStore={onStore}
         />
         <DeskB ctl={ctl} compact={compact} eight visible={layoutVisible} onStore={onStore} onLayout={setLayout} />
-        <p className="cue" data-show={cue && active === "hero" ? "" : undefined} aria-hidden="true">
-          <span className="cue-arrow">&#8598;</span> Drag a window by its title bar
+        <p className="cue" data-show={cue && !intro && active === "hero" ? "" : undefined} aria-hidden="true">
+          <span className="cue-arrow">&#8598;</span> Drag it
         </p>
       </div>
       <Console open={consoleOpen} onToggle={() => setConsoleOpen((value) => !value)} />

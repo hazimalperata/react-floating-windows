@@ -20,6 +20,9 @@ export type PanelState = {
   onSub: (sub: string) => void;
   onFocus: (key: string) => void;
   onRunCore: () => void;
+  intro: boolean;
+  onIntroLine: (key: string) => void;
+  onIntroDone: () => void;
 };
 
 const SUBTABS: Partial<Record<SectionDef["id"], { id: string; name: string }[]>> = {
@@ -138,8 +141,6 @@ export function SectionPanel({ def, state }: { def: SectionDef; state: PanelStat
         </div>
       ) : null}
 
-      {def.controls.length > 0 ? <Controls show={def.controls} ctl={state.ctl} onChange={state.onCtl} /> : null}
-
       {def.id === "layout" ? (
         <div className="runs">
           <button type="button" className="run" onClick={() => window.location.reload()}>
@@ -183,9 +184,14 @@ export function SectionPanel({ def, state }: { def: SectionDef; state: PanelStat
             animate={state.animate}
             fixed={stage}
             label={`${file.name}, read-only`}
+            intro={def.id === "hero" && state.intro}
+            onLine={state.onIntroLine}
+            onIntroDone={state.onIntroDone}
           />
         </>
       ) : null}
+
+      {def.controls.length > 0 ? <Controls show={def.controls} ctl={state.ctl} onChange={state.onCtl} /> : null}
     </section>
   );
 }
