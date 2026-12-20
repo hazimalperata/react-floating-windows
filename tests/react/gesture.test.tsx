@@ -902,6 +902,153 @@ describe("moving", () => {
   });
 });
 
+describe("linked resizing of snapped halves", () => {
+  const frameById = (id: string) => {
+    const node = document.querySelector<HTMLElement>(`[data-window="${id}"]`);
+    if (node === null) throw new Error(`no frame ${id}`);
+    return node;
+  };
+  const variable = (id: string, name: string) => frameById(id).style.getPropertyValue(name);
+
+  /** `a` (with handles) and a plain `b`, snapped to the left and right halves. */
+  async function snappedPair(wrap: (pair: ReactNode) => ReactNode = (pair) => pair, strict = true) {
+    const scene = await renderDesktop(
+      wrap(
+        <>
+          <Desk />
+          <Window.Root
+            id="b"
+            defaultOpen
+            defaultPosition={{ x: 450, y: 50 }}
+            defaultSize={{ width: 200, height: 200 }}
+          >
+            <Window.Frame aria-label="b" />
+          </Window.Root>
+        </>,
+      ),
+      { strict },
+    );
+    scene.store.snap("a", "left");
+    scene.store.snap("b", "right");
+    await vi.waitFor(() => {
+      expect(variable("a", "--window-width")).toBe("400px");
+      expect(variable("b", "--window-x")).toBe("400px");
+    });
+    return scene;
+  }
+
+  test("dragging the line between two snapped halves resizes both", async () => {
+    const { store } = await snappedPair();
+    const start = centre(handle("right"));
+    const p = pointer(handle("right"));
+    p.down(start);
+    p.move({ x: start.x + 40, y: start.y });
+    await flushFrame();
+    p.move({ x: start.x + 80, y: start.y });
+    await flushFrame();
+    expect(variable("a", "--window-width")).toBe("480px");
+    expect(variable("b", "--window-x")).toBe("480px");
+    expect(variable("b", "--window-width")).toBe("320px");
+    p.up();
+    await vi.waitFor(() => expect(store.getSnapshot().gesture).toBeNull());
+    const { windows, zoneSplit } = store.getSnapshot();
+    expect(windows.a).toMatchObject({
+      rect: { x: 0, y: 0, width: 480, height: 600 },
+      stage: "snapped",
+      zone: "left",
+    });
+    expect(windows.b).toMatchObject({
+      rect: { x: 480, y: 0, width: 320, height: 600 },
+      stage: "snapped",
+      zone: "right",
+    });
+    expect(zoneSplit.x).toBeCloseTo(0.6, 10);
+    expect(variable("a", "--window-width")).toBe("480px");
+    expect(variable("b", "--window-x")).toBe("480px");
+  });
+
+  test("a linked resize commits nothing between its first and last frame, and does after the release", async () => {
+    const commits = { count: 0 };
+    await snappedPair(
+      (pair) => (
+        <Profiler
+          id="pair"
+          onRender={() => {
+            commits.count += 1;
+          }}
+        >
+          {pair}
+        </Profiler>
+      ),
+      false,
+    );
+    const start = centre(handle("right"));
+    const p = pointer(handle("right"));
+    p.down(start);
+    p.move({ x: start.x + 40, y: start.y });
+    await vi.waitFor(() => expect(frameById("a").hasAttribute("data-resizing")).toBe(true));
+    await flushFrame();
+    const during = commits.count;
+    const neighbourAt = variable("b", "--window-x");
+    for (let i = 1; i <= 8; i++) {
+      p.move({ x: start.x + 40 + i * 5, y: start.y });
+      await flushFrame();
+    }
+    // The neighbour moved, through its live rectangle, and nothing rendered for it.
+    expect(variable("b", "--window-x")).not.toBe(neighbourAt);
+    expect(variable("b", "--window-x")).toBe("480px");
+    expect(commits.count).toBe(during);
+    p.up();
+    await vi.waitFor(() => expect(frameById("a").hasAttribute("data-resizing")).toBe(false));
+    expect(commits.count).toBeGreaterThan(during);
+  });
+
+  test("Escape during the linked resize puts both halves and the line back", async () => {
+    const { store } = await snappedPair();
+    const start = centre(handle("right"));
+    const p = pointer(handle("right"));
+    p.down(start);
+    p.move({ x: start.x + 80, y: start.y });
+    await flushFrame();
+    expect(variable("b", "--window-x")).toBe("480px");
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    frameById("a").dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(store.getSnapshot().gesture).toBeNull();
+    expect(variable("a", "--window-width")).toBe("400px");
+    expect(variable("b", "--window-x")).toBe("400px");
+    expect(variable("b", "--window-width")).toBe("400px");
+    expect(store.getSnapshot().windows.a?.rect).toEqual({ x: 0, y: 0, width: 400, height: 600 });
+    expect(store.getSnapshot().windows.b?.rect).toEqual({ x: 400, y: 0, width: 400, height: 600 });
+    expect(store.getSnapshot().zoneSplit.x).toBe(0.5);
+    // The rest of the dead gesture does nothing.
+    p.move({ x: start.x + 120, y: start.y });
+    await flushFrame();
+    p.up();
+    expect(variable("a", "--window-width")).toBe("400px");
+    expect(store.getSnapshot().zoneSplit.x).toBe(0.5);
+  });
+
+  test("a lone snapped half moves the line and stays snapped with the defaults", async () => {
+    const { store } = await renderDesktop(<Desk />);
+    store.snap("a", "left");
+    await vi.waitFor(() =>
+      expect(frameOf().style.getPropertyValue("--window-width")).toBe("400px"),
+    );
+    const start = centre(handle("right"));
+    const p = pointer(handle("right"));
+    p.down(start);
+    p.move({ x: start.x + 40, y: start.y });
+    await flushFrame();
+    expect(frameOf().style.getPropertyValue("--window-width")).toBe("440px");
+    p.up();
+    await vi.waitFor(() => expect(store.getSnapshot().gesture).toBeNull());
+    expect(store.getSnapshot().windows.a).toMatchObject({ stage: "snapped", zone: "left" });
+    expect(frameOf().style.getPropertyValue("--window-width")).toBe("440px");
+    expect(store.getSnapshot().zoneSplit.x).toBeCloseTo(0.55, 10);
+  });
+});
+
 describe("a native drag does not take the pointer away", () => {
   const IMAGE = `data:image/svg+xml,${encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="teal"/></svg>',

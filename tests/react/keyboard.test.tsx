@@ -178,6 +178,51 @@ describe("title bar keys", () => {
     expect(rectOf(store)).toEqual({ x: 100, y: 100, width: 300, height: 200 });
   });
 
+  describe("on snapped halves", () => {
+    async function snappedPair() {
+      const scene = await renderDesktop(
+        <>
+          <Desk id="a" />
+          <Desk id="b" x={450} y={50} />
+        </>,
+      );
+      scene.store.snap("a", "left");
+      scene.store.snap("b", "right");
+      await vi.waitFor(() => {
+        expect(frameOf("a").style.getPropertyValue("--window-width")).toBe("400px");
+        expect(frameOf("b").style.getPropertyValue("--window-x")).toBe("400px");
+      });
+      return scene;
+    }
+
+    test("Shift+ArrowRight moves the line between them by one step and announces the new size", async () => {
+      const { store } = await snappedPair();
+      bar("a").focus();
+      await userEvent.keyboard("{Shift>}{ArrowRight}{/Shift}");
+      expect(store.getSnapshot().windows.a).toMatchObject({
+        rect: { x: 0, y: 0, width: 416, height: 600 },
+        stage: "snapped",
+        zone: "left",
+      });
+      expect(store.getSnapshot().windows.b).toMatchObject({
+        rect: { x: 416, y: 0, width: 384, height: 600 },
+        stage: "snapped",
+        zone: "right",
+      });
+      expect(frameOf("b").style.getPropertyValue("--window-x")).toBe("416px");
+      await expect.poll(announced, { timeout: 3000 }).toBe("Resized to 416 by 600");
+    });
+
+    test("Shift+ArrowDown on a half frees it", async () => {
+      const { store } = await snappedPair();
+      bar("a").focus();
+      await userEvent.keyboard("{Shift>}{ArrowDown}{/Shift}");
+      expect(store.getSnapshot().windows.a).toMatchObject({ stage: "normal", zone: null });
+      // The neighbour keeps its half.
+      expect(store.getSnapshot().windows.b).toMatchObject({ stage: "snapped", zone: "right" });
+    });
+  });
+
   test("Enter on the title bar maximizes, and again restores", async () => {
     const { store } = await renderDesktop(<Desk />);
     bar().focus();
