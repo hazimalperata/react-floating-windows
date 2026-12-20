@@ -68,9 +68,12 @@ export type WindowManagerRootProps = {
    * Storage that fails is ignored. Entries of windows that never mount again stay saved: call
    * `forget(id)` on the store (`useWindowManager()`) to drop one.
    *
-   * A new `key` or `storage` while mounted (a workspace switch, a user who logs in) moves to that
-   * entry: the old one is brought up to date first, then the new one is read and applied, or
+   * A new `key` while mounted (a workspace switch, a user who logs in) moves to that entry: the
+   * old one is brought up to date first, then the new one is read and applied, or
    * `defaultLayout` when it holds nothing. A controlled `layout` still wins over what it holds.
+   * A new `storage` object with the same `key` is used for the next write and not read, so an
+   * inline object is harmless. Turning `persist` off keeps the arrangement on screen; the old
+   * entry gets its last write.
    */
   persist?: PersistOptions;
   /**

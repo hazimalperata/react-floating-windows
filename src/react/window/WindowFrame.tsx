@@ -31,6 +31,9 @@ export type WindowFrameProps = Omit<PartProps<WindowPartState>, "id"> & {
 
 const OWN_STYLE: CSSProperties = { boxSizing: "border-box", pointerEvents: "auto" };
 
+/** The `Window.Root` each registered frame belongs to (`WindowContextValue.root`). */
+const frameRoots = new WeakMap<HTMLElement, object>();
+
 /** Written from the rectangle listener, not by React: a gesture must not re-render anything. */
 function writeRect(node: HTMLElement, rect: Rect): void {
   node.style.setProperty("--window-x", `${rect.x}px`);
@@ -51,7 +54,7 @@ type BodyProps = {
 
 function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps) {
   const { store, frames, idPrefix, cycleKey, activations } = useManagerContext("Window.Frame");
-  const { id, titleId, title, closeOnEscape, requestOpen } = useWindowContext("Window.Frame");
+  const { id, titleId, title, closeOnEscape, requestOpen, root } = useWindowContext("Window.Frame");
   const element = useRef<HTMLElement | null>(null);
 
   // A dialog needs a name. A title part gives it one in a layout effect of its own, so the
@@ -80,10 +83,12 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
     if (rect !== undefined) writeRect(node, rect);
     const unsubscribe = store.subscribeRect(id, (next) => writeRect(node, next));
     // The first frame of a window stays its frame: a second one (a mistake) must not take the
-    // place focus goes to.
+    // place focus goes to. A frame of another root with the same id is that root's to report.
     const existing = frames.get(id);
-    if (existing === undefined) frames.set(id, node);
-    else if (existing !== node) {
+    if (existing === undefined) {
+      frames.set(id, node);
+      frameRoots.set(node, root);
+    } else if (existing !== node && frameRoots.get(existing) === root) {
       warnOnce(
         store,
         `frames:${id}`,
@@ -94,7 +99,7 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
       unsubscribe();
       if (frames.get(id) === node) frames.delete(id);
     };
-  }, [store, frames, id]);
+  }, [store, frames, id, root]);
 
   const activate = () => {
     if (store.getSnapshot().activeId !== id) store.activate(id);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { getWindow, type WindowManagerState } from "../../core";
-import { hintOpener, useManagerContext, type ActivationCause } from "../context";
+import { hintOpener, noteActivation, useManagerContext, type ActivationCause } from "../context";
 import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
 import { useStoreSelector } from "../useStoreSelector";
 
@@ -32,12 +32,17 @@ type Leaving = { kind: "close" | "minimize"; hadFocus: boolean };
  *
  * Into the window ("enter"), when it becomes active:
  * - not after a pointer press inside it: the browser puts focus where the press landed;
+ * - not when it became active only because the active window closed or was minimized ("an
+ *   inherited activation") while focus was somewhere else on the page: focus stays there. It
+ *   does enter when the window that left held focus, or focus was on nothing;
  * - not when focus is already inside it;
  * - not for a window that was there when the manager mounted (the page's own windows); one that
  *   registers later, open and active (rendered open by a button, say), takes focus;
  * - not when `initialFocus` is false, unless the cycle key asked for this window;
  * - to the `initialFocus` element when there is one in the document, else to the frame.
- * A drag or resize that ends on the active window, with focus elsewhere, enters it the same way.
+ * A drag or resize that ends on the active window, with focus elsewhere, moves focus to its frame
+ * (not to the `initialFocus` element: a text field there would open an on-screen keyboard), and
+ * not at all when `initialFocus` is false.
  *
  * Out of the window ("leave"), when it stops being shown, after the windows' own focus moves of
  * that render (so a window that becomes active has taken focus by then), unless `finalFocus` is
@@ -118,14 +123,18 @@ export function useWindowFocus(
     if (focused !== null) hintOpener(openerHints, id, focused);
   }, [openerHints, id, focusedElsewhere]);
 
-  /** Moves focus into the window, by the enter rule; `cause` is why it became active. */
+  /**
+   * Moves focus into the window, by the enter rule; `cause` is why it became active, and
+   * `"gesture"` a drag or resize that ended on it.
+   */
   const enter = useCallback(
-    (cause: ActivationCause | undefined) => {
+    (cause: ActivationCause | "gesture" | undefined) => {
       const frame = frames.get(id);
       if (frame === undefined || frame.contains(frame.ownerDocument.activeElement)) return;
       const { initialFocus } = focusProps.current;
       if (initialFocus === false && cause !== "cycle") return;
-      (resolve(initialFocus) ?? frame).focus({ preventScroll: true });
+      const target = cause === "gesture" ? null : resolve(initialFocus);
+      (target ?? frame).focus({ preventScroll: true });
     },
     [frames, id, focusProps],
   );
@@ -136,8 +145,14 @@ export function useWindowFocus(
   useEffect(() => {
     if (!owner.current) return;
     const read = () => {
-      const win = getWindow(store.getSnapshot(), id);
-      return { open: win?.open === true, shown: win?.open === true && win.stage !== "minimized" };
+      const state = store.getSnapshot();
+      const win = getWindow(state, id);
+      return {
+        open: win?.open === true,
+        shown: win?.open === true && win.stage !== "minimized",
+        active: state.activeId === id,
+        activeId: state.activeId,
+      };
     };
     let was = read();
     // A window that arrived open has no closed-to-open change to see: its opener is what has
@@ -150,10 +165,17 @@ export function useWindowFocus(
       if (now.open && !was.open) opener.current = takeOpener();
       if (was.shown && !now.shown) {
         const frame = frames.get(id);
-        leaving.current = {
-          kind: now.open ? "minimize" : "close",
-          hadFocus: frame?.contains(frame.ownerDocument.activeElement) === true,
-        };
+        const doc = frame?.ownerDocument ?? surface?.ownerDocument;
+        const focused = doc?.activeElement ?? null;
+        const hadFocus = focused !== null && frame?.contains(focused) === true;
+        leaving.current = { kind: now.open ? "minimize" : "close", hadFocus };
+        // The window that takes over did not ask to be active: it inherits focus only from this
+        // window, or when focus is on nothing. Focus anywhere else stays where it is.
+        const nowhere =
+          focused === null || focused === doc?.body || focused === doc?.documentElement;
+        if (was.active && now.activeId !== null && now.activeId !== id && !hadFocus && !nowhere) {
+          noteActivation(activations, now.activeId, "inherit");
+        }
       } else if (was.open && !now.open) {
         // Closed while minimized: focus left the window when it was minimized.
         opener.current = null;
@@ -163,7 +185,7 @@ export function useWindowFocus(
       }
       was = now;
     });
-  }, [store, id, frames, takeOpener, owner]);
+  }, [store, id, frames, surface, activations, takeOpener, owner]);
 
   // `undefined` until the window is registered, which is how the first sight of a window is told
   // apart from a change: the registration comes after the first commit. A StrictMode re-run of
@@ -212,14 +234,14 @@ export function useWindowFocus(
     // First sight: only a window that arrived after the manager mounted takes focus.
     if (was === undefined && arrival.current !== "later") return;
     const cause = activations.get(id);
-    if (cause === "press") return;
+    if (cause === "press" || cause === "inherit") return;
     enter(cause);
   }, [registered, active, activations, id, enter, owner]);
 
   const focusAfterGesture = useCallback(() => {
     const snapshot = store.getSnapshot();
     if (snapshot.activeId !== id || getWindow(snapshot, id)?.open !== true) return;
-    enter(undefined);
+    enter("gesture");
   }, [store, id, enter]);
 
   return { requestOpener, focusAfterGesture };

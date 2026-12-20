@@ -224,6 +224,40 @@ describe("moving", () => {
     }
   });
 
+  test("a handle that itself is a control (a title bar with role=button, a handle rendered as a button) still drags", async () => {
+    const { boundary, store } = await renderDesktop(
+      <Window.Root
+        id="a"
+        defaultOpen
+        defaultPosition={{ x: 100, y: 100 }}
+        defaultSize={{ width: 300, height: 200 }}
+      >
+        <Window.Frame>
+          <Window.TitleBar role="button" data-testid="bar" style={{ height: 30 }}>
+            <span data-testid="bar-text">Notes</span>
+          </Window.TitleBar>
+          <Window.DragHandle
+            data-testid="grip"
+            style={{ height: 30, width: 100 }}
+            render={<button type="button" />}
+          />
+        </Window.Frame>
+      </Window.Root>,
+    );
+    for (const testId of ["bar", "bar-text", "grip"]) {
+      const target = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!;
+      const before = boxIn(boundary());
+      const p = pointer(target, boundary());
+      const at = centre(target);
+      p.down(at);
+      p.move({ x: at.x + 40, y: at.y + 30 });
+      await flushFrame();
+      p.up();
+      await vi.waitFor(() => expect(store.getSnapshot().gesture, testId).toBeNull());
+      expect(boxIn(boundary()), testId).toMatchObject({ x: before.x + 40, y: before.y + 30 });
+    }
+  });
+
   test("an element marked data-no-drag inside the handle starts nothing", async () => {
     const { boundary, store } = await renderDesktop(
       <Window.Root
@@ -710,7 +744,7 @@ describe("moving", () => {
     expect(boxIn(boundary())).toMatchObject({ x: 120, y: 130 });
   });
 
-  test("a handle rendered as a button starts nothing, and neither does an svg inside a button in it", async () => {
+  test("an svg inside a button in the title bar starts nothing", async () => {
     const { boundary, store } = await renderDesktop(
       <Window.Root
         id="a"
@@ -719,12 +753,7 @@ describe("moving", () => {
         defaultSize={{ width: 300, height: 200 }}
       >
         <Window.Frame>
-          <Window.DragHandle
-            data-testid="bar"
-            style={{ height: 30 }}
-            render={<button type="button" />}
-          />
-          <Window.TitleBar data-testid="bar2" style={{ height: 30, marginTop: 40 }}>
+          <Window.TitleBar data-testid="bar2" style={{ height: 30 }}>
             <button type="button">
               <svg width="20" height="20" data-testid="svg">
                 <path d="M0 0L20 20" stroke="black" />
@@ -734,7 +763,7 @@ describe("moving", () => {
         </Window.Frame>
       </Window.Root>,
     );
-    const tries: Element[] = [bar(), document.querySelector('[data-testid="svg"] path') ?? bar()];
+    const tries: Element[] = [document.querySelector('[data-testid="svg"] path')!];
     for (const target of tries) {
       const at = centre(target);
       const p = pointer(target, boundary());
@@ -944,6 +973,42 @@ describe("a native drag does not take the pointer away", () => {
     expect(dragStart(document.querySelector('[data-testid="grip"]') ?? bar())).toBe(true);
     expect(onHandle).toHaveBeenCalledTimes(1);
     expect(dragStart(handle("right"))).toBe(true);
+  });
+
+  test("dragstart on what the title bar does not drag from (data-no-drag, a link, a field) is left to the browser", async () => {
+    await renderDesktop(
+      <Window.Root
+        id="a"
+        defaultOpen
+        defaultPosition={{ x: 100, y: 100 }}
+        defaultSize={{ width: 400, height: 200 }}
+      >
+        <Window.Frame>
+          <Window.TitleBar data-testid="bar" style={{ height: 30, display: "flex", gap: 4 }}>
+            {/* A tab of a strip reordered with native drag and drop. */}
+            <span data-no-drag draggable="true" data-testid="tab">
+              <span data-testid="tab-text">Tab</span>
+            </span>
+            <a href="#notes" data-testid="link">
+              Notes
+            </a>
+            <input data-testid="field" aria-label="Field" defaultValue="text" />
+            <img data-testid="picture" alt="" src={IMAGE} width={16} height={16} />
+          </Window.TitleBar>
+        </Window.Frame>
+      </Window.Root>,
+    );
+    const dragStart = (testId: string) => {
+      const event = new DragEvent("dragstart", { bubbles: true, cancelable: true });
+      document.querySelector(`[data-testid="${testId}"]`)?.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(dragStart("tab")).toBe(false);
+    expect(dragStart("tab-text")).toBe(false);
+    expect(dragStart("link")).toBe(false);
+    expect(dragStart("field")).toBe(false);
+    expect(dragStart("picture")).toBe(true);
+    expect(dragStart("bar")).toBe(true);
   });
 });
 

@@ -3,7 +3,7 @@ import type { ResizeDirection } from "../../core";
 import { useWindowContext, useWindowPartState, type WindowPartState } from "../context";
 import { useRenderElement, type PartProps } from "../render";
 import { stateAttributes } from "./attributes";
-import { preventNativeDrag, useGesture } from "./useGesture";
+import { useGesture } from "./useGesture";
 
 export type WindowResizeHandleProps = PartProps<WindowPartState> & {
   /** The edge or corner it sits on and resizes from. */
@@ -60,7 +60,7 @@ type BodyProps = {
 };
 
 function HandleBody({ props, direction, forwardedRef, state }: BodyProps) {
-  const { onPointerDown } = useGesture({
+  const { onPointerDown, onDragStart } = useGesture({
     kind: { resize: direction },
     enabled: true,
     threshold: 0,
@@ -71,7 +71,7 @@ function HandleBody({ props, direction, forwardedRef, state }: BodyProps) {
     props: {
       "aria-hidden": "true",
       onPointerDown,
-      onDragStart: preventNativeDrag,
+      onDragStart,
       style: { cursor: CURSORS[direction] },
     },
     dataAttributes: { ...stateAttributes(state), "data-direction": direction },

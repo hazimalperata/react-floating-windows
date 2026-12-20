@@ -58,8 +58,10 @@ export function hintOpener(hints: Map<string, HTMLElement>, id: string, element:
 /**
  * `"press"`: a pointer press inside the window; the browser puts focus where it landed.
  * `"cycle"`: the cycle key; focus goes into the window even when `initialFocus` is false.
+ * `"inherit"`: nothing asked for the window; it became active only because the active window
+ * closed or was minimized while focus was somewhere else on the page, which keeps it.
  */
-export type ActivationCause = "press" | "cycle";
+export type ActivationCause = "press" | "cycle" | "inherit";
 
 /** Records why a window is being activated. The note lasts for the rest of the current task. */
 export function noteActivation(
@@ -102,6 +104,12 @@ export type WindowContextValue = {
   requestOpen: (open: boolean) => void;
   /** Called by a handle when its drag or resize ends: a touch gesture moves no focus by itself. */
   focusAfterGesture: () => void;
+  /**
+   * The same object for the life of one `Window.Root`, and a different one for each. A frame
+   * that finds its id taken uses it to tell a second frame of its own root (a mistake it warns
+   * about) from the frame of another root with the same id (which that root reports).
+   */
+  root: object;
 };
 
 export const WindowContext = createContext<WindowContextValue | null>(null);

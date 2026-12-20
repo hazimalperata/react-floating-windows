@@ -357,13 +357,13 @@ describe("persist", () => {
 
 describe("a changed persist key or storage", () => {
   type Persist = NonNullable<React.ComponentProps<typeof WindowManager.Root>["persist"]>;
-  let switchTo: (persist: Persist) => void = () => undefined;
+  let switchTo: (persist: Persist | undefined) => void = () => undefined;
   /** An owned root whose `persist` the test changes, in the task it chooses (`flushSync`). */
   function Switchable({
     initial,
     ...root
   }: { initial: Persist } & Omit<React.ComponentProps<typeof Owned>, "persist">) {
-    const [persist, setPersist] = useState(initial);
+    const [persist, setPersist] = useState<Persist | undefined>(initial);
     useLayoutEffect(() => {
       switchTo = setPersist;
     }, []);
@@ -436,29 +436,78 @@ describe("a changed persist key or storage", () => {
     expect(saved("one")?.windows.a?.rect).toMatchObject({ x: 116 });
   });
 
-  test("a changed storage object is read and written the same way", async () => {
-    const mapStorage = (entries: [string, string][]) => {
-      const data = new Map(entries);
-      return {
-        data,
-        getItem: (key: string) => data.get(key) ?? null,
-        setItem: (key: string, value: string) => void data.set(key, value),
-      };
+  const mapStorage = (entries: [string, string][]) => {
+    const data = new Map(entries);
+    return {
+      data,
+      getItem: vi.fn((key: string) => data.get(key) ?? null),
+      setItem: vi.fn((key: string, value: string) => void data.set(key, value)),
     };
-    const rectIn = (storage: ReturnType<typeof mapStorage>) =>
-      (JSON.parse(storage.data.get(KEY) ?? "null") as Layout | null)?.windows.a?.rect;
+  };
+  const rectIn = (storage: ReturnType<typeof mapStorage>) =>
+    (JSON.parse(storage.data.get(KEY) ?? "null") as Layout | null)?.windows.a?.rect;
+
+  test("a new storage object with the same key is written to from then on, and not read", async () => {
     const first = mapStorage([]);
     const second = mapStorage([[KEY, at400()]]);
     await renderApp(<Switchable initial={{ key: KEY, storage: first }} />);
     await vi.waitFor(() => expect(x()).toBe("100px"));
     nudge();
     flushSync(() => switchTo({ key: KEY, storage: second }));
+    // The old storage gets the arrangement of the switch; the new one is not read.
     expect(rectIn(first)).toMatchObject({ x: 116, y: 100 });
-    await vi.waitFor(() => expect(x()).toBe("400px"));
+    await settle();
+    expect(x()).toBe("116px");
+    expect(second.getItem).not.toHaveBeenCalled();
     nudge();
-    await vi.waitFor(() => expect(rectIn(second)).toMatchObject({ x: 416, y: 300 }));
+    await vi.waitFor(() => expect(rectIn(second)).toMatchObject({ x: 132, y: 100 }));
     expect(rectIn(first)).toMatchObject({ x: 116, y: 100 });
     expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  test("an inline storage object, new on every render, reads, applies, reports and writes nothing more", async () => {
+    const backing = mapStorage([[KEY, at400()]]);
+    const onLayoutChange = vi.fn();
+    // A new object each time, over the same storage.
+    const tree = () => (
+      <Owned
+        persist={{
+          key: KEY,
+          storage: { getItem: backing.getItem, setItem: backing.setItem },
+        }}
+        onLayoutChange={onLayoutChange}
+      />
+    );
+    const screen = await renderApp(tree());
+    await vi.waitFor(() => expect(x()).toBe("400px"));
+    await settle();
+    const reads = backing.getItem.mock.calls.length;
+    const writes = backing.setItem.mock.calls.length;
+    const reports = onLayoutChange.mock.calls.length;
+    for (let render = 0; render < 5; render++) await screen.rerender(tree());
+    await settle();
+    expect(backing.getItem).toHaveBeenCalledTimes(reads);
+    expect(backing.setItem).toHaveBeenCalledTimes(writes);
+    expect(onLayoutChange).toHaveBeenCalledTimes(reports);
+    expect(x()).toBe("400px");
+    // And it still saves.
+    nudge();
+    await vi.waitFor(() => expect(rectIn(backing)).toMatchObject({ x: 416, y: 300 }));
+  });
+
+  test("turning persist off keeps the arrangement on screen, and the old key gets its last write", async () => {
+    const defaultLayout = layoutOf({ a: { x: 40, y: 50, width: 260, height: 180 } });
+    await renderApp(<Switchable initial={{ key: "one" }} defaultLayout={defaultLayout} />);
+    await vi.waitFor(() => expect(x()).toBe("40px"));
+    nudge();
+    flushSync(() => switchTo(undefined));
+    expect(saved("one")?.windows.a?.rect).toMatchObject({ x: 56, y: 50 });
+    await settle();
+    expect(x()).toBe("56px");
+    nudge();
+    await vi.waitFor(() => expect(x()).toBe("72px"));
+    await settle();
+    expect(saved("one")?.windows.a?.rect).toMatchObject({ x: 56, y: 50 });
   });
 
   test("with a controlled layout a key change reads nothing, and the next change is written under the new key", async () => {

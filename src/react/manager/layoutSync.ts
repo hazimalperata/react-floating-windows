@@ -29,8 +29,10 @@ export type LayoutSync = {
   /** Reads the saved layout, applies the starting one, and starts watching. Returns the stop. */
   attach: (store: WindowManagerStore) => () => void;
   /**
-   * Follows a change of `persist.key` or `persist.storage` while attached: brings the old entry
-   * up to date, then reads the new one. Does nothing while both are what was last used.
+   * Follows a change of `persist` while attached. Brings the old entry up to date first. Then a
+   * new key is read (else `defaultLayout` applies); a new `storage` with the same key is only
+   * written to from now on; `persist` turned off leaves the arrangement as it is. Does nothing
+   * while key and storage are what was last used.
    */
   retarget: () => void;
   /** Applies a controlled `layout` that differs from the one the store reports. */
@@ -254,7 +256,14 @@ export function createLayoutSync(): LayoutSync {
         write(text);
         lastText = text;
       }
+      const keyChanged = target?.key !== next?.key;
       target = next;
+      // Saving turned off: the arrangement on screen stays as it is.
+      if (next === null) return;
+      // The same key in a new storage object (often an inline object, new on every render):
+      // the next write goes there, and nothing is read. A storage that really holds another
+      // arrangement is read when the key changes or the root mounts again.
+      if (!keyChanged) return;
       // A controlled layout still wins: nothing is read, and the next change is written here.
       if (latest.layout !== undefined) return;
       const start = read(target, current.getOptions().layoutVersion) ?? latest.defaultLayout;

@@ -251,6 +251,36 @@ describe("registration and rendering", () => {
     expect(store.getSnapshot().ids).toEqual(["a"]);
   });
 
+  test("in development, a duplicate root with a frame of its own reports the duplicate id, not a second frame", async () => {
+    errors.allow();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const caught: Error[] = [];
+      // Mounted later: the id is registered and open by then, so the duplicate's frame renders
+      // and its effects run before its root's check.
+      const tree = (second: boolean) => (
+        <>
+          <Notes id="a" title="First" />
+          <ErrorCatcher onError={(error) => caught.push(error)}>
+            {second ? <Notes id="a" title="Second" /> : null}
+          </ErrorCatcher>
+        </>
+      );
+      const { rerender } = await renderDesktop(tree(false), { expectErrors: true });
+      await vi.waitFor(() => expect(frameOf("a")).not.toBeNull());
+      await rerender(tree(true));
+      await vi.waitFor(() => expect(caught.length).toBeGreaterThan(0));
+      expect(caught[0]?.message).toContain("unique");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const frameWarnings = warn.mock.calls.filter((call) =>
+        String(call[0]).includes("second <Window.Frame>"),
+      );
+      expect(frameWarnings).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   test("a window registered under StrictMode is exactly what a single registration gives", async () => {
     const { store } = await renderDesktop(
       <>

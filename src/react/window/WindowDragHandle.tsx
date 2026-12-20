@@ -14,7 +14,7 @@ import {
 import { useRenderElement, type PartProps, type RenderProps } from "../render";
 import { runAndAnnounce } from "./announceStage";
 import { stateAttributes } from "./attributes";
-import { isOnControl, preventNativeDrag, useGesture } from "./useGesture";
+import { isOnControl, useGesture } from "./useGesture";
 
 export type WindowDragHandleProps = PartProps<WindowPartState>;
 export type WindowTitleBarProps = WindowDragHandleProps & {
@@ -40,14 +40,14 @@ function useDragPart(
 ) {
   const { id, draggable } = useWindowContext(part);
   const state = useWindowPartState(id);
-  const { onPointerDown, endedWithin } = useGesture({
+  const { onPointerDown, onDragStart, endedWithin } = useGesture({
     kind: "move",
     enabled: draggable,
     threshold: 3,
     ignoreInteractive: true,
   });
   return useRenderElement("div", { ...props, ref }, state, {
-    props: { ...extra?.({ endedWithin }), onPointerDown, onDragStart: preventNativeDrag },
+    props: { ...extra?.({ endedWithin }), onPointerDown, onDragStart },
     dataAttributes: stateAttributes(state),
     // Without it a touch drag scrolls the page instead of sending pointer moves.
     lockedStyle: { touchAction: "none" },

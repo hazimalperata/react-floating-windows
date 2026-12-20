@@ -84,12 +84,20 @@ export type WindowRootProps = {
    */
   forgetOnUnmount?: boolean;
   /**
-   * Where focus goes when the window becomes active by being opened, by code, or by the cycle
-   * key. Default `true`: into the window (its frame). `false`: the library never moves focus
-   * into it by itself, for a window that should not take the keyboard from what the user is
-   * typing; a click, Tab and the cycle key still reach it. A ref or a function: that element,
-   * or the frame when it gives nothing in the document. A pointer press inside a window always
-   * leaves focus where the browser puts it. Read when focus moves, so it never re-renders.
+   * Where focus goes when the window becomes active by being opened (a trigger, code, or by
+   * mounting open after the manager's first render), by an activation from code, or by the
+   * cycle key. Default `true`: into the window (its frame). A ref or a function: that element,
+   * or the frame when it gives nothing in the document.
+   *
+   * `false`: the library never moves focus into it by itself; a click, Tab and the cycle key
+   * still reach it. Pass it for a window that opens while the user may be typing elsewhere:
+   * one rendered from fetched data, a timer or a lazy boundary, or a notification.
+   *
+   * A pointer press inside a window leaves focus where the browser puts it. A drag or resize
+   * that ends on the window moves focus to its frame, never to this element, and not at all
+   * with `false`. A window that becomes active only because the active one closed or was
+   * minimized takes focus only when that window held it or focus was on nothing. Read when
+   * focus moves, so it never re-renders.
    */
   initialFocus?: boolean | RefObject<HTMLElement | null> | (() => HTMLElement | null);
   /**
@@ -183,6 +191,8 @@ function WindowRootBody({
   const { store } = useManagerContext("Window.Root");
   /** Whether this root registered the id. A root that found it taken acts on nothing. */
   const owner = useRef(false);
+  /** This root, for its frames: see `WindowContextValue.root`. */
+  const [root] = useState(() => ({}));
 
   // Limits, pin, title and snap: configured by value after registration, and given to
   // `register` as they are at that moment so the first rectangle already respects them.
@@ -398,6 +408,7 @@ function WindowRootBody({
       setTitleId,
       requestOpen,
       focusAfterGesture,
+      root,
     }),
     [
       id,
@@ -409,6 +420,7 @@ function WindowRootBody({
       title,
       requestOpen,
       focusAfterGesture,
+      root,
     ],
   );
 

@@ -1,4 +1,9 @@
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  type DragEvent as ReactDragEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { getWindow, type Point, type ResizeDirection } from "../../core";
 import { useManagerContext, useWindowContext, type ManagerContextValue } from "../context";
 
@@ -46,7 +51,9 @@ const INTERACTIVE = [
 /**
  * Whether an event on `target` belongs to a control inside `handle` (a button, a field, a
  * `data-no-drag` element) rather than to the handle itself. Shared by the press that starts a
- * drag and the double click that toggles maximize, so both leave the same things alone.
+ * drag, the browser's own drag start and the double click that toggles maximize, so all three
+ * leave the same things alone. Only elements inside the handle count: a handle that itself has
+ * a control role (a title bar rendered as `role="tab"`, say) still drags.
  */
 export function isOnControl(handle: HTMLElement, target: EventTarget | null): boolean {
   // `closest` is checked instead of `instanceof Element`: a target in an iframe or popup
@@ -54,18 +61,10 @@ export function isOnControl(handle: HTMLElement, target: EventTarget | null): bo
   const node = target as Partial<Element> | null;
   if (node === null || typeof node.closest !== "function") return false;
   const control = node.closest(INTERACTIVE);
+  if (control === null || control === handle) return false;
   // A target outside the handle's own DOM reached it through a React portal; any control
   // on its way up is then the portal content's own.
-  return control !== null && (handle.contains(control) || !handle.contains(target as Node));
-}
-
-/**
- * The `onDragStart` of every handle. A press on an image or on selected text inside a handle
- * would otherwise start the browser's own drag and data transfer, which cancels the pointer and
- * leaves the window where it was. A consumer's own `onDragStart` runs first.
- */
-export function preventNativeDrag(event: { preventDefault: () => void }): void {
-  event.preventDefault();
+  return handle.contains(control) || !handle.contains(target as Node);
 }
 
 /** The inline values the document element had, so that ending a gesture puts exactly those back. */
@@ -261,5 +260,15 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
   const endedWithin = (ms: number) =>
     endedAt.current !== null && performance.now() - endedAt.current < ms;
 
-  return { onPointerDown, endedWithin };
+  // A press on an image or on selected text inside the handle would otherwise start the
+  // browser's own drag and data transfer, which cancels the pointer and leaves the window where
+  // it was. What the handle does not drag from (the same test as the press) keeps its own native
+  // drag: a tab strip reordered by drag and drop, a link, text in a field. A consumer's own
+  // `onDragStart` runs first.
+  const onDragStart = (event: ReactDragEvent<HTMLElement>) => {
+    if (ignoreInteractive && isOnControl(event.currentTarget, event.target)) return;
+    event.preventDefault();
+  };
+
+  return { onPointerDown, onDragStart, endedWithin };
 }

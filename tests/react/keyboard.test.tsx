@@ -1094,11 +1094,19 @@ describe("focus when a window is minimized", () => {
     expect(document.activeElement).toBe(frameOf("a"));
   });
 
-  test("the only window, with no opener, leaves focus on nothing inside the hidden frame", async () => {
-    await renderDesktop(<Desk inner={minimize()} />);
+  test("the only window, with no opener, does not leave focus inside the hidden frame, also when a stylesheet keeps it displayed", async () => {
+    // `!important` beats the inline `display: none`, so the browser itself does not take focus
+    // off the hidden frame: the library must.
+    await renderDesktop(
+      <>
+        <style>{'[data-window="a"][aria-hidden="true"] { display: block !important; }'}</style>
+        <Desk inner={minimize()} />
+      </>,
+    );
     byId("min-a").focus();
     await userEvent.keyboard("{Enter}");
     await hiddenFrame();
+    expect(getComputedStyle(frameOf()).display).toBe("block");
     await flushFrame();
     expect(frameOf().contains(document.activeElement)).toBe(false);
   });
@@ -1240,6 +1248,64 @@ describe("initialFocus and finalFocus", () => {
   });
 });
 
+describe("a window that becomes active only because another left", () => {
+  test("an initialFocus={false} window opened and closed from code leaves every typed character in the page field", async () => {
+    const { store } = await renderDesktop(
+      <>
+        <input data-testid="page-field" aria-label="Page field" />
+        <Desk />
+        <Desk id="b" x={400} y={300} startOpen={false} initialFocus={false} />
+      </>,
+    );
+    await userEvent.click(byId("page-field"));
+    await userEvent.keyboard("ab");
+    store.open("b");
+    await vi.waitFor(() => expect(store.getSnapshot().activeId).toBe("b"));
+    await flushFrame();
+    await userEvent.keyboard("cd");
+    store.close("b");
+    await vi.waitFor(() => expect(store.getSnapshot().activeId).toBe("a"));
+    await flushFrame();
+    await userEvent.keyboard("ef");
+    expect((byId("page-field") as HTMLInputElement).value).toBe("abcdef");
+    expect(document.activeElement).toBe(byId("page-field"));
+  });
+
+  test("a window that held focus closes, and the window that becomes active takes it", async () => {
+    const { store } = await renderDesktop(
+      <>
+        <Desk />
+        <Desk id="b" x={400} y={300} startOpen={false} />
+      </>,
+    );
+    store.open("b");
+    await vi.waitFor(() => expect(document.activeElement).toBe(frameOf("b")));
+    store.close("b");
+    await vi.waitFor(() => expect(document.querySelector('[data-window="b"]')).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(frameOf("a")));
+  });
+
+  test("a window minimized while focus is in a page field leaves it there, also when another becomes active", async () => {
+    const { store } = await renderDesktop(
+      <>
+        <input data-testid="page-field" aria-label="Page field" />
+        <Desk />
+        <Desk id="b" x={400} y={300} startOpen={false} />
+      </>,
+    );
+    store.open("b");
+    await vi.waitFor(() => expect(document.activeElement).toBe(frameOf("b")));
+    await userEvent.click(byId("page-field"));
+    await userEvent.keyboard("ab");
+    store.minimize("b");
+    await vi.waitFor(() => expect(store.getSnapshot().activeId).toBe("a"));
+    await flushFrame();
+    await userEvent.keyboard("cd");
+    expect((byId("page-field") as HTMLInputElement).value).toBe("abcd");
+    expect(document.activeElement).toBe(byId("page-field"));
+  });
+});
+
 describe("focus after a gesture", () => {
   test("a touch drag on an inactive window leaves focus in it, not in the window used before", async () => {
     const { store, boundary } = await renderDesktop(
@@ -1258,6 +1324,42 @@ describe("focus after a gesture", () => {
     await vi.waitFor(() => expect(store.getSnapshot().gesture).toBeNull());
     expect(store.getSnapshot().activeId).toBe("a");
     await vi.waitFor(() => expect(frameOf("a").contains(document.activeElement)).toBe(true));
+  });
+
+  test("focus goes to the frame, not to the initialFocus field, and nowhere with initialFocus={false}", async () => {
+    const drag = async (boundary: HTMLElement, at: { x: number; y: number }) => {
+      const p = pointer(bar("a"), boundary);
+      p.down({ ...at, pointerType: "touch" });
+      p.move({ x: at.x + 20, y: at.y + 30 });
+      await flushFrame();
+      p.up();
+    };
+    const toField = () => document.querySelector<HTMLElement>('[data-testid="field-a"]');
+    const { store, boundary, rerender } = await renderDesktop(
+      <>
+        <Desk initialFocus={toField} />
+        <Desk id="b" x={400} y={300} />
+      </>,
+    );
+    byId("field-b").focus();
+    await vi.waitFor(() => expect(store.getSnapshot().activeId).toBe("b"));
+    await drag(boundary(), { x: 150, y: 110 });
+    await vi.waitFor(() => expect(store.getSnapshot().gesture).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(frameOf("a")));
+
+    await rerender(
+      <>
+        <Desk initialFocus={false} />
+        <Desk id="b" x={400} y={300} />
+      </>,
+    );
+    byId("field-b").focus();
+    await vi.waitFor(() => expect(store.getSnapshot().activeId).toBe("b"));
+    await drag(boundary(), { x: 170, y: 140 });
+    await vi.waitFor(() => expect(store.getSnapshot().gesture).toBeNull());
+    expect(store.getSnapshot().activeId).toBe("a");
+    await flushFrame();
+    expect(document.activeElement).toBe(byId("field-b"));
   });
 });
 
