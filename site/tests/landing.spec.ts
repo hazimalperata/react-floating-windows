@@ -239,3 +239,22 @@ test.describe("reduced motion", () => {
     expect(state.changed).toBe(0);
   });
 });
+
+test.describe("reduced motion and hover", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("hovered pressables on the landing page have no transition", async ({ page }) => {
+    await page.goto(BASE_PATH, { waitUntil: "load" });
+    expect(await page.evaluate(() => document.documentElement.dataset.motion)).toBe("off");
+    for (const selector of [".topbar__links a", ".sticker"]) {
+      const target = page.locator(selector).first();
+      await target.scrollIntoViewIfNeeded();
+      await target.hover();
+      const duration = await target.evaluate((el) => getComputedStyle(el).transitionDuration);
+      expect(
+        duration.split(",").every((d) => d.trim() === "0s"),
+        `${selector}: ${duration}`,
+      ).toBe(true);
+    }
+  });
+});

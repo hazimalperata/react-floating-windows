@@ -219,14 +219,12 @@
 
 @keyframes mat-settle-dots {
   from {
-    opacity: 0;
     transform: translate(10px, -10px);
   }
 }
 
 @keyframes mat-settle-quarter {
   from {
-    opacity: 0;
     transform: translate(24px, 24px);
   }
 }

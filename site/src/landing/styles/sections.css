@@ -807,7 +807,8 @@
 }
 
 .section__head > * {
-  max-width: 760px;
+  /* The shape pair owns the right 330px of the row, so the text never reaches under it. */
+  max-width: min(760px, calc(100% - 330px));
 }
 
 .section__head::before,
@@ -882,6 +883,10 @@
 .section__head--sub::before,
 .section__head--sub::after {
   display: none;
+}
+
+.section__head--sub > * {
+  max-width: 760px;
 }
 
 @media (max-width: 1000px) {

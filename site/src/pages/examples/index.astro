@@ -3,8 +3,7 @@ import "@fontsource-variable/unbounded/wght.css";
 import "@fontsource-variable/familjen-grotesk/wght.css";
 import "@fontsource-variable/jetbrains-mono/wght.css";
 import "../../styles/tokens.css";
-import "../../styles/docs.css";
-import "../../styles/docs-code.css";
+import "../../styles/docs-entry.css";
 import "../../styles/examples.css";
 import Example from "../../components/Example.astro";
 import Footer from "../../components/Footer.astro";
@@ -25,7 +24,9 @@ const anchor = (file: string) => file.replace(/\.tsx$/, "");
   </a>
   <TopBar />
   <main class="examples" id="content">
-    <p class="kicker">Examples</p>
+    <p class="kicker" data-pagefind-ignore>
+      Examples
+    </p>
     <h1 class="docs__title">Examples</h1>
     <p class="examples__lede">
       Each one runs here exactly as the file is written. Most have no styles of their own. Move the

@@ -3,8 +3,7 @@ import "@fontsource-variable/unbounded/wght.css";
 import "@fontsource-variable/familjen-grotesk/wght.css";
 import "@fontsource-variable/jetbrains-mono/wght.css";
 import "../styles/tokens.css";
-import "../styles/docs.css";
-import "../styles/docs-code.css";
+import "../styles/docs-entry.css";
 // The text fonts are fetched with the page, not after the styles: a late swap moves wide tables.
 import unbounded from "@fontsource-variable/unbounded/files/unbounded-latin-wght-normal.woff2?url";
 import familjen from "@fontsource-variable/familjen-grotesk/files/familjen-grotesk-latin-wght-normal.woff2?url";
@@ -59,7 +58,9 @@ const next = pages[at + 1];
       <SideNav pages={pages} current={slug} />
     </div>
     <main class="docs__main" id="content" data-pagefind-body>
-      <p class="kicker kicker--yellow">Docs</p>
+      <p class="kicker kicker--yellow" data-pagefind-ignore>
+        Docs
+      </p>
       <h1 class="docs__title">{title}</h1>
       <div class="prose">
         <slot />

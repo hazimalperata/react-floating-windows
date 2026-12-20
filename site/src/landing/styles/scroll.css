@@ -6,8 +6,10 @@
    set into the `animation` shorthand with the timeline inside, and browsers drop that. */
 @supports (animation-timeline: view()) {
   @media (min-width: 701px) {
-    /* The badges arrive as a hand of cards and fan out into their places while the section
-       scrolls in. The timeline belongs to the list, so the cards move as one gesture. */
+    /* The badges settle into their places with a small drop and tilt while the list scrolls in,
+       and have landed by the time it is fully on screen. Fixed pixel offsets, not percentages
+       of a card's own width: the wide cards would otherwise travel off the screen. The timeline
+       belongs to the list, so the cards move as one gesture. */
     :root[data-motion="on"] .badges {
       view-timeline: --fan block;
     }
@@ -18,43 +20,43 @@
       animation-timing-function: linear;
       animation-fill-mode: both;
       animation-timeline: --fan;
-      animation-range: entry 5% cover 38%;
+      animation-range: entry 0% entry 100%;
     }
 
     .badge:nth-child(1) {
-      --fx: 150%;
-      --fy: 90px;
-      --fr: -9deg;
-    }
-    .badge:nth-child(2) {
-      --fx: 90%;
+      --fx: 12px;
       --fy: 70px;
-      --fr: 7deg;
-    }
-    .badge:nth-child(3) {
-      --fx: 30%;
-      --fy: 110px;
       --fr: -5deg;
     }
+    .badge:nth-child(2) {
+      --fx: 6px;
+      --fy: 50px;
+      --fr: 4deg;
+    }
+    .badge:nth-child(3) {
+      --fx: 0px;
+      --fy: 80px;
+      --fr: -3deg;
+    }
     .badge:nth-child(4) {
-      --fx: -30%;
-      --fy: 60px;
-      --fr: 8deg;
+      --fx: 0px;
+      --fy: 45px;
+      --fr: 5deg;
     }
     .badge:nth-child(5) {
-      --fx: -90%;
-      --fy: 100px;
-      --fr: -7deg;
+      --fx: -6px;
+      --fy: 70px;
+      --fr: -4deg;
     }
     .badge:nth-child(6) {
-      --fx: -150%;
-      --fy: 70px;
-      --fr: 6deg;
+      --fx: -12px;
+      --fy: 55px;
+      --fr: 3deg;
     }
     .badge:nth-child(7) {
-      --fx: 40%;
+      --fx: 6px;
       --fy: 40px;
-      --fr: -8deg;
+      --fr: -6deg;
     }
 
     /* The shapes on every mat drift against the scroll, each at its own speed, so the floor has
@@ -93,7 +95,7 @@
   from {
     translate: var(--fx) var(--fy);
     rotate: var(--fr);
-    scale: 0.9;
+    scale: 0.96;
   }
 }
 

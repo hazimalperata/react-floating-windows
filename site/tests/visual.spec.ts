@@ -6,7 +6,7 @@ const BASE_PATH = "/react-floating-windows/";
 // likes. These tests look at the built page, so they catch an order that differs from the import
 // order in the source.
 
-for (const width of [1440, 1100]) {
+for (const width of [1001, 1024, 1060, 1100, 1180, 1280, 1440, 1920]) {
   test(`at ${width}px no heading shape covers the heading or its first paragraph, and each lies in the column`, async ({
     page,
   }) => {
@@ -148,4 +148,89 @@ test("no window takes focus while the page loads", async ({ page }) => {
   await page.goto(BASE_PATH);
   await page.waitForTimeout(800);
   expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("BODY");
+});
+
+for (const width of [1280, 1440]) {
+  test(`at ${width}px the badge cards stay inside their section and overlap no more than at rest`, async ({
+    browser,
+  }) => {
+    type Box = { left: number; top: number; right: number; bottom: number };
+    // The list's top sits at 60% of the viewport: the cards are being read.
+    const measure = async (reducedMotion: "reduce" | "no-preference") => {
+      const context = await browser.newContext({
+        reducedMotion,
+        viewport: { width, height: 900 },
+      });
+      const page = await context.newPage();
+      await page.goto(`http://127.0.0.1:4341${BASE_PATH}`);
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(400);
+      const result = await page.evaluate(async () => {
+        const list = document.querySelector<HTMLElement>(".badges")!;
+        const target = window.innerHeight * 0.6;
+        window.scrollBy(0, list.getBoundingClientRect().top - target);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const section = (list.closest("section") ?? list.parentElement!).getBoundingClientRect();
+        const boxes = [...list.querySelectorAll<HTMLElement>(".badge")].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+        });
+        return {
+          motion: document.documentElement.dataset.motion,
+          section: {
+            left: section.left,
+            top: section.top,
+            right: section.right,
+            bottom: section.bottom,
+          },
+          boxes,
+        };
+      });
+      await context.close();
+      return result;
+    };
+    const area = (a: Box, b: Box) =>
+      Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+      Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+
+    const rest = await measure("reduce");
+    const mid = await measure("no-preference");
+    expect(rest.motion).toBe("off");
+    expect(mid.motion).toBe("on");
+    expect(mid.boxes.length).toBeGreaterThan(5);
+    for (const [i, b] of mid.boxes.entries()) {
+      expect(b.left, `badge ${i} left of the section`).toBeGreaterThanOrEqual(mid.section.left);
+      expect(b.right, `badge ${i} right of the section`).toBeLessThanOrEqual(mid.section.right);
+      expect(b.top, `badge ${i} above the section`).toBeGreaterThanOrEqual(mid.section.top);
+      expect(b.bottom, `badge ${i} below the section`).toBeLessThanOrEqual(mid.section.bottom);
+    }
+    for (let i = 0; i < mid.boxes.length; i++) {
+      for (let j = i + 1; j < mid.boxes.length; j++) {
+        expect(
+          area(mid.boxes[i]!, mid.boxes[j]!),
+          `badges ${i} and ${j} overlap more than at rest`,
+        ).toBeLessThanOrEqual(area(rest.boxes[i]!, rest.boxes[j]!) + 1);
+      }
+    }
+  });
+}
+
+test("on the examples page the kicker keeps the blue the design gives it over the docs yellow", async ({
+  page,
+}) => {
+  await page.goto(`${BASE_PATH}examples/`);
+  const background = await page
+    .locator(".examples .kicker")
+    .first()
+    .evaluate((el) => getComputedStyle(el).backgroundColor);
+  const blue = await page.evaluate(() => {
+    const probe = document.createElement("i");
+    probe.style.backgroundColor = "var(--blue)";
+    document.body.append(probe);
+    const value = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return value;
+  });
+  expect(background).toBe(blue);
+  expect(blue).not.toBe("");
 });

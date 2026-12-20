@@ -88,3 +88,11 @@ h3 {
   --code-token-punctuation: #55504a;
   --code-token-link: #2b59ff;
 }
+
+/* One structural rule for "reduce motion": every page loads this file, so a hover or press
+   transition added anywhere is covered without being gated by hand. */
+:root[data-motion="off"] *,
+:root[data-motion="off"] ::before,
+:root[data-motion="off"] ::after {
+  transition-duration: 0s !important;
+}

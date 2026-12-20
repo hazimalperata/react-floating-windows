@@ -250,3 +250,21 @@ test("screenshots of three pages, to look at", async ({ browser, baseURL }) => {
     await context.close();
   }
 });
+
+test.describe("reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("a documentation page is switched off and its pressables do not transition", async ({
+    page,
+  }) => {
+    await page.goto(`${BASE_PATH}docs/parts/`);
+    expect(await page.evaluate(() => document.documentElement.dataset.motion)).toBe("off");
+    const press = page.locator(".press").first();
+    await press.hover();
+    const duration = await press.evaluate((el) => getComputedStyle(el).transitionDuration);
+    expect(
+      duration.split(",").every((d) => d.trim() === "0s"),
+      duration,
+    ).toBe(true);
+  });
+});
