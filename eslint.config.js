@@ -66,6 +66,8 @@ export default defineConfig(
         process: "readonly",
         fetch: "readonly",
         setTimeout: "readonly",
+        clearTimeout: "readonly",
+        AbortSignal: "readonly",
       },
     },
   },

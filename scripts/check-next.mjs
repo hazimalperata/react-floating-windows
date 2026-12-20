@@ -4,15 +4,20 @@
 // minutes, so it is not part of `pnpm check`.
 //
 // Everything happens in a temporary directory outside the repository. The server it starts is
-// stopped by process id, never by name, and the directory is removed, also on failure.
+// stopped by process id, never by name, and the directory is removed, also on failure and when
+// the script is interrupted (SIGINT, SIGTERM). A signal that cannot be caught (a hard kill, which
+// is all that `child.kill("SIGINT")` does on Windows) leaves the directory behind; the next run
+// removes such leftovers.
 import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { createServer, connect } from "node:net";
@@ -21,12 +26,35 @@ import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const windows = process.platform === "win32";
+const MARKER = ".check-next";
+
+// Directories of earlier runs that were killed without a chance to clean up. Only ones this
+// script made (they hold the marker) and that are old enough not to belong to a run in progress.
+for (const name of readdirSync(tmpdir())) {
+  const dir = join(tmpdir(), name);
+  try {
+    if (
+      name.startsWith("rwm-") &&
+      existsSync(join(dir, MARKER)) &&
+      Date.now() - statSync(dir).mtimeMs > 60 * 60 * 1000
+    ) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch {
+    // Still in use (an orphaned server on Windows holds files); the next run tries again.
+  }
+}
+
 // A short name: node_modules paths get long on Windows.
 const work = mkdtempSync(join(tmpdir(), "rwm-"));
+writeFileSync(join(work, MARKER), "");
 const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", CI: "1" };
 
 let server = null;
+let serverExited = false;
+let browser = null;
 let port = 0;
+const running = new Set();
 const started = Date.now();
 
 function step(message) {
@@ -37,29 +65,65 @@ function fail(message, output) {
   throw Object.assign(new Error(message), { output });
 }
 
-// Runs a command to completion. pnpm and npm are .cmd files on Windows and need a shell there;
-// the command then goes in as one string (arguments with a shell are deprecated), quoted here.
-function run(command, args, options = {}) {
-  const viaShell = windows && options.shell === true;
-  const result = viaShell
-    ? spawnSync([command, ...args.map((arg) => JSON.stringify(arg))].join(" "), {
-        cwd: options.cwd ?? root,
-        env,
-        encoding: "utf8",
-        shell: true,
-        maxBuffer: 64 * 1024 * 1024,
-      })
-    : spawnSync(command, args, {
-        cwd: options.cwd ?? root,
-        env,
-        encoding: "utf8",
-        maxBuffer: 64 * 1024 * 1024,
-      });
-  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
-  if (result.status !== 0) {
-    fail(`\`${command} ${args.join(" ")}\` exited with ${result.status ?? result.error}`, output);
+function killTree(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  if (windows) {
+    // The whole tree: pnpm, npm and `next start` hand the work to child processes.
+    spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+  } else {
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      child.kill("SIGKILL");
+    }
   }
-  return output;
+}
+
+// Runs a command to completion, failing after `timeoutMs` with a message naming the step. pnpm
+// and npm are .cmd files on Windows and need a shell there; the command then goes in as one
+// string (arguments with a shell are deprecated), quoted here. Asynchronous, so a signal is
+// handled while a step runs.
+function run(label, timeoutMs, command, args, options = {}) {
+  const viaShell = windows && options.shell === true;
+  return new Promise((resolveRun, rejectRun) => {
+    const child = spawn(
+      viaShell ? [command, ...args.map((arg) => JSON.stringify(arg))].join(" ") : command,
+      viaShell ? [] : args,
+      {
+        cwd: options.cwd ?? root,
+        env,
+        shell: viaShell,
+        detached: !windows,
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    running.add(child);
+    let output = "";
+    let timedOut = false;
+    child.stdout.on("data", (chunk) => (output += chunk));
+    child.stderr.on("data", (chunk) => (output += chunk));
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killTree(child);
+    }, timeoutMs);
+    const finish = (status) => {
+      clearTimeout(timer);
+      running.delete(child);
+      if (timedOut) {
+        rejectRun(
+          Object.assign(new Error(`${label} did not finish within ${timeoutMs / 1000} s`), {
+            output,
+          }),
+        );
+      } else if (status !== 0) {
+        rejectRun(Object.assign(new Error(`${label} failed (exit ${status})`), { output }));
+      } else {
+        resolveRun(output);
+      }
+    };
+    child.once("error", () => finish(-1));
+    child.once("close", (code) => finish(code));
+  });
 }
 
 function freePort() {
@@ -90,19 +154,10 @@ async function stopServer() {
   if (server === null) return;
   const child = server;
   server = null;
-  if (child.exitCode === null) {
-    if (windows) {
-      // The whole tree: `next start` may hand the work to a child process.
-      spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
-    } else {
-      try {
-        process.kill(-child.pid, "SIGKILL");
-      } catch {
-        child.kill("SIGKILL");
-      }
-    }
+  if (!serverExited) {
+    killTree(child);
     await new Promise((resolveExit) => {
-      if (child.exitCode !== null) resolveExit();
+      if (serverExited) resolveExit();
       else child.once("exit", resolveExit);
     });
   }
@@ -110,14 +165,53 @@ async function stopServer() {
   if (await accepts(port)) fail(`port ${port} is still taken after the server was stopped`);
 }
 
+// One cleanup for the normal end, a failure and the signal handlers; calling it twice returns
+// the first call's result.
+let cleaning = null;
+function cleanup() {
+  cleaning ??= (async () => {
+    const problems = [];
+    for (const child of running) killTree(child);
+    if (browser !== null) await browser.close().catch(() => undefined);
+    try {
+      await stopServer();
+    } catch (error) {
+      problems.push(error);
+    }
+    try {
+      rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    } catch (error) {
+      problems.push(error);
+    }
+    return problems;
+  })();
+  return cleaning;
+}
+
+for (const [signal, code] of [
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+  ["SIGBREAK", 149],
+]) {
+  process.on(signal, () => {
+    console.error(`check-next: ${signal}, cleaning up`);
+    void cleanup().then((problems) => {
+      for (const problem of problems) console.error(`check-next: cleanup: ${problem.message}`);
+      process.exit(code);
+    });
+  });
+}
+
 async function main() {
   step("building the package");
-  run("pnpm", ["build"], { shell: true });
+  await run("pnpm build", 5 * 60_000, "pnpm", ["build"], { shell: true });
 
   step("packing it");
   const packDir = join(work, "pack");
   mkdirSync(packDir);
-  run("pnpm", ["pack", "--pack-destination", packDir], { shell: true });
+  await run("pnpm pack", 2 * 60_000, "pnpm", ["pack", "--pack-destination", packDir], {
+    shell: true,
+  });
   const tarball = readdirSync(packDir).find((file) => file.endsWith(".tgz"));
   if (tarball === undefined) fail("pnpm pack made no tarball");
 
@@ -131,12 +225,17 @@ async function main() {
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   manifest.dependencies["react-window-modals"] = `file:../pack/${tarball}`;
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-  run("npm", ["install", "--no-audit", "--no-fund"], { cwd: app, shell: true });
+  await run("npm install", 10 * 60_000, "npm", ["install", "--no-audit", "--no-fund"], {
+    cwd: app,
+    shell: true,
+  });
 
   const nextBin = join(app, "node_modules/next/dist/bin/next");
 
   step("next build");
-  const buildOutput = run(process.execPath, [nextBin, "build"], { cwd: app });
+  const buildOutput = await run("next build", 10 * 60_000, process.execPath, [nextBin, "build"], {
+    cwd: app,
+  });
   const warnings = buildOutput
     .split(/\r?\n/)
     .filter((line) => /warn|deprecat/i.test(line) && /react-window-modals/i.test(line));
@@ -154,26 +253,40 @@ async function main() {
   });
   server.stdout.on("data", (chunk) => (serverLog += chunk));
   server.stderr.on("data", (chunk) => (serverLog += chunk));
-  server.once("exit", (code) => {
-    if (code !== null && server !== null) serverLog += `\n[server exited with ${code}]`;
+  server.once("exit", (code, signal) => {
+    serverExited = true;
+    serverLog += `\n[server exited with ${code ?? signal}]`;
   });
   for (let attempt = 0; !(await accepts(port)); attempt++) {
     if (attempt > 240) fail("the server did not start", serverLog);
-    if (server.exitCode !== null) fail("the server exited before it was ready", serverLog);
+    if (serverExited) fail("the server exited before it was ready", serverLog);
     await sleep(250);
   }
+  // An open port is not proof that it is our server: something else may have taken it between
+  // choosing it and binding it.
+  if (serverExited)
+    fail("the server exited although the port is open: another process holds it", serverLog);
 
   step("requesting the routes");
   const base = `http://127.0.0.1:${port}`;
   const routes = {
-    "/server": ["Server"],
-    "/client": ["Client"],
-    "/layout-on-server": ["Layout on server", 'data-testid="resolved">300<'],
+    "/server": ["<h1>Server</h1>"],
+    "/client": ["<h1>Client</h1>"],
+    "/layout-on-server": ["<h1>Layout on server</h1>", 'data-testid="resolved">300<'],
   };
   for (const [route, extra] of Object.entries(routes)) {
-    const response = await fetch(base + route);
+    if (serverExited) fail("the server exited while the routes were requested", serverLog);
+    const response = await fetch(base + route, { signal: AbortSignal.timeout(30_000) }).catch(
+      (error) => fail(`${route} did not answer within 30 s (${error.message})`, serverLog),
+    );
     if (response.status !== 200) fail(`${route} answered ${response.status}`, serverLog);
     const html = await response.text();
+    if (!html.includes(extra[0])) {
+      fail(
+        `${route} was not answered by the fixture (no ${extra[0]}); another process on the port?`,
+        html,
+      );
+    }
     if (!/<button[^>]*>Open notes<\/button>/.test(html))
       fail(`${route} has no trigger button`, html);
     if (!html.includes("data-window-surface")) fail(`${route} has no boundary element`, html);
@@ -184,7 +297,13 @@ async function main() {
 
   step("driving it in Chromium");
   const { chromium } = await import("playwright");
-  const browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({
+    headless: true,
+    // Playwright would otherwise exit on a signal before our cleanup has run.
+    handleSIGINT: false,
+    handleSIGTERM: false,
+    handleSIGHUP: false,
+  });
   try {
     const page = await browser.newPage();
     const problems = [];
@@ -243,18 +362,9 @@ try {
   await main();
 } catch (error) {
   failure = error;
-} finally {
-  try {
-    await stopServer();
-  } catch (error) {
-    failure ??= error;
-  }
-  try {
-    rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-  } catch (error) {
-    failure ??= error;
-  }
 }
+const problems = await cleanup();
+failure ??= problems[0] ?? null;
 
 if (failure !== null) {
   if (failure.output) console.error(String(failure.output).slice(-6000));
