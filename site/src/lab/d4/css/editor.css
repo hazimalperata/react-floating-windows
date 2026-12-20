@@ -1,0 +1,267 @@
+.editor-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 36px;
+  padding: 0 6px 0 10px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+}
+
+.filename {
+  flex: 1;
+  font: 500 12px/1 var(--mono);
+  color: var(--dim);
+}
+
+.subtabs {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.subtab {
+  flex: none;
+  height: 26px;
+  padding: 0 9px;
+  font: 500 12px/1 var(--mono);
+  color: var(--dim);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.subtab[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--panel);
+  border-color: var(--line);
+}
+
+.subtab:hover {
+  color: var(--text);
+}
+
+.editor {
+  position: relative;
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0 0 6px 6px;
+}
+
+.editor[data-fixed] {
+  flex: 1;
+  min-height: 150px;
+  overflow: hidden;
+}
+
+.editor-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #34343f transparent;
+}
+
+.editor[data-fixed] .editor-scroll {
+  height: 100%;
+  overflow-y: hidden;
+}
+
+.editor-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.code {
+  margin: 0;
+  padding: 10px 0;
+  min-width: max-content;
+  font: 400 13px/1.7 var(--mono);
+  counter-reset: ln;
+  tab-size: 2;
+}
+
+.code code {
+  display: block;
+  font: inherit;
+}
+
+.line {
+  position: relative;
+  display: block;
+  min-height: 1lh;
+  padding: 0 18px 0 54px;
+  white-space: pre;
+  counter-increment: ln;
+}
+
+.line::before {
+  content: counter(ln);
+  position: absolute;
+  left: 0;
+  width: 42px;
+  text-align: right;
+  color: #6f6c66;
+  user-select: none;
+}
+
+.line[data-focus] {
+  background: rgb(182 243 106 / 0.06);
+}
+
+.line[data-focus]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 3px;
+  background: var(--phosphor);
+}
+
+.code-text {
+  display: inline-block;
+}
+
+.is-leaving {
+  opacity: 0;
+  transform: translateX(-10px);
+  transition:
+    opacity 120ms ease-in,
+    transform 120ms ease-in;
+  transition-delay: calc(var(--i, 0) * 4ms);
+}
+
+/* the muted palette, derived from the page's own colours */
+.t-keyword {
+  color: var(--phosphor);
+}
+.t-string {
+  color: var(--string);
+}
+.t-comment {
+  color: var(--comment);
+  font-style: italic;
+}
+.t-entity {
+  color: var(--text);
+  font-weight: 500;
+}
+.t-class {
+  color: #f0ddb4;
+}
+.t-property {
+  color: #b7c4ab;
+}
+.t-identifier,
+.t-jsxliterals {
+  color: #d3cfc6;
+}
+.t-sign {
+  color: #8f8c84;
+}
+
+.live {
+  color: #f0ddb4;
+}
+
+.live.is-changing {
+  color: var(--amber);
+}
+
+:root[data-motion="on"] .live {
+  transition: color 150ms ease-out;
+}
+
+[data-changed] {
+  color: var(--phosphor);
+}
+
+:root[data-motion="on"] [data-changed] {
+  animation: flash 400ms ease-out;
+}
+
+:root[data-motion="off"] [data-changed] {
+  text-decoration: underline;
+  text-decoration-color: var(--phosphor);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+@keyframes flash {
+  from {
+    color: #101014;
+    background: var(--phosphor);
+  }
+}
+
+.cursor {
+  display: inline-block;
+  width: 0.62em;
+  height: 1.2em;
+  margin-left: 3px;
+  vertical-align: text-bottom;
+  background: var(--phosphor);
+}
+
+:root[data-motion="on"] .cursor {
+  animation: blink 1.1s step-end infinite;
+}
+
+.editor[data-paused="true"] .cursor {
+  animation-play-state: paused;
+}
+
+@keyframes blink {
+  0%,
+  49.9% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.install-view .line {
+  padding-right: 18px;
+  white-space: pre-wrap;
+}
+
+.install-view .copy {
+  margin-left: 12px;
+  vertical-align: middle;
+}
+
+.install-view a {
+  color: var(--phosphor);
+}
+
+.install-actions {
+  display: flex;
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 959px) {
+  .code {
+    font-size: 12px;
+  }
+
+  .line {
+    padding-left: 44px;
+  }
+
+  .line::before {
+    width: 32px;
+  }
+}
+
+.install-view .code {
+  min-width: 0;
+}
