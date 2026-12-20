@@ -163,9 +163,12 @@ export function createGestures(host: GestureHost) {
       linked.threshold,
     );
     linked.split = withLines(host.state().zoneSplit, linked.lines, dragged);
-    for (const { id, zone } of linked.holders) {
+    const { holders } = linked;
+    for (const { id, zone } of holders) {
       // A listener may have ended the session; the rest is drawn by the store from the snapshot.
-      if (session !== s) return;
+      // One that changed the windows has had them drawn again by a nested refresh, which replaced
+      // the list: what is left of this one may name a window that no longer follows.
+      if (session !== s || linked.holders !== holders) return;
       const rect = zoneRect(zone, bounds, linked.split);
       host.setLive(id, rect);
       if (id === s.id) s.rect = rect;
@@ -183,10 +186,20 @@ export function createGestures(host: GestureHost) {
     host.commit(host.state());
   }
 
-  function update(s: Session, pointer: Point): void {
-    if (session !== s || !isPoint(pointer)) return;
-    if (s.linked !== null) return updateLinked(s, s.linked, pointer);
+  function update(s: Session, reported: Point): void {
+    if (session !== s || !isPoint(reported)) return;
+    if (s.linked !== null) return updateLinked(s, s.linked, reported);
     const { env } = s;
+    // A cursor cannot leave a screen, so a window that is dragged never takes the spot it was
+    // grabbed by off the surface: the user can always grab it there again. The same point finds
+    // the drop target, and a resize follows the pointer wherever it goes.
+    const pointer =
+      s.direction === null
+        ? {
+            x: Math.min(Math.max(reported.x, 0), env.bounds.width),
+            y: Math.min(Math.max(reported.y, 0), env.bounds.height),
+          }
+        : reported;
     // Worked out before the session changes, so that a frame that is dropped leaves no trace.
     const torn = s.direction === null && s.grab !== null ? tornRect(s, s.grab, pointer) : null;
     const release = s.direction !== null && !s.released && s.origin.stage === "snapped";

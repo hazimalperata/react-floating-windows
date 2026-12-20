@@ -181,14 +181,13 @@ export function createWindowManager(options: WindowManagerOptions = {}): WindowM
     const next = sanitized(proposed);
     const quiet = next === state && !unpublished;
     const changed = next.windows !== state.windows;
-    const splitMoved = next.zoneSplit !== state.zoneSplit;
     state = next;
     unpublished = false;
     // Snapping must not line up with a window that closed, minimized or left meanwhile, and a
     // running gesture works with the bounds and limits that hold now.
-    // A moved line changes where snapped windows belong, which is as stale as new bounds.
-    if (splitMoved) gestures.refresh(true);
-    else if (refresh !== null || changed) gestures.refresh(refresh === "stale");
+    // A line moves only together with the windows that sit at it (or after the gesture ended), so
+    // `changed` already covers it.
+    if (refresh !== null || changed) gestures.refresh(refresh === "stale");
     if (quiet) return;
     const moved: [string, Rect][] = [];
     for (const id of next.ids) {

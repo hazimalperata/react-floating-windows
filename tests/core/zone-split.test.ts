@@ -135,6 +135,31 @@ describe("entering a zone", () => {
     expect(rectOf(m, "b")).toEqual(r(600, 0, 400, 600));
   });
 
+  it("does not count a closed window, so the first snap after closing everything is a half", () => {
+    const m = four();
+    m.snap("a", "left");
+    m.snap("b", "right");
+    m.setZoneSplit({ x: 0.7 });
+    m.close("a");
+    m.close("b");
+    m.snap("c", "right");
+    expect(rectOf(m, "c")).toEqual(r(500, 0, 500, 600));
+    expect(m.getSnapshot().zoneSplit.x).toBe(0.5);
+    // The closed windows were refitted under the new line, so reopening one lands in the half.
+    m.open("a");
+    expect(rectOf(m, "a")).toEqual(r(0, 0, 500, 600));
+  });
+
+  it("does not count a window that was closed while minimized from snapped", () => {
+    const m = four();
+    m.snap("a", "left");
+    m.setZoneSplit({ x: 0.6 });
+    m.minimize("a");
+    m.close("a");
+    m.snap("b", "right");
+    expect(rectOf(m, "b")).toEqual(r(500, 0, 500, 600));
+  });
+
   it("does not count a window that is not registered", () => {
     const m = setup([at("b")]);
     const unregister = m.register(at("a"));

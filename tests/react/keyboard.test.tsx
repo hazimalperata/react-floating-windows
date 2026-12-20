@@ -539,9 +539,9 @@ describe("announcements", () => {
       await renderDesktop(<Desk inner={buttons} />);
       byId("snap-left").focus();
       await userEvent.keyboard("{Enter}");
-      await expect.poll(announced, { timeout: 3000 }).toBe("Snapped to the left half");
+      await expect.poll(announced, { timeout: 3000 }).toBe("Snapped to the left side");
       await userEvent.click(byId("snap-top-right"));
-      await expect.poll(announced, { timeout: 3000 }).toBe("Snapped to the top right quarter");
+      await expect.poll(announced, { timeout: 3000 }).toBe("Snapped to the top right corner");
     });
 
     test("the labels replace the English text", async () => {

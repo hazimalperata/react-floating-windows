@@ -45,6 +45,7 @@ describe("the core entry", () => {
       "createWindowManager",
       "dropTargetAt",
       "getWindow",
+      "landingRect",
       "normalizeLimits",
       "parseLayout",
       "resizeRect",

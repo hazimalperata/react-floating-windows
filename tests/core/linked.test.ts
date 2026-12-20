@@ -166,6 +166,8 @@ describe("the options of a linked resize", () => {
       m.configure("a", { snap });
       dragRight(m);
       expect(m.getSnapshot().windows.a?.stage).toBe("normal");
+      expect(snapshotRect(m, "b")).toEqual(r(500, 0, 500, 600));
+      expect(m.getRect("b")).toEqual(r(500, 0, 500, 600));
     }
   });
 
@@ -209,6 +211,44 @@ describe("actions during a linked resize", () => {
     expect(m.getSnapshot().zoneSplit.x).toBe(0.6);
     m.open("b");
     expect(snapshotRect(m, "b")).toEqual(r(600, 0, 400, 600));
+  });
+
+  it("draws no follower that a listener closed in the middle of a frame", () => {
+    const m = quarters();
+    // b is drawn before c; its listener closes c, which ends the walk over the old followers.
+    m.subscribeRect("b", () => {
+      if (m.getSnapshot().windows.c?.open) m.close("c");
+    });
+    const g = begin(m, "a", "right");
+    g.update({ x: 600, y: 300 });
+    expect(m.getSnapshot().windows.c?.open).toBe(false);
+    expect(m.getRect("c")).toEqual(snapshotRect(m, "c"));
+    g.cancel();
+  });
+
+  it("ends the gesture when a line is set by hand, with every window where the snapshot has it", () => {
+    const m = halves();
+    const g = begin(m, "a", "right");
+    g.update({ x: 600, y: 300 });
+    m.setZoneSplit({ x: 0.3 });
+    expect(m.getSnapshot().gesture).toBeNull();
+    expect(m.getSnapshot().zoneSplit.x).toBe(0.3);
+    for (const id of ["a", "b"]) expect(m.getRect(id)).toEqual(snapshotRect(m, id));
+    expect(snapshotRect(m, "a")).toEqual(r(0, 0, 300, 600));
+    expect(snapshotRect(m, "b")).toEqual(r(300, 0, 700, 600));
+    g.update({ x: 700, y: 300 });
+    expect(m.getSnapshot().zoneSplit.x).toBe(0.3);
+  });
+
+  it("holds the line at a neighbour's new minimum at once", () => {
+    const m = halves();
+    const g = begin(m, "a", "right");
+    g.update({ x: 600, y: 300 });
+    m.configure("b", { minSize: { width: 450, height: 80 } });
+    expect(m.getRect("a")).toEqual(r(0, 0, 550, 600));
+    expect(m.getRect("b")).toEqual(r(550, 0, 450, 600));
+    g.commit();
+    expect(m.getSnapshot().zoneSplit.x).toBe(0.55);
   });
 
   it("follows the pointer under the new bounds", () => {
@@ -297,6 +337,25 @@ describe("resizeBy on a snapped window", () => {
     const before = m.getSnapshot();
     m.resizeBy("a", { width: 0, height: 0 });
     expect(m.getSnapshot()).toBe(before);
+  });
+
+  it("does not move a line that is already past its range, not even by a rounding error", () => {
+    const m = createWindowManager();
+    m.setBounds({ width: 857, height: 600 });
+    m.register(at("a"));
+    m.register(at("b"));
+    m.snap("a", "left");
+    m.snap("b", "right");
+    m.setZoneSplit({ x: 0.6 });
+    // The right window now needs more than its zone has: the line is outside its range.
+    m.configure("b", { minSize: { width: 400, height: 80 } });
+    const before = m.getSnapshot();
+    const listener = vi.fn();
+    m.subscribe(listener);
+    m.resizeBy("a", { width: 10, height: 0 });
+    expect(m.getSnapshot()).toBe(before);
+    expect(m.getSnapshot().zoneSplit.x).toBe(0.6);
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it("frees a snapped window that is closed", () => {

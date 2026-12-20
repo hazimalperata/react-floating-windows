@@ -100,6 +100,11 @@ describe("zoneRect", () => {
     expect(zoneRect("right", { width: 801, height: 600 }, split)).toEqual(r(400, 0, 401, 600));
   });
 
+  it("does not round a position that is only almost whole up: 459.9 pixels floor to 459", () => {
+    const split = { x: 459.9 / 800, left: 0.5, right: 0.5 };
+    expect(zoneRect("left", { width: 800, height: 600 }, split)).toEqual(r(0, 0, 459, 600));
+  });
+
   it.each([800, 801, 1366, 1920])(
     "gives back every whole vertical line position of %i pixels",
     (length) => {

@@ -136,6 +136,41 @@ describe("moving", () => {
     expect(off.getRect("a")?.x).toBe(195);
   });
 
+  describe("a pointer beyond the surface", () => {
+    it.each(["titlebar", "full"] as const)(
+      "keeps the point the window was grabbed by on the surface in %s mode",
+      (keepInBounds) => {
+        const m = setup([at("a", { x: 100, y: 100, width: 340, height: 200 })], { keepInBounds });
+        // Grabbed 200 px into the window.
+        const gesture = m.beginGesture("a", "move", { x: 300, y: 150 });
+        gesture?.update({ x: -500, y: 150 });
+        const { x, width } = m.getRect("a") ?? { x: NaN, width: NaN };
+        expect(width).toBe(340);
+        // In "full" mode the window cannot go left of 0 anyway.
+        expect(x).toBe(keepInBounds === "full" ? 0 : -200);
+      },
+    );
+
+    it("stops a window pulled far below the area where the clamp stops it", () => {
+      const m = pair();
+      const gesture = m.beginGesture("a", "move", { x: 150, y: 110 });
+      gesture?.update({ x: 150, y: 600 });
+      const atEdge = m.getRect("a");
+      gesture?.update({ x: 150, y: 5000 });
+      expect(m.getRect("a")).toEqual(atEdge);
+      expect(atEdge?.y).toBe(B.height - 32);
+    });
+
+    it("still offers the left zone to a pointer beyond the left edge", () => {
+      const m = pair({ snap: { zones: true } });
+      const gesture = m.beginGesture("a", "move", { x: 150, y: 300 });
+      gesture?.update({ x: -500, y: 300 });
+      expect(m.getSnapshot().gesture?.dropTarget).toBe("left");
+      gesture?.commit();
+      expect(m.getSnapshot().windows.a).toMatchObject({ stage: "snapped", zone: "left" });
+    });
+  });
+
   describe("drop targets", () => {
     it("reports a zone once per change and applies it on commit", () => {
       const m = pair({ snap: { zones: true } });
@@ -738,7 +773,7 @@ describe("arranging", () => {
   });
 
   it("keeps the minimum size when the cells are smaller, and every window on the surface", () => {
-    const m = createWindowManager({ keepInBounds: "full" });
+    const m = createWindowManager();
     m.setBounds({ width: 300, height: 200 });
     for (const id of "abcdefghi") m.register(sized(id));
     m.tile();

@@ -7,7 +7,7 @@ export type { SnapContext } from "./geometry/snap";
 export { dropTargetAt, zoneRect } from "./geometry/zones";
 export { cascadePosition, tileRects } from "./geometry/arrange";
 export { createWindowManager } from "./store";
-export { getWindow } from "./transitions";
+export { getWindow, landingRect } from "./transitions";
 export type {
   GestureHandle,
   GestureState,

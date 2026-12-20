@@ -54,7 +54,13 @@ test("the React entry exports exactly the parts, the hooks and three values of t
 test("the geometry helpers and the defaults come from the core entry only", () => {
   const coreOnly = Object.keys(core).filter((name) => !CORE_VALUES.includes(name));
   expect(coreOnly).toEqual(
-    expect.arrayContaining(["DEFAULT_SNAP", "DEFAULT_ZONE_SPLIT", "clampRect", "resolveLength"]),
+    expect.arrayContaining([
+      "DEFAULT_SNAP",
+      "DEFAULT_ZONE_SPLIT",
+      "clampRect",
+      "landingRect",
+      "resolveLength",
+    ]),
   );
   for (const name of coreOnly) expect(react, name).not.toHaveProperty(name);
 });

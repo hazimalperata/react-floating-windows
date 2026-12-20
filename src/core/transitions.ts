@@ -179,9 +179,10 @@ export function zoneHolders(
 
 /**
  * The lines a window entering `zone` finds. A line that another registered window holds (one
- * that is snapped, or minimized out of a snapped stage, open or not, at a zone that touches it)
- * stays where it is, since moving it would drag that window along. The others start at the
- * middle. A window that is already in `zone` changes nothing.
+ * that is open and snapped, or minimized out of a snapped stage, at a zone that touches it)
+ * stays where it is, since moving it would drag that window along. A closed window holds nothing:
+ * closing is how a window is put away, and it is fitted again under the lines when it reopens.
+ * The others start at the middle. A window that is already in `zone` changes nothing.
  */
 export function entrySplit(state: WindowManagerState, id: string, zone: SnapZone): ZoneSplit {
   const self = getWindow(state, id);
@@ -189,7 +190,7 @@ export function entrySplit(state: WindowManagerState, id: string, zone: SnapZone
   const held = new Set<string>();
   for (const other of state.ids) {
     const win = other === id ? undefined : getWindow(state, other);
-    if (win === undefined || win.zone === null) continue;
+    if (win === undefined || win.zone === null || !win.open) continue;
     const snapped =
       win.stage === "snapped" || (win.stage === "minimized" && win.prevStage === "snapped");
     if (snapped) for (const line of zoneLines(win.zone)) held.add(line);
@@ -268,7 +269,7 @@ export function arrange(
  * A window's rectangle for its cell: its own limits apply, with the maximum capped at the cell, so
  * a window stays inside its cell unless its minimum size forbids it.
  */
-function fitCell(cell: Rect, { bounds, mode, grab, limits }: Fit): Rect {
+function fitCell(cell: Rect, { bounds, grab, limits }: Fit): Rect {
   const inCell = normalizeLimits({
     minSize: limits.minSize,
     maxSize: {
@@ -277,7 +278,9 @@ function fitCell(cell: Rect, { bounds, mode, grab, limits }: Fit): Rect {
     },
     aspectRatio: limits.aspectRatio,
   });
-  return clampRect(cell, bounds, mode, inCell, grab);
+  // Always "full": arranging exists to put every window on the surface, whatever the manager lets
+  // a free window do.
+  return clampRect(cell, bounds, "full", inCell, grab);
 }
 
 export function tileAll(

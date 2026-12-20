@@ -903,4 +903,25 @@ describe("reveal", () => {
     expect(m.getSnapshot()).toBe(before);
     expect(listener).not.toHaveBeenCalled();
   });
+
+  it("does nothing during the window's own gesture", () => {
+    const { m } = revealSetup();
+    const gesture = m.beginGesture("a", "move", { x: 150, y: 150 });
+    gesture?.update({ x: 850, y: 550 });
+    const live = m.getRect("a");
+    const before = m.getSnapshot();
+    m.reveal("a");
+    expect(m.getSnapshot()).toBe(before);
+    expect(m.getRect("a")).toEqual(live);
+    gesture?.cancel();
+  });
+
+  it("does nothing for a window that is not placed yet", () => {
+    const m = createWindowManager();
+    m.register(at("a"));
+    expect(m.getSnapshot().windows.a?.placed).toBe(false);
+    const before = m.getSnapshot();
+    m.reveal("a");
+    expect(m.getSnapshot()).toBe(before);
+  });
 });

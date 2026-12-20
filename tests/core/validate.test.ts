@@ -260,17 +260,21 @@ describe("the last line of defence against rectangles that are not finite", () =
     expect(parseLayout(JSON.parse(JSON.stringify(m.getLayout())), 1)).not.toBeNull();
   });
 
-  it("skips a gesture frame that would produce a non-finite rectangle", () => {
+  it("keeps every rectangle of a gesture finite, whatever the pointer reports", () => {
     const m = setup([at("a")], { snap: { grid: 20 } });
     const gesture = m.beginGesture("a", "move", { x: -1e308, y: 110 });
-    const rects = vi.fn();
-    m.subscribeRect("a", rects);
-    // The delta overflows to Infinity and the grid turns it into NaN.
+    const finite = () => Object.values(m.getRect("a") ?? {}).every(Number.isFinite);
+    // A move reads the pointer clamped to the surface, so the delta stays a number; the grid
+    // would turn an infinite one into NaN, and such a frame is skipped.
     gesture?.update({ x: 1e308, y: 110 });
-    expect(rects).not.toHaveBeenCalled();
-    expect(m.getRect("a")).toEqual(R);
+    expect(finite()).toBe(true);
     gesture?.update({ x: -1e308 + 10, y: 110 });
     gesture?.commit();
+    expect(Object.values(m.getSnapshot().windows.a?.rect ?? {}).every(Number.isFinite)).toBe(true);
+    const resize = m.beginGesture("a", { resize: "right" }, { x: -1e308, y: 110 });
+    resize?.update({ x: 1e308, y: 110 });
+    expect(finite()).toBe(true);
+    resize?.commit();
     expect(Object.values(m.getSnapshot().windows.a?.rect ?? {}).every(Number.isFinite)).toBe(true);
   });
 

@@ -92,6 +92,17 @@ function Rect() {
 const rectText = () => document.querySelector('[data-testid="rect"]')?.textContent;
 
 describe("moving", () => {
+  test("a pointer far beyond the left edge leaves the grabbed spot on the surface", async () => {
+    const { boundary } = await renderDesktop(<Desk />);
+    const p = pointer(bar(), boundary());
+    // Grabbed 200 px into the 300 px wide window.
+    p.down({ x: 300, y: 110 });
+    p.move({ x: -500, y: 110 });
+    await flushFrame();
+    expect(boxIn(boundary())).toMatchObject({ x: -200, width: 300 });
+    p.up();
+  });
+
   test("a drag by the title bar moves the frame live and commits on up", async () => {
     const { boundary, store } = await renderDesktop(
       <Desk>

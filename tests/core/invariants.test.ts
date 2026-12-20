@@ -499,7 +499,9 @@ actions:\n${lines}`);
 
   for (let i = 0; i < steps; i++) {
     const before = m.getSnapshot();
-    const layoutBefore = JSON.stringify(m.getLayout());
+    // Serialised only for `forget` steps below: doing it on every step made the test time out
+    // under load.
+    const layoutBefore = m.getLayout();
     deepFreeze(before);
     events = [];
     log.push("(running)");
@@ -519,7 +521,8 @@ actions:\n${lines}`);
       // `forget` of a pending entry keeps the snapshot but tells listeners, because `getLayout()`
       // answers differently (documented on the action).
       const forgotLayout =
-        desc.startsWith("forget ") && JSON.stringify(m.getLayout()) !== layoutBefore;
+        desc.startsWith("forget ") &&
+        JSON.stringify(m.getLayout()) !== JSON.stringify(layoutBefore);
       if (s === before && stateCalls !== 0 && !forgotLayout) {
         fail(`unchanged with ${stateCalls} notifications`);
       }
@@ -651,6 +654,40 @@ actions:\n${lines}`);
           rect.y < -EPS ||
           rect.y > Math.max(0, s.bounds.height - gh) + EPS;
         if (real && lost) fail("title bar out of reach", { id, rect, bounds: s.bounds, grab });
+      }
+    }
+
+    // Open snapped windows meet at the lines, in the snapshot and while a linked resize moves them
+    // on live rectangles: every window on the left ends where every window on the right begins,
+    // and the quarters of a side share their line. A follower that was not redrawn breaks this.
+    // The window under the gesture is left out: when the bounds change, it keeps its old rectangle
+    // until the next frame, which is as it should be.
+    if (measured(s.bounds)) {
+      const holders = s.ids.flatMap((id) => {
+        const w = s.windows[id];
+        return w !== undefined &&
+          w.placed &&
+          w.open &&
+          w.stage === "snapped" &&
+          w.zone !== null &&
+          s.gesture?.id !== id
+          ? [{ id, zone: w.zone, rect: m.getRect(id) ?? w.rect }]
+          : [];
+      });
+      for (const a of holders) {
+        for (const b of holders) {
+          if (
+            a.zone.endsWith("left") &&
+            b.zone.endsWith("right") &&
+            a.rect.x + a.rect.width !== b.rect.x
+          ) {
+            fail("the left and right windows do not meet at the line", { a, b });
+          }
+          const sameSide = a.zone.startsWith("top-") && a.zone.slice(4) === b.zone.slice(7);
+          if (sameSide && b.zone.startsWith("bottom-") && a.rect.y + a.rect.height !== b.rect.y) {
+            fail("the quarters of a side do not meet at their line", { a, b });
+          }
+        }
       }
     }
 

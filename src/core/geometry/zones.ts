@@ -131,7 +131,11 @@ export function placeLine(
   if (range === null || !Number.isFinite(fraction) || fraction <= 0 || fraction >= 1) return split;
   const length = line === "x" ? bounds.width : bounds.height;
   const p = fraction * length;
-  const value = p < range.lo ? range.lo / length : p > range.hi ? range.hi / length : fraction;
+  // An end the range was widened to is the line's own position; dividing it again could move the
+  // line by a rounding error, so the line stays as it is.
+  const now = split[line] * length;
+  const end = (pixels: number) => (pixels === now ? split[line] : pixels / length);
+  const value = p < range.lo ? end(range.lo) : p > range.hi ? end(range.hi) : fraction;
   if (!Number.isFinite(value) || value <= 0 || value >= 1 || value === split[line]) return split;
   return { ...split, [line]: value };
 }
