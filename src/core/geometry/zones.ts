@@ -30,17 +30,27 @@ export function dropTargetAt(pointer: Point, bounds: Size, threshold: number): D
 }
 
 /**
+ * The pixel position of a line at `fraction` of `length`. A fraction made from a whole position
+ * (460 / 800) can multiply back to a hair under it (459.99999999999994), so a tiny epsilon is
+ * added before rounding down; a true half pixel still goes down, which leaves the odd pixel to
+ * the right and bottom parts.
+ */
+function linePosition(length: number, fraction: number): number {
+  return Math.floor(length * fraction + 1e-6);
+}
+
+/**
  * The rectangle of a zone on a surface of `bounds`, cut at the lines of `split`. The right and
  * bottom parts take the odd pixel, so two zones that meet at a line never leave a gap.
  */
 export function zoneRect(zone: SnapZone, bounds: Size, split: ZoneSplit): Rect {
-  const left = Math.floor(bounds.width * split.x);
+  const left = linePosition(bounds.width, split.x);
   const isRight = zone.endsWith("right");
   const x = isRight ? left : 0;
   const width = isRight ? bounds.width - left : left;
 
   if (zone === "left" || zone === "right") return { x, y: 0, width, height: bounds.height };
-  const top = Math.floor(bounds.height * split[isRight ? "right" : "left"]);
+  const top = linePosition(bounds.height, split[isRight ? "right" : "left"]);
   const isBottom = zone.startsWith("bottom");
   return {
     x,

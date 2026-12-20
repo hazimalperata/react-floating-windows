@@ -185,6 +185,18 @@ describe("the options of a linked resize", () => {
   });
 });
 
+describe("a line at a whole pixel", () => {
+  it("ends exactly where the pointer put it, though 460 / 800 times 800 is a hair under 460", () => {
+    const m = halves();
+    m.setBounds({ width: 800, height: 600 });
+    const g = begin(m, "a", "right", { x: 400, y: 300 });
+    g.update({ x: 460, y: 300 });
+    g.commit();
+    expect(snapshotRect(m, "a")).toEqual(r(0, 0, 460, 600));
+    expect(snapshotRect(m, "b")).toEqual(r(460, 0, 340, 600));
+  });
+});
+
 describe("actions during a linked resize", () => {
   it("keeps the live rectangles when a neighbour closes, and the commit leaves the line", () => {
     const m = halves();

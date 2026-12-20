@@ -985,18 +985,18 @@ describe("linked resizing of snapped halves", () => {
     const start = centre(handle("right"));
     const p = pointer(handle("right"));
     p.down(start);
-    p.move({ x: start.x + 40, y: start.y });
+    p.move({ x: start.x + 20, y: start.y });
     await vi.waitFor(() => expect(frameById("a").hasAttribute("data-resizing")).toBe(true));
     await flushFrame();
     const during = commits.count;
     const neighbourAt = variable("b", "--window-x");
     for (let i = 1; i <= 8; i++) {
-      p.move({ x: start.x + 40 + i * 5, y: start.y });
+      p.move({ x: start.x + 20 + i * 5, y: start.y });
       await flushFrame();
     }
     // The neighbour moved, through its live rectangle, and nothing rendered for it.
     expect(variable("b", "--window-x")).not.toBe(neighbourAt);
-    expect(variable("b", "--window-x")).toBe("480px");
+    expect(variable("b", "--window-x")).toBe("460px");
     expect(commits.count).toBe(during);
     p.up();
     await vi.waitFor(() => expect(frameById("a").hasAttribute("data-resizing")).toBe(false));

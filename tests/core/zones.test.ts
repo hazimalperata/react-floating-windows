@@ -94,6 +94,43 @@ describe("zoneRect", () => {
     expect(zoneRect("right", odd, split)).toEqual(r(240, 0, 561, 601));
   });
 
+  it("keeps the odd pixel on the right when the line is a true half pixel", () => {
+    const split = { x: 0.5, left: 0.5, right: 0.5 };
+    expect(zoneRect("left", { width: 801, height: 600 }, split)).toEqual(r(0, 0, 400, 600));
+    expect(zoneRect("right", { width: 801, height: 600 }, split)).toEqual(r(400, 0, 401, 600));
+  });
+
+  it.each([800, 801, 1366, 1920])(
+    "gives back every whole vertical line position of %i pixels",
+    (length) => {
+      const failing: number[] = [];
+      for (let p = 1; p < length; p++) {
+        const split = { ...DEFAULT_ZONE_SPLIT, x: p / length };
+        const left = zoneRect("left", { width: length, height: 600 }, split);
+        const right = zoneRect("right", { width: length, height: 600 }, split);
+        if (left.width !== p || right.x !== p || right.width !== length - p) failing.push(p);
+      }
+      expect(failing).toEqual([]);
+    },
+  );
+
+  it.each([600, 601, 768, 1080])(
+    "gives back every whole horizontal line position of %i pixels",
+    (length) => {
+      const failing: string[] = [];
+      for (let p = 1; p < length; p++) {
+        const size = { width: 800, height: length };
+        const l = zoneRect("top-left", size, { ...DEFAULT_ZONE_SPLIT, left: p / length });
+        const lb = zoneRect("bottom-left", size, { ...DEFAULT_ZONE_SPLIT, left: p / length });
+        const rt = zoneRect("top-right", size, { ...DEFAULT_ZONE_SPLIT, right: p / length });
+        const rb = zoneRect("bottom-right", size, { ...DEFAULT_ZONE_SPLIT, right: p / length });
+        if (l.height !== p || lb.y !== p || lb.height !== length - p) failing.push(`left ${p}`);
+        if (rt.height !== p || rb.y !== p || rb.height !== length - p) failing.push(`right ${p}`);
+      }
+      expect(failing).toEqual([]);
+    },
+  );
+
   it.each([799, 800, 801])("leaves no gap between the halves of %i pixels", (width) => {
     for (const x of [0.3, 0.5, 0.61]) {
       const split = { x, left: 0.5, right: 0.5 };
