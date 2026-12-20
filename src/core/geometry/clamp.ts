@@ -46,10 +46,25 @@ export function normalizeLimits(limits: Partial<SizeLimits> = {}): SizeLimits {
   };
 }
 
-/** Width drives; the height follows from the ratio and both ranges are respected. */
-function sizeForRatio(width: number, widthRange: Range, heightRange: Range, ratio: number): Size {
+/**
+ * Width drives; the height follows from the ratio and both ranges are respected. A `height` that
+ * already matches the fitted width is kept as it is: dividing again can differ in the last bit
+ * (132.6 / 1.3 is 101.99999999999999), and a fit must change nothing that already fits.
+ */
+function sizeForRatio(
+  width: number,
+  height: number,
+  widthRange: Range,
+  heightRange: Range,
+  ratio: number,
+): Size {
   const fitted = fitDriver(width, widthRange, heightRange, 1 / ratio);
-  return { width: fitted, height: fitted / ratio };
+  const exact = fitted / ratio;
+  const keeps =
+    fitted === width &&
+    Number.isFinite(exact) &&
+    Math.abs(height - exact) <= Math.abs(exact) * 1e-12;
+  return { width: fitted, height: keeps ? height : exact };
 }
 
 /** A size within the limits; with an aspect ratio the width drives and both ranges are kept. */
@@ -57,7 +72,7 @@ export function clampSize(size: Size, limits: SizeLimits): Size {
   const widthRange = { lo: limits.minSize.width, hi: limits.maxSize.width };
   const heightRange = { lo: limits.minSize.height, hi: limits.maxSize.height };
   if (limits.aspectRatio !== undefined) {
-    return sizeForRatio(size.width, widthRange, heightRange, limits.aspectRatio);
+    return sizeForRatio(size.width, size.height, widthRange, heightRange, limits.aspectRatio);
   }
   return {
     width: clampNumber(size.width, widthRange),
@@ -106,7 +121,7 @@ export function clampRect(
             width: clampNumber(limited.width, widthRange),
             height: clampNumber(limited.height, heightRange),
           }
-        : sizeForRatio(limited.width, widthRange, heightRange, limits.aspectRatio);
+        : sizeForRatio(limited.width, limited.height, widthRange, heightRange, limits.aspectRatio);
     return {
       x: place(rect.x, 0, bounds.width - size.width),
       y: place(rect.y, 0, bounds.height - size.height),

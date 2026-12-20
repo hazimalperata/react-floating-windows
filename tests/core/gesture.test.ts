@@ -492,12 +492,7 @@ describe("moving", () => {
     });
 
     it("cancels back to the exact rectangle when nothing underneath changed", () => {
-      const m = setup(
-        [at("v", { x: 100, y: 100, width: 260, height: 200 }, { aspectRatio: 1.3 })],
-        {
-          keepInBounds: "full",
-        },
-      );
+      const m = setup([at("v", { x: 100, y: 100, width: 260, height: 200 }, { aspectRatio: 1.3 })]);
       // A height-driven resize leaves 132.6 x 102, and 132.6 / 1.3 is not exactly 102.
       const resize = m.beginGesture("v", { resize: "bottom" }, { x: 200, y: 300 });
       resize?.update({ x: 200, y: 202 });

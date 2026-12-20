@@ -456,6 +456,7 @@ actions:\n${lines}`);
 
   for (let i = 0; i < steps; i++) {
     const before = m.getSnapshot();
+    const layoutBefore = JSON.stringify(m.getLayout());
     deepFreeze(before);
     events = [];
     log.push("(running)");
@@ -474,7 +475,9 @@ actions:\n${lines}`);
       if (s !== before && stateCalls !== 1) fail(`changed with ${stateCalls} notifications`);
       // `forget` of a pending entry keeps the snapshot but tells listeners, because `getLayout()`
       // answers differently (documented on the action).
-      if (s === before && stateCalls !== 0 && !desc.startsWith("forget ")) {
+      const forgotLayout =
+        desc.startsWith("forget ") && JSON.stringify(m.getLayout()) !== layoutBefore;
+      if (s === before && stateCalls !== 0 && !forgotLayout) {
         fail(`unchanged with ${stateCalls} notifications`);
       }
       const firstState = events.indexOf("state");
