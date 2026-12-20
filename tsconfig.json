@@ -15,5 +15,13 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src", "tests", "dev", "scripts", "tsdown.config.ts", "vitest.config.ts"]
+  "include": [
+    "src",
+    "tests",
+    "dev",
+    "scripts",
+    "tsdown.config.ts",
+    "vitest.config.ts",
+    "vite.config.ts"
+  ]
 }

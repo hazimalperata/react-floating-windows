@@ -125,7 +125,8 @@ function FrameBody({ props, forwardedRef, state, z, placed, hidden }: BodyProps)
     width: "var(--window-width)",
     height: "var(--window-height)",
     zIndex: "var(--window-z)",
-    "--window-z": String(z),
+    // Even values only: the snap preview takes the odd one under the dragged window.
+    "--window-z": String(z * 2),
     ...(placed ? undefined : { visibility: "hidden" }),
     ...(hidden ? { display: "none" } : undefined),
   } as CSSProperties;

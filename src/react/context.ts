@@ -34,6 +34,8 @@ export type ManagerContextValue = {
   announce: (message: string) => void;
   /** The id of the title bar's help text, which title bars point `aria-describedby` at. */
   helpId: string;
+  /** Looks at the store's layout now; for a change that notifies nobody (a forgotten window). */
+  checkLayout: () => void;
   /** Unique per manager root, so DOM ids built from window ids do not collide across managers. */
   idPrefix: string;
 };

@@ -49,6 +49,38 @@ while (queue.length > 0) {
   }
 }
 
+// The React entry re-exports the whole core surface, values and types, so that a React user never
+// needs the core entry. Compares the names each declaration file exports.
+function exportedNames(file) {
+  const names = new Set();
+  const source = read(file);
+  for (const block of source.matchAll(/export\s*\{([^}]*)\}/g)) {
+    for (const part of block[1].split(",")) {
+      const name = part
+        .trim()
+        .replace(/^type\s+/, "")
+        .split(/\s+as\s+/)
+        .pop();
+      if (name) names.add(name);
+    }
+  }
+  for (const match of source.matchAll(
+    /export\s+(?:declare\s+)?(?:function|const|class|type|interface)\s+(\w+)/g,
+  )) {
+    names.add(match[1]);
+  }
+  return names;
+}
+const coreTypes = resolve(dist, "core/index.d.ts");
+const reactTypes = resolve(dist, "index.d.ts");
+if (existsSync(coreTypes) && existsSync(reactTypes)) {
+  const have = exportedNames(reactTypes);
+  const missing = [...exportedNames(coreTypes)].filter((name) => !have.has(name));
+  if (missing.length > 0) {
+    errors.push(`dist/index.d.ts does not export the core's ${missing.join(", ")}`);
+  }
+}
+
 if (errors.length > 0) {
   console.error(errors.map((message) => `check-dist: ${message}`).join("\n"));
   process.exit(1);

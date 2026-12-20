@@ -6,3 +6,5 @@ export type {
   SurfaceProps as ViewportProps,
   SurfaceState,
 } from "./Surface";
+export { SnapPreview } from "./SnapPreview";
+export type { SnapPreviewProps, SnapPreviewState } from "./SnapPreview";

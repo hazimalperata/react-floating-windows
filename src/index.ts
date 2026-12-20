@@ -5,5 +5,5 @@ export type { UseWindowResult, WindowInfo } from "./react/hooks";
 export type { WindowPartState } from "./react/context";
 export type { Labels } from "./react/labels";
 export type { HTMLProps, PartProps } from "./react/render";
-export { createWindowManager } from "./core";
-export type * from "./core";
+// The whole public surface of the core, so a React user never needs the `/core` entry.
+export * from "./core";

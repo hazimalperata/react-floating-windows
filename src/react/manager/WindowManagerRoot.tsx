@@ -5,6 +5,7 @@ import {
   DEFAULT_SNAP,
   createWindowManager,
   type KeepInBounds,
+  type Layout,
   type Size,
   type SnapOptions,
   type WindowManagerStore,
@@ -12,7 +13,9 @@ import {
 import { ManagerContext, type ManagerContextValue } from "../context";
 import { DEFAULT_LABELS, type Labels } from "../labels";
 import { Announcer, useAnnouncer } from "./Announcer";
+import { isDevelopment } from "../isDevelopment";
 import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
+import { createLayoutSync, type PersistOptions } from "./layoutSync";
 
 export type WindowManagerRootProps = {
   /** A store created outside; the option props below are then ignored. */
@@ -21,25 +24,27 @@ export type WindowManagerRootProps = {
   grabArea?: Size;
   snap?: Partial<SnapOptions>;
   cascadeOffset?: number;
+  /** Where windows start, unless a saved layout (`persist`) or `layout` says otherwise. Read once, at mount. */
+  defaultLayout?: Layout;
+  /**
+   * Positions the windows whenever it changes (by content: a new object with the same content
+   * does nothing). It wins over a saved layout at mount. A change the user makes is reported
+   * through `onLayoutChange` and is not undone when the parent leaves `layout` as it was.
+   */
+  layout?: Layout;
+  /** Called after each committed change of the layout, never during a gesture. */
+  onLayoutChange?: (layout: Layout) => void;
+  /**
+   * Saves the layout under `key` after each change and restores it at mount. `storage` is
+   * `localStorage` by default; `version` (default 1) discards a layout saved under another one.
+   * Storage that fails is ignored.
+   */
+  persist?: PersistOptions;
   /** The key that moves focus to the next window (Shift reverses); `false` turns it off. */
   cycleKey?: string | false;
   labels?: Partial<Labels>;
   children?: ReactNode;
 };
-
-/**
- * Development builds only. A bundler replaces `process.env.NODE_ENV` with a literal; a page
- * with no bundler has no `process`, the read throws, and that counts as production. A
- * `typeof process` guard would be wrong: bundlers leave it in, and in a browser it is
- * "undefined" even in development.
- */
-export function isDevelopment(): boolean {
-  try {
-    return process.env.NODE_ENV !== "production";
-  } catch {
-    return false;
-  }
-}
 
 function shallowEqual(a: object | undefined, b: object | undefined): boolean {
   if (a === b) return true;
@@ -89,6 +94,10 @@ export function WindowManagerRoot({
   grabArea: grabAreaProp,
   snap: snapProp,
   cascadeOffset,
+  defaultLayout,
+  layout,
+  onLayoutChange,
+  persist,
   cycleKey = "F6",
   labels: labelsProp,
   children,
@@ -99,7 +108,14 @@ export function WindowManagerRoot({
   // Creating a store is pure, so this is safe on the server. One is always made so that
   // `manager` can come and go without a conditional hook.
   const [owned] = useState(() =>
-    createWindowManager({ keepInBounds, grabArea, snap, cascadeOffset }),
+    createWindowManager({
+      keepInBounds,
+      grabArea,
+      snap,
+      cascadeOffset,
+      layout: layout ?? defaultLayout,
+      layoutVersion: persist?.version,
+    }),
   );
   const store = manager ?? owned;
   const ownsStore = manager === undefined;
@@ -122,6 +138,23 @@ export function WindowManagerRoot({
     applied.current = options;
     owned.setOptions(options);
   }, [owned, ownsStore, options]);
+
+  // Layout: controlled, saved and reported. See `layoutSync`; it runs in effects only.
+  const [sync] = useState(createLayoutSync);
+  const layoutText = useMemo(
+    () => (layout === undefined ? undefined : JSON.stringify(layout)),
+    [layout],
+  );
+  useIsomorphicLayoutEffect(() => {
+    sync.update({ layout, layoutText, defaultLayout, onLayoutChange, persist });
+  });
+  // A layout effect, so that a saved layout is in place before the first paint. It runs after
+  // the effects of the windows below it, which have registered by then; windows that register
+  // later take their entry from the store.
+  useIsomorphicLayoutEffect(() => sync.attach(store), [sync, store]);
+  useIsomorphicLayoutEffect(() => {
+    sync.applyProp();
+  }, [sync, store, layoutText]);
 
   const [surface, setSurfaceState] = useState<HTMLElement | null>(null);
   // Synchronous, unlike state: the second surface of a StrictMode double effect or of a
@@ -180,6 +213,7 @@ export function WindowManagerRoot({
       announce,
       helpId,
       idPrefix,
+      checkLayout: sync.check,
     }),
     [
       store,
@@ -193,6 +227,7 @@ export function WindowManagerRoot({
       announce,
       helpId,
       idPrefix,
+      sync,
     ],
   );
 

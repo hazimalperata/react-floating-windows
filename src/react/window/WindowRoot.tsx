@@ -32,6 +32,13 @@ export type WindowRootProps = {
   resizable?: boolean;
   closeOnEscape?: boolean;
   keepMounted?: boolean;
+  /**
+   * Drops what the manager remembers about this window (its place, stage and stacking, also in a
+   * saved layout) when the component unmounts. Use it for ids that come from data, such as one
+   * window per document, so that a saved layout does not grow with every id ever used. Default
+   * `false`: the same id comes back where it was.
+   */
+  forgetOnUnmount?: boolean;
   /** Every change of the live rectangle, including each frame of a gesture. */
   onRectChange?: (rect: Rect) => void;
   /** Committed changes only. */
@@ -67,12 +74,13 @@ export function WindowRoot({
   resizable = true,
   closeOnEscape = false,
   keepMounted = false,
+  forgetOnUnmount = false,
   onRectChange,
   onRectChangeEnd,
   onStageChange,
   children,
 }: WindowRootProps) {
-  const { store } = useManagerContext("Window.Root");
+  const { store, checkLayout } = useManagerContext("Window.Root");
 
   // Limits, pin, title and snap: configured by value after registration, and given to
   // `register` as they are at that moment so the first rectangle already respects them.
@@ -87,6 +95,8 @@ export function WindowRoot({
     onRectChange,
     onRectChangeEnd,
     onStageChange,
+    forgetOnUnmount,
+    checkLayout,
     initialOpen: open ?? defaultOpen ?? false,
     position: defaultPosition,
     size: defaultSize,
@@ -99,6 +109,8 @@ export function WindowRoot({
       onRectChange,
       onRectChangeEnd,
       onStageChange,
+      forgetOnUnmount,
+      checkLayout,
       initialOpen: open ?? defaultOpen ?? false,
       position: defaultPosition,
       size: defaultSize,
@@ -149,6 +161,17 @@ export function WindowRoot({
       };
       unregister();
       seen.current = null;
+      if (latest.current.forgetOnUnmount) {
+        // After the commit, not now: StrictMode's second effect run and a window that mounts
+        // again with the same id in the same commit register before this runs, and `forget`
+        // leaves a registered id alone. Only a window that really went away is forgotten.
+        const { checkLayout: check } = latest.current;
+        queueMicrotask(() => {
+          store.forget(id);
+          // Forgetting notifies nobody, so the saved layout is brought up to date by hand.
+          check();
+        });
+      }
     };
   }, [store, id]);
 

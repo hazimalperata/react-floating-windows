@@ -43,6 +43,7 @@
     "react-component"
   ],
   "scripts": {
+    "dev": "vite",
     "build": "tsdown",
     "test": "vitest run",
     "test:core": "vitest run --project core",
