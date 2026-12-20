@@ -67,16 +67,22 @@ export function nextPresence(
 
 /**
  * Calls `done` when the finite animations of `node` itself have finished: synchronously when
- * there are none. Returns a function that drops the wait.
+ * there are none. When it has to wait, `settle` runs `done` instead: the caller makes it
+ * commit at once, because a commit that waits for React's own scheduling is painted after the
+ * animation has ended, as one frame of the resting style. Returns a function that drops the wait.
  */
-export function waitForExit(node: Element, done: () => void): () => void {
+export function waitForExit(
+  node: Element,
+  done: () => void,
+  settle: (done: () => void) => void = (run) => run(),
+): () => void {
   let waiting = true;
-  // `timer` is declared below: `finish` only runs after it, since the synchronous path calls `done` itself.
+  const wait: { timer?: ReturnType<typeof setTimeout> } = {};
   const finish = () => {
     if (!waiting) return;
     waiting = false;
-    clearTimeout(timer);
-    done();
+    clearTimeout(wait.timer);
+    settle(done);
   };
   // Reading the list flushes styles, so the transitions the exit attributes started are in it.
   const running = node
@@ -98,11 +104,11 @@ export function waitForExit(node: Element, done: () => void): () => void {
     }),
   );
   // A paused animation never finishes; the timer is what ends the wait for it.
-  const timer = setTimeout(finish, Math.max(0, remaining) + EXIT_MARGIN_MS);
+  wait.timer = setTimeout(finish, Math.max(0, remaining) + EXIT_MARGIN_MS);
   // A cancelled animation settles too, and counts as finished.
   void Promise.allSettled(running.map((animation) => animation.finished)).then(finish);
   return () => {
     waiting = false;
-    clearTimeout(timer);
+    clearTimeout(wait.timer);
   };
 }

@@ -104,6 +104,18 @@ describe("exit", () => {
     expect(performance.now() - start).toBeGreaterThanOrEqual(50);
   });
 
+  test("an animated exit ends before the browser paints its last frame", async () => {
+    sheet(OUT(60));
+    const { store } = await renderDesktop(<Win id="a" />);
+    await vi.waitFor(() => expect(query("a")).not.toBeNull());
+    const frame = frameOf("a");
+    flushSync(() => store.close("a"));
+    await frame.getAnimations()[0]!.finished;
+    // Microtasks only: no animation frame may pass between the end and the removal.
+    for (let i = 0; i < 3; i++) await Promise.resolve();
+    expect(query("a")).toBeNull();
+  });
+
   test("a minimize waits for a transition the attribute starts, then hides the frame as today", async () => {
     sheet(
       "[data-window] { transition: opacity 60ms linear; } [data-window][data-ending-style] { opacity: 0; }",

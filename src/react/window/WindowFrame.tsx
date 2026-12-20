@@ -8,7 +8,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type Ref,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { getWindow, type WindowManagerState, type Rect } from "../../core";
 import {
   FrameStateContext,
@@ -145,7 +145,7 @@ function FrameBody({
       return;
     }
     node.inert = true; // a DOM property: React 18 and 19 treat the prop differently
-    const stop = waitForExit(node, onExitEnd);
+    const stop = waitForExit(node, onExitEnd, (end) => flushSync(end));
     return () => {
       stop();
       node.inert = false;
