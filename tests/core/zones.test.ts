@@ -17,6 +17,8 @@ describe("dropTargetAt", () => {
     ["exactly at the threshold counts", { x: 12, y: 300 }, "left"],
     ["just past the threshold does not", { x: 13, y: 300 }, null],
     ["a quarter boundary is not a corner", { x: 5, y: 150 }, "left"],
+    ["the three-quarter boundary is not a corner either", { x: 5, y: 450 }, "left"],
+    ["just below it is", { x: 5, y: 451 }, "bottom-left"],
   ];
 
   it.each(cases)("%s", (_name, pointer, expected) => {

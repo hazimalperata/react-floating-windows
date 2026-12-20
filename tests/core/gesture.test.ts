@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createWindowManager } from "../../src/core/store";
-import type { ManagerOptions, WindowConfig } from "../../src/core/manager-types";
+import type { WindowManagerOptions, WindowConfig } from "../../src/core/manager-types";
 import { cascadePosition, tileRects } from "../../src/core/geometry/arrange";
 import type { Rect, Size } from "../../src/core/types";
 
@@ -8,7 +8,7 @@ const B: Size = { width: 800, height: 600 };
 const R: Rect = { x: 100, y: 100, width: 300, height: 200 };
 const RB: Rect = { x: 500, y: 100, width: 200, height: 200 };
 
-function setup(configs: WindowConfig[] = [], options?: ManagerOptions) {
+function setup(configs: WindowConfig[] = [], options?: WindowManagerOptions) {
   const manager = createWindowManager(options);
   manager.setBounds(B);
   for (const config of configs) manager.register(config);
@@ -24,7 +24,7 @@ const at = (id: string, rect: Rect = R, extra: Partial<WindowConfig> = {}): Wind
 });
 
 /** Windows `a` at R and `b` at RB, both open. */
-const pair = (options?: ManagerOptions) => setup([at("a"), at("b", RB)], options);
+const pair = (options?: WindowManagerOptions) => setup([at("a"), at("b", RB)], options);
 
 describe("moving", () => {
   it("begins a gesture, activates the window and sets the gesture state", () => {
@@ -115,11 +115,18 @@ describe("moving", () => {
   });
 
   it("uses the window's own snap config on top of the manager's", () => {
+    // Raw x is 190: the manager's grid alone gives 180, b's left edge at 500 pulls it to 200.
+    const gridOnly = setup([at("a"), at("b", RB)], { snap: { grid: 30 } });
+    const plain = gridOnly.beginGesture("a", "move", { x: 150, y: 110 });
+    plain?.update({ x: 240, y: 110 });
+    expect(gridOnly.getRect("a")?.x).toBe(180);
+    plain?.cancel();
+
     const m = setup([at("a", R, { snap: { windows: true } }), at("b", RB)], {
-      snap: { grid: 50 },
+      snap: { grid: 30 },
     });
     const gesture = m.beginGesture("a", "move", { x: 150, y: 110 });
-    gesture?.update({ x: 245, y: 110 });
+    gesture?.update({ x: 240, y: 110 });
     expect(m.getRect("a")?.x).toBe(200);
     gesture?.cancel();
 
@@ -237,6 +244,24 @@ describe("moving", () => {
   });
 
   describe("the end of a gesture", () => {
+    it("ignores a handle kept across unregister and a new registration of the same id", () => {
+      const m = setup([at("a")]);
+      const unregister = m.register(at("b", RB));
+      const old = m.beginGesture("b", "move", { x: 550, y: 110 });
+      unregister();
+      m.register(at("b", RB));
+      const before = m.getSnapshot();
+      const rects = vi.fn();
+      m.subscribeRect("b", rects);
+      old?.update({ x: 600, y: 200 });
+      old?.commit();
+      old?.cancel();
+      expect(m.getSnapshot()).toBe(before);
+      expect(rects).not.toHaveBeenCalled();
+      expect(m.getRect("b")).toEqual(RB);
+      expect(m.beginGesture("b", "move", { x: 550, y: 110 })).not.toBeNull();
+    });
+
     it("ends cleanly when the window closes, once", () => {
       const m = pair();
       const gesture = m.beginGesture("a", "move", { x: 150, y: 110 });
@@ -291,6 +316,48 @@ describe("moving", () => {
       expect(m.getSnapshot()).toBe(after);
       expect(states).not.toHaveBeenCalled();
       expect(m.getRect("a")).toMatchObject({ x: 120, y: 130 });
+    });
+
+    it("ends cleanly when a rectangle listener closes the window during a frame", () => {
+      const m = pair({ snap: { zones: true } });
+      const gesture = m.beginGesture("a", "move", { x: 150, y: 110 });
+      let closed = false;
+      m.subscribeRect("a", () => {
+        if (closed) return;
+        closed = true;
+        m.close("a");
+      });
+      // Into the left zone: the same frame also changes the drop target.
+      gesture?.update({ x: 5, y: 300 });
+      const s = m.getSnapshot();
+      expect(s.gesture).toBeNull();
+      expect(s.windows.a).toMatchObject({ open: false, stage: "normal", rect: R });
+      expect(m.getRect("a")).toEqual(R);
+      const after = m.getSnapshot();
+      gesture?.update({ x: 300, y: 300 });
+      gesture?.commit();
+      expect(m.getSnapshot()).toBe(after);
+      expect(m.beginGesture("b", "move", { x: 510, y: 110 })).not.toBeNull();
+    });
+
+    it("keeps the maximized state when a listener closes the window on the tear-off frame", () => {
+      const m = pair();
+      m.maximize("a");
+      const gesture = m.beginGesture("a", "move", { x: 400, y: 10 });
+      let closed = false;
+      m.subscribeRect("a", () => {
+        if (closed) return;
+        closed = true;
+        m.close("a");
+      });
+      gesture?.update({ x: 400, y: 60 });
+      expect(m.getSnapshot().gesture).toBeNull();
+      expect(m.getSnapshot().windows.a).toMatchObject({
+        open: false,
+        stage: "maximized",
+        restoreRect: R,
+        rect: { x: 0, y: 0, ...B },
+      });
     });
 
     it("allows a new gesture after the last one ended", () => {
@@ -382,6 +449,52 @@ describe("moving", () => {
       gesture?.update({ x: 600, y: 200 });
       expect(m.getRect("a")?.width).toBe(320);
     });
+
+    it("picks up a window's own snapping from configure", () => {
+      const m = pair({ snap: { windows: true } });
+      const gesture = m.beginGesture("a", "move", { x: 150, y: 110 });
+      m.configure("a", { snap: false });
+      gesture?.update({ x: 245, y: 110 });
+      expect(m.getRect("a")?.x).toBe(195);
+    });
+
+    // Raw x of a is 195, so its right edge at 495 lies within the threshold of b's left edge.
+    const away: [string, (m: ReturnType<typeof pair>, unregisterB: () => void) => void][] = [
+      ["closes", (m) => m.close("b")],
+      ["is minimized", (m) => m.minimize("b")],
+      ["unregisters", (_m, unregisterB) => unregisterB()],
+    ];
+
+    it.each(away)("stops snapping to a window that %s during the drag", (_name, remove) => {
+      const m = setup([at("a")], { snap: { windows: true } });
+      const unregisterB = m.register(at("b", RB));
+      const gesture = m.beginGesture("a", "move", { x: 150, y: 110 });
+      remove(m, unregisterB);
+      gesture?.update({ x: 245, y: 110 });
+      expect(m.getRect("a")?.x).toBe(195);
+    });
+
+    it("starts snapping to a window that opens during the drag", () => {
+      const m = setup([at("a"), at("b", RB, { open: false })], { snap: { windows: true } });
+      const gesture = m.beginGesture("a", "move", { x: 150, y: 110 });
+      m.open("b");
+      gesture?.update({ x: 245, y: 110 });
+      expect(m.getRect("a")?.x).toBe(200);
+    });
+
+    it("cancels back to the exact rectangle when nothing underneath changed", () => {
+      const m = setup([at("v", { x: 100, y: 100, width: 260, height: 200 }, { aspectRatio: 1.3 })]);
+      // A height-driven resize leaves 132.6 x 102, and 132.6 / 1.3 is not exactly 102.
+      const resize = m.beginGesture("v", { resize: "bottom" }, { x: 200, y: 300 });
+      resize?.update({ x: 200, y: 202 });
+      resize?.commit();
+      const before = m.getSnapshot();
+      expect(before.windows.v?.rect).toEqual({ x: 100, y: 100, width: 132.6, height: 102 });
+      const move = m.beginGesture("v", "move", { x: 150, y: 110 });
+      move?.update({ x: 300, y: 200 });
+      move?.cancel();
+      expect(m.getSnapshot().windows.v?.rect).toBe(before.windows.v?.rect);
+    });
   });
 });
 
@@ -464,6 +577,94 @@ describe("resizing", () => {
     expect(m.beginGesture("a", { resize: "right" }, { x: 800, y: 300 })).toBeNull();
     expect(m.getSnapshot().gesture).toBeNull();
   });
+
+  describe("snapping gives way to the limits", () => {
+    it("keeps the minimum width when the grid line is below it", () => {
+      const m = setup([at("a", { x: 0, y: 100, width: 300, height: 200 })], {
+        snap: { grid: 100 },
+      });
+      const gesture = m.beginGesture("a", { resize: "right" }, { x: 300, y: 200 });
+      gesture?.update({ x: 140, y: 200 });
+      expect(m.getRect("a")?.width).toBe(120);
+      gesture?.commit();
+      expect(m.getSnapshot().windows.a?.rect.width).toBe(120);
+    });
+
+    it("keeps the aspect ratio", () => {
+      const m = setup([at("v", { x: 100, y: 100, width: 400, height: 200 }, { aspectRatio: 2 })], {
+        snap: { grid: 50 },
+      });
+      const gesture = m.beginGesture("v", { resize: "right" }, { x: 500, y: 200 });
+      gesture?.update({ x: 530, y: 200 });
+      const rect = m.getRect("v");
+      expect(rect).toEqual({ x: 100, y: 100, width: 450, height: 225 });
+      gesture?.update({ x: 530, y: 260 });
+      expect((rect?.width ?? 0) / (rect?.height ?? 1)).toBe(2);
+    });
+
+    it("keeps the window inside the bounds when the grid line is outside them", () => {
+      const m = setup([at("a", { x: 0, y: 0, width: 300, height: 200 })], { snap: { grid: 20 } });
+      m.setBounds({ width: 790, height: 600 });
+      const gesture = m.beginGesture("a", { resize: "right" }, { x: 300, y: 100 });
+      gesture?.update({ x: 2000, y: 100 });
+      const rect = m.getRect("a");
+      expect((rect?.x ?? 0) + (rect?.width ?? 0)).toBe(790);
+    });
+  });
+
+  describe("in titlebar mode", () => {
+    const titlebar = (rect: Rect, options: WindowManagerOptions = {}) =>
+      setup([at("a", rect)], { keepInBounds: "titlebar", ...options });
+
+    it("keeps the title bar on the surface when the left edge is dragged far right", () => {
+      const m = titlebar({ x: 700, y: 100, width: 300, height: 200 });
+      const gesture = m.beginGesture("a", { resize: "left" }, { x: 700, y: 200 });
+      gesture?.update({ x: 900, y: 200 });
+      gesture?.commit();
+      // The minimum width wins and the window moves back so 64 px of its title bar stay reachable.
+      expect(m.getSnapshot().windows.a?.rect).toEqual({ x: 736, y: 100, width: 120, height: 200 });
+    });
+
+    it("keeps the title bar on the surface when the top edge is dragged far down", () => {
+      const m = titlebar({ x: 100, y: 500, width: 300, height: 400 });
+      const gesture = m.beginGesture("a", { resize: "top" }, { x: 200, y: 500 });
+      gesture?.update({ x: 200, y: 900 });
+      gesture?.commit();
+      expect(m.getSnapshot().windows.a?.rect).toEqual({ x: 100, y: 568, width: 300, height: 80 });
+    });
+
+    it("does not jump on the first frame of a window that sticks out on the left", () => {
+      const m = titlebar({ x: -100, y: 100, width: 300, height: 200 });
+      const gesture = m.beginGesture("a", { resize: "left" }, { x: -100, y: 200 });
+      gesture?.update({ x: -99, y: 200 });
+      expect(m.getRect("a")).toEqual({ x: -99, y: 100, width: 299, height: 200 });
+    });
+
+    it("uses a custom grab area", () => {
+      const m = titlebar(
+        { x: 700, y: 100, width: 300, height: 200 },
+        { grabArea: { width: 200, height: 50 } },
+      );
+      const gesture = m.beginGesture("a", { resize: "left" }, { x: 700, y: 200 });
+      gesture?.update({ x: 900, y: 200 });
+      // The grab area is wider than the window, so the whole window must stay reachable.
+      expect(m.getRect("a")).toEqual({ x: 680, y: 100, width: 120, height: 200 });
+    });
+
+    it("keeps a reachable window on a surface smaller than the grab area", () => {
+      const m = titlebar({ x: 0, y: 0, width: 300, height: 200 });
+      m.setBounds({ width: 50, height: 20 });
+      const start = m.getSnapshot().windows.a?.rect;
+      const gesture = m.beginGesture("a", { resize: "left" }, { x: start?.x ?? 0, y: 10 });
+      gesture?.update({ x: 400, y: 10 });
+      const rect = m.getRect("a");
+      // 64 px of title bar cannot fit into 50 px: the window covers the surface from the left.
+      expect(rect).toMatchObject({ width: 120 });
+      expect(rect?.x).toBeGreaterThanOrEqual(64 - 120);
+      expect(rect?.x).toBeLessThanOrEqual(0);
+      expect(rect?.y).toBe(0);
+    });
+  });
 });
 
 describe("arranging", () => {
@@ -525,6 +726,38 @@ describe("arranging", () => {
     m.tile(-5);
     expect(m.getSnapshot()).toBe(before);
     expect(states).not.toHaveBeenCalled();
+  });
+
+  it("keeps the minimum size when the cells are smaller, and every window on the surface", () => {
+    const m = createWindowManager();
+    m.setBounds({ width: 300, height: 200 });
+    for (const id of "abcdefghi") m.register(sized(id));
+    m.tile();
+    for (const id of "abcdefghi") {
+      const rect = m.getSnapshot().windows[id]?.rect;
+      expect(rect).toMatchObject({ width: 120, height: 80 });
+      expect((rect?.x ?? -1) + (rect?.width ?? 0)).toBeLessThanOrEqual(300);
+      expect((rect?.y ?? -1) + (rect?.height ?? 0)).toBeLessThanOrEqual(200);
+      expect(rect?.x).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("never writes a negative size for a gap wider than the surface", () => {
+    const m = setup([sized("a"), sized("b")]);
+    m.tile(900);
+    for (const id of ["a", "b"]) {
+      expect(m.getSnapshot().windows[id]?.rect).toMatchObject({ width: 120, height: 600 });
+    }
+  });
+
+  it("keeps each window's maximum and aspect ratio inside its cell", () => {
+    const m = setup([
+      sized("a", { maxSize: { width: 200, height: 100 } }),
+      sized("b", { aspectRatio: 2 }),
+    ]);
+    m.tile();
+    expect(m.getSnapshot().windows.a?.rect).toEqual({ x: 0, y: 0, width: 200, height: 100 });
+    expect(m.getSnapshot().windows.b?.rect).toEqual({ x: 400, y: 0, width: 400, height: 200 });
   });
 
   it("cascades open windows with their own sizes", () => {

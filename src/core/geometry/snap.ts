@@ -1,5 +1,6 @@
 import type { Rect, ResizeDirection, Size, SnapOptions } from "../types";
 
+/** What snapping lines up with: the surface, the other windows' rectangles, and the options. */
 export type SnapContext = { bounds: Size; others: readonly Rect[]; options: SnapOptions };
 
 /** One axis of a rectangle: the keys that hold its start and extent, and the directions that move each edge. */
@@ -63,8 +64,10 @@ function snapDelta(edges: readonly number[], lines: readonly number[], options: 
   if (best !== null) return best;
 
   const [anchor] = edges;
-  if (anchor === undefined || options.grid === null || options.grid <= 0) return 0;
-  return Math.round(anchor / options.grid) * options.grid - anchor;
+  const { grid } = options;
+  // NaN and Infinity would turn every edge into NaN, so only a usable spacing counts as a grid.
+  if (anchor === undefined || grid === null || !(Number.isFinite(grid) && grid > 0)) return 0;
+  return Math.round(anchor / grid) * grid - anchor;
 }
 
 const AXES: readonly [Axis, Axis][] = [
@@ -72,6 +75,11 @@ const AXES: readonly [Axis, Axis][] = [
   [Y, X],
 ];
 
+/**
+ * Shifts a moved rectangle, axis by axis, so that an edge lands on an edge of the surface or of
+ * another window when one is within the threshold (the nearest wins), and otherwise on the grid
+ * if there is one. Its size never changes. Inputs must be finite.
+ */
 export function snapMove(rect: Rect, ctx: SnapContext): Rect {
   const snapped = { ...rect };
   for (const [axis, cross] of AXES) {
@@ -85,20 +93,28 @@ export function snapMove(rect: Rect, ctx: SnapContext): Rect {
   return snapped;
 }
 
+/**
+ * Moves the dragged edges of a resized rectangle onto the bounds, other windows or the grid,
+ * when one is within the threshold. The result may break size limits; callers pass it through
+ * the resize again so that the limits win.
+ */
 export function snapResize(rect: Rect, direction: ResizeDirection, ctx: SnapContext): Rect {
   const snapped = { ...rect };
   for (const [axis, cross] of AXES) {
+    const leading = axis.leading.includes(direction);
+    // An axis the direction does not move has nothing to snap.
+    if (!leading && !axis.trailing.includes(direction)) continue;
     const lines = snapLines(rect, axis, cross, ctx);
     const start = rect[axis.start];
     const finish = end(rect, axis);
-    if (axis.leading.includes(direction)) {
+    if (leading) {
       const next = start + snapDelta([start], lines, ctx.options);
       // A snap onto or past the fixed edge would make the caller move that edge to recover.
       if (next < finish) {
         snapped[axis.start] = next;
         snapped[axis.extent] = finish - next;
       }
-    } else if (axis.trailing.includes(direction)) {
+    } else {
       const next = finish + snapDelta([finish], lines, ctx.options);
       if (next > start) snapped[axis.extent] = next - start;
     }

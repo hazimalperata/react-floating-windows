@@ -75,4 +75,15 @@ describe("tileRects", () => {
   it.each(cases)("%s", (_name, count, gap, expected) => {
     expect(tileRects(count, B, gap)).toEqual(expected);
   });
+
+  it("never returns a negative size when the gap is wider than the surface", () => {
+    for (const rect of tileRects(2, B, 900)) {
+      expect(rect.width).toBe(0);
+      expect(rect.height).toBe(600);
+    }
+  });
+
+  it.each([NaN, -5, Infinity, -Infinity])("counts a gap of %s as 0", (gap) => {
+    expect(tileRects(2, B, gap)).toEqual(tileRects(2, B, 0));
+  });
 });

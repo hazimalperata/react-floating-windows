@@ -17,7 +17,8 @@ function verticalSide(direction: ResizeDirection): Side {
 /**
  * The sizes an axis may take. The anchored edge never moves, so a dragged start
  * edge can grow only until it reaches 0, and any other edge until the bounds end.
- * `minSize` wins over the bounds.
+ * `minSize` wins over the bounds, and so does the current length: a window that already
+ * sticks out must not shrink to the bounds the moment its edge is touched.
  */
 function allowedRange(
   origin: number,
@@ -27,7 +28,8 @@ function allowedRange(
   max: number,
   bound: number | undefined,
 ): Range {
-  const room = bound === undefined ? Infinity : side === "start" ? origin + length : bound - origin;
+  const edge = bound === undefined ? Infinity : side === "start" ? origin + length : bound - origin;
+  const room = Math.max(edge, length);
   return { lo: min, hi: Math.max(Math.min(max, room), min) };
 }
 
@@ -35,7 +37,24 @@ function drag(side: Side, delta: number): number {
   return side === "start" ? -delta : side === "end" ? delta : 0;
 }
 
-/** Resizes by dragging one edge or corner; the opposite edge or corner stays put. */
+/**
+ * The pointer delta that would have dragged the moving edges of `start` to where they are in
+ * `rect`, so that a rectangle changed afterwards (by snapping) can go through `resizeRect` again.
+ */
+export function resizeDelta(start: Rect, direction: ResizeDirection, rect: Rect): Point {
+  const along = (side: Side, from: number, to: number, fromLength: number, toLength: number) =>
+    side === "start" ? to - from : side === "end" ? toLength - fromLength : 0;
+  return {
+    x: along(horizontalSide(direction), start.x, rect.x, start.width, rect.width),
+    y: along(verticalSide(direction), start.y, rect.y, start.height, rect.height),
+  };
+}
+
+/**
+ * Resizes by dragging one edge or corner by `delta`; the opposite edge or corner stays put. The
+ * result keeps the limits and, when `bounds` are given, does not grow past them. All inputs are
+ * CSS pixels and must be finite.
+ */
 export function resizeRect(
   start: Rect,
   direction: ResizeDirection,

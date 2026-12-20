@@ -1,8 +1,8 @@
 import { clampRect } from "./geometry/clamp";
-import { resizeRect } from "./geometry/resize";
+import { resizeDelta, resizeRect } from "./geometry/resize";
 import { snapMove, snapResize } from "./geometry/snap";
 import { dropTargetAt } from "./geometry/zones";
-import type { Gesture, GestureState, ManagerState, WindowState } from "./manager-types";
+import type { GestureHandle, GestureState, WindowManagerState, WindowState } from "./manager-types";
 import {
   activateWindow,
   canBeActive,
@@ -14,14 +14,15 @@ import {
   snapPatch,
 } from "./transitions";
 import type { DropTarget, Point, Rect, ResizeDirection, SnapOptions } from "./types";
+import { isObject, isSoundRect, mergeSnap } from "./validate";
 
 /** What a gesture reads on every frame; cached so that a frame never walks the whole state. */
 export type Env = Fit & { snap: SnapOptions | false; others: readonly Rect[] };
 
 /** What the store lends to the gestures; they never touch its closure otherwise. */
 export type GestureHost = {
-  state(): ManagerState;
-  commit(next: ManagerState): void;
+  state(): WindowManagerState;
+  commit(next: WindowManagerState): void;
   /** Moves the rectangle a DOM layer draws, and tells its listeners if it changed. */
   setLive(id: string, rect: Rect): void;
   fit(id: string): Fit;
@@ -39,7 +40,6 @@ type Session = {
   from: Point;
   /** Set while a maximized or snapped window has not been torn off yet. */
   grab: Point | null;
-  tornAt: Rect | null;
   released: boolean;
   /** The bounds or limits changed underneath; the window is fitted again when it lands. */
   stale: boolean;
@@ -48,30 +48,46 @@ type Session = {
 };
 
 /** What snapping may line up with: the other windows that are on the surface right now. */
-export function otherRects(state: ManagerState, id: string): Rect[] {
+export function otherRects(state: WindowManagerState, id: string): Rect[] {
   return state.ids.flatMap((other) => {
     const win = getWindow(state, other);
     return other !== id && win !== undefined && win.placed && canBeActive(win) ? [win.rect] : [];
   });
 }
 
-const isPoint = (p: Point) => Number.isFinite(p.x) && Number.isFinite(p.y);
+const isPoint = (p: unknown): p is Point =>
+  isObject(p) && Number.isFinite(p.x) && Number.isFinite(p.y);
+
+const DIRECTIONS: readonly unknown[] = [
+  "top",
+  "right",
+  "bottom",
+  "left",
+  "top-left",
+  "top-right",
+  "bottom-left",
+  "bottom-right",
+] satisfies ResizeDirection[];
+
+const isDirection = (value: unknown): value is ResizeDirection => DIRECTIONS.includes(value);
+
+/** The resize direction of a gesture kind, `null` for a move, or `undefined` for an unknown kind. */
+function directionOf(kind: unknown): ResizeDirection | null | undefined {
+  if (kind === "move") return null;
+  return isObject(kind) && isDirection(kind.resize) ? kind.resize : undefined;
+}
 
 /** The manager's snapping with the window's own options on top; `false` turns it off. */
 export function effectiveSnap(
   base: SnapOptions,
   own: Partial<SnapOptions> | false | undefined,
 ): SnapOptions | false {
-  if (own === false) return false;
-  const merged = { ...base };
-  for (const [key, value] of Object.entries(own ?? {})) {
-    if (value !== undefined) Object.assign(merged, { [key]: value });
-  }
-  return merged;
+  return own === false ? false : mergeSnap(base, own);
 }
 
+// The merge leaves `grid` either null or a usable spacing.
 const snapsRects = (snap: SnapOptions | false): snap is SnapOptions =>
-  snap !== false && (snap.edges || snap.windows || (snap.grid !== null && snap.grid > 0));
+  snap !== false && (snap.edges || snap.windows || snap.grid !== null);
 
 function gestureState(s: Session): GestureState {
   return {
@@ -106,23 +122,19 @@ export function createGestures(host: GestureHost) {
   function update(s: Session, pointer: Point): void {
     if (session !== s || !isPoint(pointer)) return;
     const { env } = s;
-    let patch: Partial<WindowState> | null = null;
+    // Worked out before the session changes, so that a frame that is dropped leaves no trace.
+    const torn = s.direction === null && s.grab !== null ? tornRect(s, s.grab, pointer) : null;
+    const release = s.direction !== null && !s.released && s.origin.stage === "snapped";
+    const start = torn ?? s.start;
+    const from = torn === null ? s.from : pointer;
     let target: DropTarget | null = null;
     let rect: Rect;
 
     if (s.direction === null) {
-      if (s.grab !== null) {
-        const torn = tornRect(s, s.grab, pointer);
-        s.tornAt = torn;
-        s.start = torn;
-        s.from = pointer;
-        s.grab = null;
-        patch = { stage: "normal", zone: null, restoreRect: null, rect: torn };
-      }
       const moved = {
-        ...s.start,
-        x: s.start.x + pointer.x - s.from.x,
-        y: s.start.y + pointer.y - s.from.y,
+        ...start,
+        x: start.x + pointer.x - from.x,
+        y: start.y + pointer.y - from.y,
       };
       const snapped = snapsRects(env.snap)
         ? snapMove(moved, { bounds: env.bounds, others: env.others, options: env.snap })
@@ -133,23 +145,46 @@ export function createGestures(host: GestureHost) {
         target = dropTargetAt(pointer, env.bounds, env.snap.threshold);
       }
     } else {
-      if (!s.released && s.origin.stage === "snapped") {
-        s.released = true;
-        patch = { stage: "normal", zone: null, restoreRect: null };
-      }
-      const delta = { x: pointer.x - s.from.x, y: pointer.y - s.from.y };
-      rect = resizeRect(s.start, s.direction, delta, env.limits, env.bounds);
+      const { direction } = s;
+      const delta = { x: pointer.x - from.x, y: pointer.y - from.y };
+      rect = resizeRect(start, direction, delta, env.limits, env.bounds);
       if (snapsRects(env.snap)) {
-        rect = snapResize(rect, s.direction, {
+        const snapped = snapResize(rect, direction, {
           bounds: env.bounds,
           others: env.others,
           options: env.snap,
         });
+        // The snap is a wish: limits, ratio and bounds win, so it goes through the resize again.
+        const wanted = resizeDelta(start, direction, snapped);
+        rect = resizeRect(start, direction, wanted, env.limits, env.bounds);
       }
+      // The resize keeps the dragged edges inside the bounds, but in titlebar mode the window
+      // may be pushed past the point where its title bar can be reached; moving it back wins.
+      if (env.mode === "titlebar") {
+        rect = clampRect(rect, env.bounds, "titlebar", env.limits, env.grab);
+      }
+    }
+
+    // Huge pointer deltas can overflow; such a frame is skipped and the window stays where it was.
+    if (!isSoundRect(rect) || (torn !== null && !isSoundRect(torn))) return;
+    let patch: Partial<WindowState> | null = null;
+    if (torn !== null) {
+      s.start = torn;
+      s.from = { x: pointer.x, y: pointer.y };
+      s.grab = null;
+      patch = { stage: "normal", zone: null, restoreRect: null, rect: torn };
+    }
+    if (release) {
+      s.released = true;
+      patch = { stage: "normal", zone: null, restoreRect: null };
     }
 
     s.rect = rect;
     host.setLive(s.id, rect);
+    // A rectangle listener may have ended the gesture (closed the window, say); what this frame
+    // was about to write belongs to a session that no longer exists. The commit of the unchanged
+    // state still runs, so that an error a listener threw reaches the caller.
+    if (session !== s) return host.commit(host.state());
 
     // Most frames end here: only the live rectangle moved and the snapshot stays as it is.
     let next = host.state();
@@ -162,19 +197,20 @@ export function createGestures(host: GestureHost) {
   }
 
   /** Ends the running gesture, if it is this one (or any, without an id), and undoes its changes. */
-  function cancel(state: ManagerState, id?: string): ManagerState {
+  function cancel(state: WindowManagerState, id?: string): WindowManagerState {
     const s = session;
     if (s === null || (id !== undefined && s.id !== id)) return state;
     session = null;
     const ended = { ...state, gesture: null };
     const { origin } = s;
     if (getWindow(ended, s.id) === undefined) return ended;
-    // The bounds may have changed meanwhile, so the old rectangle goes through the fit again.
+    // If the bounds or limits changed meanwhile, the old rectangle goes through the fit again;
+    // otherwise it comes back exactly, since fitting it again could drift under a ratio.
     return patchWindow(ended, s.id, {
       stage: origin.stage,
       zone: origin.zone,
       restoreRect: origin.restoreRect,
-      rect: fitRect(origin, host.fit(s.id)),
+      rect: s.stale ? fitRect(origin, host.fit(s.id)) : origin.rect,
     });
   }
 
@@ -200,12 +236,12 @@ export function createGestures(host: GestureHost) {
     id: string,
     kind: "move" | { resize: ResizeDirection },
     pointer: Point,
-  ): Gesture | null {
+  ): GestureHandle | null {
     const state = host.state();
     const win = getWindow(state, id);
     if (session !== null || win === undefined || !win.placed || !canBeActive(win)) return null;
-    if (typeof pointer !== "object" || pointer === null || !isPoint(pointer)) return null;
-    const direction = kind === "move" ? null : kind.resize;
+    const direction = directionOf(kind);
+    if (direction === undefined || !isPoint(pointer)) return null;
     if (direction !== null && win.stage === "maximized") return null;
 
     const loose = direction === null && (win.stage === "maximized" || win.stage === "snapped");
@@ -223,7 +259,6 @@ export function createGestures(host: GestureHost) {
             y: pointer.y - win.rect.y,
           }
         : null,
-      tornAt: null,
       released: false,
       stale: false,
       rect: win.rect,
@@ -242,11 +277,14 @@ export function createGestures(host: GestureHost) {
     begin,
     cancel,
     running: (id: string) => session?.id === id,
-    /** The surface or the limits changed: later frames use the new values and the landing is fitted. */
-    refresh(): void {
+    /**
+     * Re-reads what later frames snap to and fit in. `stale` says the bounds or the limits changed,
+     * so the window is fitted again when it lands or is cancelled.
+     */
+    refresh(stale: boolean): void {
       if (session === null) return;
       session.env = host.env(session.id);
-      session.stale = true;
+      if (stale) session.stale = true;
     },
   };
 }

@@ -1,7 +1,7 @@
 import { cascadePosition, tileRects } from "./geometry/arrange";
-import { clampRect } from "./geometry/clamp";
+import { clampRect, normalizeLimits } from "./geometry/clamp";
 import { zoneRect } from "./geometry/zones";
-import type { ManagerState, WindowState } from "./manager-types";
+import type { WindowManagerState, WindowState } from "./manager-types";
 import type { KeepInBounds, Rect, Size, SizeLimits, SnapZone } from "./types";
 
 /** Everything needed to decide where a window may sit. */
@@ -19,8 +19,11 @@ function sameValue(a: unknown, b: unknown): boolean {
   return a === b || (isRect(a) && isRect(b) && sameRect(a, b));
 }
 
-/** `Object.hasOwn` so that an id such as "constructor" is not found on the prototype. */
-export function getWindow(state: ManagerState, id: string): WindowState | undefined {
+/**
+ * The registered window with this id, or `undefined`. Use it for ids that come from data: unlike
+ * `state.windows[id]`, it does not find inherited properties such as "constructor".
+ */
+export function getWindow(state: WindowManagerState, id: string): WindowState | undefined {
   return Object.hasOwn(state.windows, id) ? state.windows[id] : undefined;
 }
 
@@ -30,10 +33,10 @@ export function getWindow(state: ManagerState, id: string): WindowState | undefi
  * "nothing changed" by comparing references.
  */
 export function patchWindow(
-  state: ManagerState,
+  state: WindowManagerState,
   id: string,
   patch: Partial<WindowState>,
-): ManagerState {
+): WindowManagerState {
   const current = getWindow(state, id);
   if (current === undefined) return state;
   const next = { ...current };
@@ -52,7 +55,7 @@ function sameOrder(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /** Moves a window to the top of its band: normal windows stay below the always-on-top ones. */
-export function raise(state: ManagerState, id: string): ManagerState {
+export function raise(state: WindowManagerState, id: string): WindowManagerState {
   const win = getWindow(state, id);
   if (win === undefined) return state;
   const others = state.order.filter((other) => other !== id);
@@ -67,14 +70,24 @@ export function canBeActive(win: WindowState | undefined): win is WindowState {
 }
 
 /** Keeps `activeId` valid: a window that stopped being a candidate hands focus to the topmost one. */
-export function settleActive(state: ManagerState): ManagerState {
+export function settleActive(state: WindowManagerState): WindowManagerState {
   if (state.activeId !== null && canBeActive(getWindow(state, state.activeId))) return state;
   const next = [...state.order].reverse().find((id) => canBeActive(getWindow(state, id))) ?? null;
   return next === state.activeId ? state : { ...state, activeId: next };
 }
 
+/**
+ * Gives focus to `wanted` where it stands in the stack, if it can hold focus; otherwise keeps the
+ * current active window if it still can, else the topmost one. A restored layout brings its own
+ * stacking order, so the window it names is not raised.
+ */
+export function chooseActive(state: WindowManagerState, wanted: string | null): WindowManagerState {
+  if (wanted === null || !canBeActive(getWindow(state, wanted))) return settleActive(state);
+  return state.activeId === wanted ? state : { ...state, activeId: wanted };
+}
+
 /** Raises a window and gives it focus. Windows that cannot hold focus are left alone. */
-export function activateWindow(state: ManagerState, id: string): ManagerState {
+export function activateWindow(state: WindowManagerState, id: string): WindowManagerState {
   if (!canBeActive(getWindow(state, id))) return state;
   const raised = raise(state, id);
   return raised.activeId === id ? raised : { ...raised, activeId: id };
@@ -128,7 +141,7 @@ export function restorePatch(win: WindowState, fit: Fit): Partial<WindowState> |
 }
 
 /** Open, placed, not minimized, bottom first: the windows that arranging acts on. */
-function arrangeable(state: ManagerState): WindowState[] {
+function arrangeable(state: WindowManagerState): WindowState[] {
   return state.order.flatMap((id) => {
     const win = getWindow(state, id);
     return win !== undefined && win.placed && canBeActive(win) ? [win] : [];
@@ -137,9 +150,9 @@ function arrangeable(state: ManagerState): WindowState[] {
 
 /** Gives every arrangeable window the rectangle `place` returns for it; each becomes a normal window. */
 export function arrange(
-  state: ManagerState,
+  state: WindowManagerState,
   place: (windows: WindowState[]) => Rect[],
-): ManagerState {
+): WindowManagerState {
   const windows = arrangeable(state);
   const rects = place(windows);
   return windows.reduce(
@@ -154,8 +167,34 @@ export function arrange(
   );
 }
 
-export function tileAll(state: ManagerState, gap: number): ManagerState {
-  return arrange(state, (windows) => tileRects(windows.length, state.bounds, gap));
+/**
+ * A window's rectangle for its cell: its own limits apply, with the maximum capped at the cell, so
+ * a window stays inside its cell unless its minimum size forbids it.
+ */
+function fitCell(cell: Rect, { bounds, mode, grab, limits }: Fit): Rect {
+  const inCell = normalizeLimits({
+    minSize: limits.minSize,
+    maxSize: {
+      width: Math.min(limits.maxSize.width, cell.width),
+      height: Math.min(limits.maxSize.height, cell.height),
+    },
+    aspectRatio: limits.aspectRatio,
+  });
+  return clampRect(cell, bounds, mode, inCell, grab);
+}
+
+export function tileAll(
+  state: WindowManagerState,
+  gap: number,
+  fitFor: (id: string) => Fit,
+): WindowManagerState {
+  return arrange(state, (windows) => {
+    const cells = tileRects(windows.length, state.bounds, gap);
+    return windows.map((win, i) => {
+      const cell = cells[i];
+      return cell === undefined ? win.rect : fitCell(cell, fitFor(win.id));
+    });
+  });
 }
 
 /** A staircase step for the window at `index`; a maximized or snapped one comes back at its old size. */
@@ -167,17 +206,17 @@ export function cascadeRect(win: WindowState, index: number, fit: Fit, offset: n
 }
 
 export function cascadeAll(
-  state: ManagerState,
+  state: WindowManagerState,
   fitFor: (id: string) => Fit,
   offset: number,
-): ManagerState {
+): WindowManagerState {
   return arrange(state, (windows) =>
     windows.map((win, i) => cascadeRect(win, i, fitFor(win.id), offset)),
   );
 }
 
 /** Takes a window out of the registry's state; its id vanishes from every list. */
-export function removeWindow(state: ManagerState, id: string): ManagerState {
+export function removeWindow(state: WindowManagerState, id: string): WindowManagerState {
   return {
     ...state,
     windows: Object.fromEntries(Object.entries(state.windows).filter(([key]) => key !== id)),
@@ -190,7 +229,7 @@ export function removeWindow(state: ManagerState, id: string): ManagerState {
  * Moves focus to the next (or previous) open window in registration order, not stacking order,
  * which activating itself rewrites.
  */
-export function cycle(state: ManagerState, step: 1 | -1): ManagerState {
+export function cycle(state: WindowManagerState, step: 1 | -1): WindowManagerState {
   const eligible = state.ids.filter((id) => canBeActive(getWindow(state, id)));
   const first = eligible[0];
   const last = eligible.at(-1);
@@ -205,15 +244,19 @@ export function cycle(state: ManagerState, step: 1 | -1): ManagerState {
   return target === undefined || target === state.activeId ? state : activateWindow(state, target);
 }
 
-const pinned = (state: ManagerState, id: string) => getWindow(state, id)?.alwaysOnTop === true;
+const pinned = (state: WindowManagerState, id: string) =>
+  getWindow(state, id)?.alwaysOnTop === true;
 
 /**
  * Puts the windows a remembered order mentions in that order and the others above them, in the
  * order they had; always-on-top windows stay above everything else.
  */
-export function applyOrder(state: ManagerState, listed: readonly string[]): ManagerState {
-  const known = listed.filter((id) => getWindow(state, id) !== undefined);
-  const merged = [...known, ...state.order.filter((id) => !known.includes(id))];
+export function applyOrder(
+  state: WindowManagerState,
+  listed: readonly string[],
+): WindowManagerState {
+  const known = new Set(listed.filter((id) => getWindow(state, id) !== undefined));
+  const merged = [...known, ...state.order.filter((id) => !known.has(id))];
   const order = [
     ...merged.filter((id) => !pinned(state, id)),
     ...merged.filter((id) => pinned(state, id)),
@@ -227,22 +270,23 @@ export function applyOrder(state: ManagerState, listed: readonly string[]): Mana
  * focused, so restoring a layout does not reshuffle it.
  */
 export function placeByLayout(
-  state: ManagerState,
+  state: WindowManagerState,
   id: string,
-  listed: readonly string[],
-): ManagerState {
+  rank: ReadonlyMap<string, number>,
+): WindowManagerState {
   const win = getWindow(state, id);
   if (win === undefined) return state;
   const others = state.order.filter((other) => other !== id);
   const firstPinned = others.findIndex((other) => pinned(state, other));
   const pinnedAt = firstPinned === -1 ? others.length : firstPinned;
   const [bandStart, bandEnd] = win.alwaysOnTop ? [pinnedAt, others.length] : [0, pinnedAt];
-  const mine = listed.indexOf(id);
+  const mine = rank.get(id);
   let at = bandEnd;
-  if (mine !== -1) {
+  if (mine !== undefined) {
     for (let i = bandStart; i < bandEnd; i++) {
       const other = others[i];
-      if (other !== undefined && listed.indexOf(other) > mine) {
+      const theirs = other === undefined ? undefined : rank.get(other);
+      if (theirs !== undefined && theirs > mine) {
         at = i;
         break;
       }

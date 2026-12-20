@@ -25,7 +25,13 @@ export function fitDriver(value: number, driver: Range, other: Range, factor: nu
   return clampNumber(value, { lo, hi: Math.max(lo, hi) });
 }
 
-/** Fills defaults. Where a minimum exceeds its maximum, the maximum is raised to match. */
+const usableRatio = (ratio: unknown): ratio is number =>
+  typeof ratio === "number" && Number.isFinite(ratio) && ratio > 0;
+
+/**
+ * Fills defaults. Where a minimum exceeds its maximum, the maximum is raised to match. An aspect
+ * ratio that is not a finite number above 0 is dropped.
+ */
 export function normalizeLimits(limits: Partial<SizeLimits> = {}): SizeLimits {
   const minSize = limits.minSize ?? DEFAULT_MIN_SIZE;
   const maxSize = limits.maxSize ?? DEFAULT_MAX_SIZE;
@@ -35,7 +41,8 @@ export function normalizeLimits(limits: Partial<SizeLimits> = {}): SizeLimits {
       width: Math.max(maxSize.width, minSize.width),
       height: Math.max(maxSize.height, minSize.height),
     },
-    ...(limits.aspectRatio === undefined ? {} : { aspectRatio: limits.aspectRatio }),
+    // A ratio of 0, a negative one or NaN would turn every fitted rectangle into NaN.
+    ...(usableRatio(limits.aspectRatio) ? { aspectRatio: limits.aspectRatio } : {}),
   };
 }
 
@@ -45,6 +52,7 @@ function sizeForRatio(width: number, widthRange: Range, heightRange: Range, rati
   return { width: fitted, height: fitted / ratio };
 }
 
+/** A size within the limits; with an aspect ratio the width drives and both ranges are kept. */
 export function clampSize(size: Size, limits: SizeLimits): Size {
   const widthRange = { lo: limits.minSize.width, hi: limits.maxSize.width };
   const heightRange = { lo: limits.minSize.height, hi: limits.maxSize.height };
@@ -62,6 +70,12 @@ function place(position: number, lo: number, hi: number): number {
   return Math.min(Math.max(position, lo), Math.max(hi, lo));
 }
 
+/**
+ * A rectangle within the limits and the surface. In `"full"` mode it lies entirely on the surface
+ * (a window larger than the surface is pinned to the top-left corner); in `"titlebar"` mode only
+ * `grab`, measured from its top-left corner, must stay on it. Before the surface is measured only
+ * the limits apply. Inputs must be finite.
+ */
 export function clampRect(
   rect: Rect,
   bounds: Size,

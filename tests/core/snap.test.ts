@@ -94,12 +94,7 @@ describe("snapMove", () => {
     expect(result).toEqual({ ...rect, ...expected });
   });
 
-  it("returns an input equal to the output when everything is off", () => {
-    const rect = { x: 7, y: 7, width: 200, height: 100 };
-    expect(snapMove(rect, { bounds: B, others: [], options: opts() })).toEqual(rect);
-  });
-
-  it.each([null, 0, -5])("treats a grid of %s as no grid", (grid) => {
+  it.each([null, 0, -5, NaN, Infinity, -Infinity])("treats a grid of %s as no grid", (grid) => {
     const rect = { x: 33, y: 47, width: 200, height: 100 };
     expect(snapMove(rect, { bounds: B, others: [], options: opts({ grid }) })).toEqual(rect);
   });
@@ -144,6 +139,22 @@ describe("snapResize", () => {
       "right",
       { x: 7, y: 100, width: 300, height: 200 },
       { x: 7, y: 100, width: 300, height: 200 },
+    ],
+    [
+      "windows, a window far away on the other axis does not pull the edge",
+      { windows: true },
+      [{ x: 400, y: 400, width: 200, height: 100 }],
+      "right",
+      { x: 100, y: 100, width: 293, height: 200 },
+      { x: 100, y: 100, width: 293, height: 200 },
+    ],
+    [
+      "windows, a window just within the threshold on the other axis does",
+      { windows: true },
+      [{ x: 400, y: 312, width: 200, height: 100 }],
+      "right",
+      { x: 100, y: 100, width: 293, height: 200 },
+      { x: 100, y: 100, width: 300, height: 200 },
     ],
     [
       "edges, top-left snaps both leading edges",

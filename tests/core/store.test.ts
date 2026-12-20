@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { createWindowManager } from "../../src/core/store";
-import type { ManagerOptions, WindowConfig } from "../../src/core/manager-types";
+import type { WindowManagerOptions, WindowConfig } from "../../src/core/manager-types";
 import type { Rect, Size } from "../../src/core/types";
 
 const B: Size = { width: 800, height: 600 };
 const R: Rect = { x: 100, y: 100, width: 300, height: 200 };
 
-function setup(configs: WindowConfig[] = [], options?: ManagerOptions) {
+function setup(configs: WindowConfig[] = [], options?: WindowManagerOptions) {
   const manager = createWindowManager(options);
   manager.setBounds(B);
   for (const config of configs) manager.register(config);
@@ -125,7 +125,7 @@ describe("registry and placement", () => {
       prevStage: null,
     };
     const m = setup([{ id: "a", size: { width: 400, height: 300 } }], {
-      layout: { version: 1, windows: { a: entry }, order: ["a"] },
+      layout: { version: 1, windows: { a: entry }, order: ["a"], activeId: null },
     });
     expect(m.getSnapshot().windows.a).toMatchObject({ open: true, rect: entry.rect });
   });
@@ -464,7 +464,7 @@ describe("layout entries from options", () => {
 
   it("drops invalid entries and places those windows from their config", () => {
     const m = setup([], {
-      layout: { version: 1, windows: { a: {} as never, b: entry }, order: [] },
+      layout: { version: 1, windows: { a: {} as never, b: entry }, order: [], activeId: null },
     });
     expect(() => {
       m.register({ id: "a", size, position: { x: 10, y: 10 } });
@@ -481,7 +481,7 @@ describe("layout entries from options", () => {
 
   it("never stores the consumer's objects in a snapshot", () => {
     const m = setup([{ id: "b", size }], {
-      layout: { version: 1, windows: { b: entry }, order: [] },
+      layout: { version: 1, windows: { b: entry }, order: [], activeId: null },
     });
     expect(m.getSnapshot().windows.b?.rect).not.toBe(entry.rect);
   });
@@ -501,13 +501,15 @@ describe("layout entries from options", () => {
 
   it("ignores a layout of another version", () => {
     const m = setup([{ id: "b", size }], {
-      layout: { version: 2, windows: { b: entry }, order: [] },
+      layout: { version: 2, windows: { b: entry }, order: [], activeId: null },
     });
     expect(m.getSnapshot().windows.b?.open).toBe(false);
   });
 
   it("applies a layout entry to one registration only", () => {
-    const m = setup([], { layout: { version: 1, windows: { b: entry }, order: [] } });
+    const m = setup([], {
+      layout: { version: 1, windows: { b: entry }, order: [], activeId: null },
+    });
     const unregister = m.register({ id: "b", size });
     m.moveTo("b", { x: 300, y: 300 });
     unregister();
@@ -680,13 +682,13 @@ describe("resolutions without a test so far", () => {
 });
 
 describe("limits that are not numbers", () => {
-  it("ignores a maxSize that is null or holds strings, without throwing", () => {
+  it("ignores limits that hold strings, and clears with null what was never set, quietly", () => {
     const m = setup([at("a")]);
     const before = m.getSnapshot();
     expect(() => {
-      m.configure("a", { maxSize: null as never });
+      m.configure("a", { maxSize: null });
       m.configure("a", { maxSize: { width: "5" as never, height: 80 } });
-      m.configure("a", { minSize: null as never });
+      m.configure("a", { minSize: null });
       m.configure("a", { minSize: { width: "5" as never, height: 80 } });
       m.configure("a", { aspectRatio: "2" as never });
     }).not.toThrow();
@@ -700,10 +702,114 @@ describe("limits that are not numbers", () => {
         id: "a",
         open: true,
         size: { width: 300, height: 200 },
-        minSize: null as never,
+        minSize: null,
         maxSize: { width: "5" as never, height: 80 },
       }),
     ).not.toThrow();
     expect(m.getSnapshot().windows.a?.rect).toMatchObject({ width: 300, height: 200 });
+  });
+});
+
+describe("listeners that run actions or throw", () => {
+  const two = () => setup([at("a"), at("b", { x: 500, y: 100, width: 200, height: 200 })]);
+
+  it("does not hand a stale rectangle to a later listener of another window", () => {
+    const m = two();
+    const got: Rect[] = [];
+    m.subscribeRect("a", () => m.moveTo("b", { x: 10, y: 10 }));
+    m.subscribeRect("b", (rect) => got.push(rect));
+    m.tile();
+    expect(got.at(-1)).toEqual(m.getRect("b"));
+    expect(m.getRect("b")?.x).toBe(10);
+  });
+
+  it("does not hand a stale rectangle to a later listener of the same window", () => {
+    const m = two();
+    const got: Rect[] = [];
+    let moved = false;
+    m.subscribeRect("a", () => {
+      if (moved) return;
+      moved = true;
+      m.moveTo("a", { x: 20, y: 20 });
+    });
+    m.subscribeRect("a", (rect) => got.push(rect));
+    m.tile();
+    expect(got).toEqual([m.getRect("a")]);
+    expect(m.getRect("a")?.x).toBe(20);
+  });
+
+  it("calls every state listener when one throws, then rethrows the first error", () => {
+    const m = two();
+    const first = new Error("first");
+    const later = vi.fn();
+    m.subscribe(() => {
+      throw first;
+    });
+    m.subscribe(() => {
+      throw new Error("second");
+    });
+    m.subscribe(later);
+    expect(() => m.activate("a")).toThrow(first);
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(m.getSnapshot().activeId).toBe("a");
+  });
+
+  it("calls every rectangle listener when one throws, then the state listeners, then rethrows", () => {
+    const m = two();
+    const first = new Error("rect");
+    const later = vi.fn();
+    const states = vi.fn();
+    m.subscribeRect("a", () => {
+      throw first;
+    });
+    m.subscribeRect("a", later);
+    m.subscribe(states);
+    expect(() => m.moveTo("a", { x: 0, y: 0 })).toThrow(first);
+    expect(later).toHaveBeenCalledWith({ x: 0, y: 0, width: 300, height: 200 });
+    expect(states).toHaveBeenCalledTimes(1);
+    expect(m.getSnapshot().windows.a?.rect).toMatchObject({ x: 0, y: 0 });
+  });
+
+  it("rethrows an error from a rectangle listener of a gesture frame after the frame is done", () => {
+    const m = setup([at("a")], { snap: { zones: true } });
+    m.maximize("a");
+    const gesture = m.beginGesture("a", "move", { x: 400, y: 10 });
+    m.subscribeRect("a", () => {
+      throw new Error("frame");
+    });
+    expect(() => gesture?.update({ x: 400, y: 200 })).toThrow("frame");
+    // The tear-off was still written: the window is a normal one under the pointer.
+    expect(m.getSnapshot().windows.a?.stage).toBe("normal");
+    expect(m.getSnapshot().gesture).not.toBeNull();
+  });
+
+  it("does not call a listener that was unsubscribed during the round", () => {
+    const m = two();
+    const later = vi.fn();
+    const laterRect = vi.fn();
+    let stopLater: () => void = () => undefined;
+    let stopLaterRect: () => void = () => undefined;
+    m.subscribe(() => stopLater());
+    stopLater = m.subscribe(later);
+    m.subscribeRect("a", () => stopLaterRect());
+    stopLaterRect = m.subscribeRect("a", laterRect);
+    m.moveTo("a", { x: 0, y: 0 });
+    expect(later).not.toHaveBeenCalled();
+    expect(laterRect).not.toHaveBeenCalled();
+  });
+
+  it("does not call a later listener again for a round a nested action already replaced", () => {
+    const m = two();
+    const later = vi.fn();
+    let nested = false;
+    m.subscribe(() => {
+      if (nested) return;
+      nested = true;
+      m.activate("b");
+    });
+    m.subscribe(later);
+    m.activate("a");
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(m.getSnapshot().activeId).toBe("b");
   });
 });

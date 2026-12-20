@@ -13,127 +13,297 @@ import type {
   Stage,
 } from "./types";
 
-/** What is remembered about one window between sessions. */
+// Every rectangle, point and size in these types is in CSS pixels, in the coordinates of the
+// surface the windows live on: (0, 0) is its top-left corner and `setBounds` gives its size.
+
+/** What is remembered about one window, between mounts and between sessions. */
 export type LayoutEntry = {
   open: boolean;
+  /** The committed rectangle. A window that was never placed has none and is not saved. */
   rect: Rect;
   stage: Stage;
+  /** The zone of a snapped window (also while it is minimized from there), otherwise `null`. */
   zone: SnapZone | null;
+  /** Where a maximized or snapped window goes back to on restore, otherwise `null`. */
   restoreRect: Rect | null;
+  /** The stage a minimized window returns to, otherwise `null`. */
   prevStage: RestingStage | null;
 };
 
-export type Layout = { version: number; windows: Record<string, LayoutEntry>; order: string[] };
-
-export type WindowConfig = {
-  id: string;
-  title?: string;
-  /** Default false. */
-  open?: boolean;
-  /** Omitted: the window is cascaded. */
-  position?: { x: PositionValue; y: PositionValue };
-  size: { width: Length; height: Length };
-  minSize?: Size;
-  maxSize?: Size;
-  aspectRatio?: number;
-  alwaysOnTop?: boolean;
-  /** Per-window override; `false` turns snapping off. */
-  snap?: Partial<SnapOptions> | false;
+/** A saved arrangement of windows, as `getLayout` writes it and `setLayout` reads it. */
+export type Layout = {
+  /** Compared with the manager's `layoutVersion`; a layout of another version is ignored. */
+  version: number;
+  /** Entries by window id, also for windows that are not mounted at the moment of saving. */
+  windows: Record<string, LayoutEntry>;
+  /** Stacking order, back to front. Ids without an entry are dropped when it is read. */
+  order: string[];
+  /** The focused window, or `null` if it had no entry. Missing in older layouts: read as `null`. */
+  activeId: string | null;
 };
 
+/** What the function returned by `register` accepts. */
+export type UnregisterOptions = {
+  /**
+   * Leave nothing behind: without it the store remembers the window's state and place in the
+   * stack, so that the same id comes back where it was. Use it for ids that come from data.
+   */
+  forget?: boolean;
+};
+
+/**
+ * A window as it registers. Only `id` is required. A value that is missing, `null` or of the
+ * wrong kind counts as not set, and the default applies.
+ */
+export type WindowConfig = {
+  /** Unique among the registered windows; a non-empty string. */
+  id: string;
+  title?: string | null;
+  /** Whether the window starts open. Default `false`. */
+  open?: boolean;
+  /** Where the window starts. Omitted or invalid: the window is cascaded. */
+  position?: { x: PositionValue; y: PositionValue };
+  /** The starting size. Omitted or invalid, field by field: `DEFAULT_SIZE`. */
+  size?: { width: Length; height: Length };
+  /** Default `DEFAULT_MIN_SIZE`. */
+  minSize?: Size | null;
+  /** May hold `Infinity`. Default: no maximum. */
+  maxSize?: Size | null;
+  /** Width divided by height, kept on every resize. Default: none. */
+  aspectRatio?: number | null;
+  /** Keeps the window above all windows without it. Default `false`. */
+  alwaysOnTop?: boolean | null;
+  /** Laid over the manager's snapping for this window; `false` turns snapping off for it. */
+  snap?: Partial<SnapOptions> | false | null;
+};
+
+/**
+ * A change to a registered window. A key that is absent or `undefined` leaves its setting as it
+ * is; `null` clears it back to not set (no minimum, no maximum, no ratio, no snapping of its own,
+ * no title, not always on top); a value of the wrong kind is ignored and the previous one stays.
+ */
+export type WindowConfigPatch = Partial<
+  Pick<WindowConfig, "title" | "minSize" | "maxSize" | "aspectRatio" | "alwaysOnTop" | "snap">
+>;
+
+/** One registered window, as the snapshot holds it. Never mutated: a change makes a new object. */
 export type WindowState = {
   id: string;
   title: string | undefined;
   open: boolean;
-  /** False until the bounds are known and the first position is resolved. */
+  /**
+   * False until the surface has been measured and the first rectangle resolved. Geometry and
+   * stage actions ignore a window that is not placed; its `rect` is a zero rectangle meanwhile.
+   */
   placed: boolean;
-  /** The committed rectangle; during a gesture the live one comes from `getRect`. */
+  /** The committed rectangle. During a gesture the one on screen comes from `getRect`. */
   rect: Rect;
   stage: Stage;
+  /** The zone of a snapped window (also while it is minimized from there), otherwise `null`. */
   zone: SnapZone | null;
+  /** Where a maximized or snapped window goes back to on restore, otherwise `null`. */
   restoreRect: Rect | null;
+  /** The stage a minimized window returns to, otherwise `null`. */
   prevStage: RestingStage | null;
   alwaysOnTop: boolean;
 };
 
+/** The running drag or resize, as the snapshot shows it. */
 export type GestureState = {
   id: string;
   kind: "move" | "resize";
+  /** The dragged edge or corner of a resize; `null` for a move. */
   direction: ResizeDirection | null;
+  /** Where a dragged window lands if it is released now; needs `snap.zones`. */
   dropTarget: DropTarget | null;
 };
 
-export type ManagerState = {
+/** The store's state. Immutable: every change produces a new object and keeps what did not change. */
+export type WindowManagerState = {
+  /**
+   * Registered windows by id. Read an id that comes from data with `getWindow`: a plain lookup
+   * finds inherited properties, so `windows.constructor` is not `undefined`.
+   */
   windows: Readonly<Record<string, WindowState>>;
-  /** Registration order, used for cycling. */
+  /** Registration order; `activateNext` and `activatePrevious` walk it. */
   ids: readonly string[];
-  /** Back to front; always-on-top windows come after all others. */
+  /** Stacking order, back to front. Always-on-top windows come after all others. */
   order: readonly string[];
+  /** The focused window: open and not minimized, or `null` if there is none. */
   activeId: string | null;
+  /** The size of the surface; 0 by 0 until it is measured. */
   bounds: Size;
+  /** The running drag or resize, or `null`. */
   gesture: GestureState | null;
 };
 
-export type ManagerOptions = {
-  /** Default "full". */
+/** Options of `createWindowManager`. An invalid value falls back to its default. */
+export type WindowManagerOptions = {
+  /**
+   * `"full"` keeps every window inside the surface. `"titlebar"` lets a window leave it as long
+   * as its grab area stays on the surface, so it can be dragged back. Default `"full"`.
+   */
   keepInBounds?: KeepInBounds;
+  /** The part of a window, from its top-left corner, that stays reachable in `"titlebar"` mode. */
   grabArea?: Size;
+  /** Snapping for all windows; each key left out keeps its default (see `DEFAULT_SNAP`). */
   snap?: Partial<SnapOptions>;
+  /** The step of a cascade, in pixels. Default `DEFAULT_CASCADE_OFFSET`. */
   cascadeOffset?: number;
-  /** Applied to windows as they register. */
+  /**
+   * A saved layout. Each window that registers with an id it holds takes its entry; its
+   * `activeId` takes focus when that window registers. Invalid entries are dropped one by one.
+   */
   layout?: Layout;
   /** Default 1. A layout of another version is ignored. */
   layoutVersion?: number;
 };
 
-export type Gesture = { update(pointer: Point): void; commit(): void; cancel(): void };
+/** Drives a gesture that `beginGesture` started. Once the gesture has ended, every call does nothing. */
+export type GestureHandle = {
+  /**
+   * Moves the pointer. Only the live rectangle changes (see `getRect`); the snapshot changes
+   * when a maximized or snapped window is torn off, when the drop target changes, and when the
+   * gesture lands. A point that is not finite is ignored.
+   */
+  update(pointer: Point): void;
+  /** Lands the window: on its drop target if there is one, otherwise where it is. */
+  commit(): void;
+  /** Puts the window back as it was when the gesture began. */
+  cancel(): void;
+};
 
-export type WindowManager = {
-  getSnapshot(): ManagerState;
+/**
+ * A window manager without a UI: it holds the windows' state and answers actions. Every action
+ * on an unknown id does nothing. An action that changes nothing keeps the snapshot and notifies
+ * nobody; one that changes something replaces the snapshot and notifies each listener once.
+ */
+export type WindowManagerStore = {
+  /** The current state. The same object comes back until something changes. */
+  getSnapshot(): WindowManagerState;
+  /**
+   * Calls `listener` after every change, once the new snapshot is in place; returns the
+   * function that unsubscribes it. A listener may call actions. If a listener throws, the other
+   * listeners are still called and the action then rethrows the first error.
+   */
   subscribe(listener: () => void): () => void;
+  /**
+   * The rectangle a window is drawn at: during a gesture it follows the pointer while the
+   * snapshot's `rect` stays the committed one. A window that is not placed yet reports a zero
+   * rectangle; an id that is not registered gives `undefined`.
+   */
   getRect(id: string): Rect | undefined;
+  /**
+   * Calls `listener` with the new live rectangle of window `id` whenever it changes, before the
+   * state listeners are told; returns the function that unsubscribes it. It may be subscribed
+   * before the window registers and survives an unregister.
+   */
   subscribeRect(id: string, listener: (rect: Rect) => void): () => void;
-  register(config: WindowConfig): () => void;
-  configure(
-    id: string,
-    patch: Partial<
-      Pick<WindowConfig, "title" | "minSize" | "maxSize" | "aspectRatio" | "alwaysOnTop" | "snap">
-    >,
-  ): void;
-  setOptions(patch: Omit<ManagerOptions, "layout" | "layoutVersion">): void;
+  /**
+   * Adds a window and returns the function that removes it. Throws a `TypeError` for a config
+   * that is not an object or has no non-empty string id, and an `Error` for an id that is
+   * already registered. If the store remembers the id (from the `layout` option, `setLayout` or
+   * an earlier unregister), the remembered state and place in the stack win over the config and
+   * the window does not take focus; otherwise a window that registers open becomes active.
+   * The returned function keeps what it knows about the window unless told to forget; it does
+   * nothing when called again, or once the id has been registered anew.
+   */
+  register(config: WindowConfig): (options?: UnregisterOptions) => void;
+  /**
+   * Drops what the store remembers about an id that is not registered: its entry and its place
+   * in the stack. The next registration starts from its config. Changes what `getLayout` returns,
+   * not the snapshot, so nobody is notified. Does nothing for a registered id.
+   */
+  forget(id: string): void;
+  /**
+   * Changes a registered window; see `WindowConfigPatch` for absent, `undefined` and `null`.
+   * After a change of limits the window is moved back inside them; clearing a maximum does not
+   * grow it and clearing a ratio leaves it as it is. A running gesture picks up the change.
+   */
+  configure(id: string, patch: WindowConfigPatch): void;
+  /**
+   * Changes manager options. A key left out or `undefined` keeps its value, an invalid one is
+   * ignored, and `snap` is merged key by key. Every window is fitted again.
+   */
+  setOptions(patch: Omit<WindowManagerOptions, "layout" | "layoutVersion">): void;
+  /**
+   * The size of the surface. Until it is measured (finite and greater than 0) windows wait
+   * unplaced; afterwards they are fitted to every new size. Other sizes are ignored.
+   */
   setBounds(bounds: Size): void;
+  /** Opens a window, out of minimized if it was, and focuses it. */
   open(id: string): void;
+  /** Closes a window and ends its gesture. Its stage is kept for the next `open`. */
   close(id: string): void;
+  /** Closes an open window, opens a closed one; see `open` and `close`. */
   toggle(id: string): void;
+  /** Raises a window within its band and focuses it. Ignored for a closed or minimized window. */
   activate(id: string): void;
+  /** Minimizes a placed window and ends its gesture; focus goes to the topmost open window. */
   minimize(id: string): void;
+  /** Fills the surface with a placed window that is not minimized, and ends its gesture. */
   maximize(id: string): void;
+  /** Restores a maximized window, maximizes any other. */
   toggleMaximize(id: string): void;
+  /**
+   * Puts a placed window that is not minimized into a zone, and ends its gesture. An unknown
+   * zone is ignored.
+   */
   snap(id: string, zone: SnapZone): void;
+  /**
+   * Ends a window's gesture and brings it back: a minimized window to the stage it came from
+   * (and focuses it), a maximized or snapped one to its rectangle from before, fitted to the
+   * surface. A normal window is left as it is.
+   */
   restore(id: string): void;
+  /**
+   * Moves a window. Like every geometry action it is ignored for a window that is not placed,
+   * during the window's own gesture, and for input that is not finite; the result is kept
+   * inside the window's limits and the surface, and a maximized or snapped window becomes normal.
+   */
   moveTo(id: string, point: Point): void;
+  /** Moves a window by `delta`; see `moveTo`. */
   moveBy(id: string, delta: Point): void;
+  /** Resizes a window from its top-left corner; see `moveTo`. A negative size is ignored. */
   resizeTo(id: string, size: Size): void;
+  /** Resizes a window by `delta` from its top-left corner; see `moveTo`. */
   resizeBy(id: string, delta: Size): void;
+  /** Moves and resizes a window at once; see `moveTo`. A negative size is ignored. */
   setRect(id: string, rect: Rect): void;
   /**
-   * Starts a drag or a resize; `pointer` is the start point in surface coordinates. Returns
-   * `null` for a window that is unknown, closed, minimized, not placed yet, or while another
-   * gesture runs (and for a resize of a maximized window).
+   * Starts a drag or a resize and focuses the window; `pointer` is the start point. Returns
+   * `null` for a window that is unknown, closed, minimized or not placed, while another gesture
+   * runs, for a resize of a maximized window, and for a kind or pointer it does not understand.
+   * Closing, unregistering, stage actions, `tile`, `cascade` and `setLayout` end the gesture as
+   * a cancel; the handle then does nothing.
    */
   beginGesture(
     id: string,
     kind: "move" | { resize: ResizeDirection },
     pointer: Point,
-  ): Gesture | null;
-  /** Staircases the open windows, bottom first. */
+  ): GestureHandle | null;
+  /** Staircases the open, placed windows that are not minimized, bottom first, at their own sizes. */
   cascade(): void;
-  /** Splits the surface between the open windows, bottom first. */
+  /**
+   * Splits the surface into a grid for the open, placed windows that are not minimized, bottom
+   * first, with `gap` pixels between cells. Each window keeps its limits and stays in its cell
+   * unless its minimum size forbids it. A gap that is not a finite number of at least 0 counts as 0.
+   */
   tile(gap?: number): void;
-  /** Cycles through open windows in registration order. */
+  /** Focuses and raises the next open window in registration order, wrapping around. */
   activateNext(): void;
+  /** Focuses and raises the previous open window in registration order, wrapping around. */
   activatePrevious(): void;
+  /**
+   * A fresh copy of the arrangement, ready for JSON: every placed window, every window that is
+   * remembered but not mounted (at its place in the stack), and the focused window.
+   */
   getLayout(): Layout;
-  /** An invalid layout is ignored. */
+  /**
+   * Applies a saved layout: entries of registered windows now, the others when they register.
+   * The layout's active window gets focus if it can hold it; otherwise focus stays where it is,
+   * or goes to the topmost open window. A layout that does not parse is ignored as a whole.
+   * Applying the layout `getLayout` just returned changes nothing and notifies nobody.
+   */
   setLayout(layout: Layout): void;
 };
