@@ -816,7 +816,7 @@ How the two layers fit together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 - ESM only: there is no CommonJS build.
 - Node 22.18 or newer (the `engines` field of the package).
 - The tests run in Chromium, Firefox and WebKit.
-- Size, minified and gzipped, React not included: the React entry is 24.25 kB, and that includes the core; the core entry on its own is 11.09 kB. Measured at the time of writing.
+- Size, minified and gzipped, React not included: the React entry is 24.24 kB, and that includes the core; the core entry on its own is 11.09 kB. Measured at the time of writing.
 
 ## Known limits
 
