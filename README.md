@@ -434,13 +434,13 @@ This stylesheet styles the window from the quick start, with a variant for a dar
 
 The library animates nothing. It keeps a frame on the page while it leaves and marks it, and it marks the first frame of a window that is shown again, so that your CSS can do the animating.
 
-**Close and minimize.** A frame that closes or minimizes stays on the page with `data-ending-style` and `data-exit` (`close` or `minimize`) until the finite animations and transitions on the frame element itself have finished (not those of its content). At the latest it goes after the longest remaining time plus 50 ms. A frame with none goes at once, and so does every frame under `prefers-reduced-motion: reduce`, if your CSS animates only inside `no-preference`. While a frame exits it is `inert` and `aria-hidden="true"` and has `pointer-events: none`. Focus has already moved, and the store, `onOpenChange` and the layout already report the change. An exiting frame keeps the state it showed when it was last shown (its data attributes, its `className` and `style` callbacks, the parts inside it and its rectangle), and only `data-ending-style` and `data-exit` are added. Only the parts inside it see that frozen state; `useWindow()` called inside it still reads the live state. If the window is shown again during its exit, the frame stops exiting where it is and keeps its content, with no starting style. If it is closed while it minimizes, the exit becomes a close.
+**Close and minimize.** A frame that closes or minimizes stays on the page with `data-ending-style` and `data-exit` (`close` or `minimize`) until the finite animations and transitions on the frame element itself have finished (not those of its content). At the latest it goes after the longest remaining time plus 50 ms. A frame with none goes at once, and so does every frame under `prefers-reduced-motion: reduce`, if your CSS animates only inside `no-preference`. Where the Web Animations API is missing (jsdom in unit tests, for example), an exit ends at once. While a frame exits it is `inert` and `aria-hidden="true"` and has `pointer-events: none`. Focus has already moved, and the store, `onOpenChange` and the layout already report the change. An exiting frame keeps the state it showed when it was last shown (its data attributes, its `className` and `style` callbacks, the parts inside it and its rectangle), and only `data-ending-style` and `data-exit` are added. Only the parts inside it see that frozen state; `useWindow()` called inside it still reads the live state. If the window is shown again during its exit, the frame stops exiting where it is and keeps its content, with no starting style. If it is closed while it minimizes, the exit becomes a close.
 
-**Open and restore.** The first frame of a window that is shown again while its frame is mounted (opened or restored) has `data-starting-style` and `data-enter` (`open` or `restore`). Both go after that frame has been placed. Nothing gets a starting style at first sight: not at page load, not for a layout applied before mount, not for a window that registers already open. This covers what `@starting-style` does not: a frame kept mounted with `keepMounted`, and a restore.
+**Open and restore.** The first frame of a window that is shown again while its frame is mounted (opened or restored) has `data-starting-style` and `data-enter` (`open` or `restore`). Both go after that frame has been placed. Nothing gets a starting style at first sight: not at page load, not for a layout applied before mount, not for a window that registers already open. Compared with `@starting-style`, it tells an open from a restore (`data-enter`), it waits until the frame is placed, and it works in browsers without `@starting-style`.
 
 **Maximize, restore and snap.** The frame's position and size are inline styles that change at once. Transition `transform`, `width` and `height` on the frame to animate them, and turn the transitions off while the surface has `data-dragging` or `data-resizing`, so that a drag or a resize follows the pointer, also for the snapped windows that follow a line.
 
-**Minimizing into a button.** Give the `Window.Trigger` that belongs to the window `minimizeTarget`. During a minimize exit, and in the starting style of a restore, the frame then carries `--window-target-x` and `--window-target-y` (pixels) and `--window-target-scale-x` and `--window-target-scale-y` (unitless numbers): the `translate` and `scale` that, with `transform-origin: 0 0`, put the window on its target. They are measured once per exit or entry. When several triggers have `minimizeTarget`, the one that mounted last wins. A trigger that is hidden or not connected is skipped, and then the variables are not set, so give each `var()` a fallback.
+**Minimizing into a button.** Give the `Window.Trigger` that belongs to the window `minimizeTarget`. During a minimize exit, and in the starting style of a restore, the frame then carries `--window-target-x` and `--window-target-y` (pixels) and `--window-target-scale-x` and `--window-target-scale-y` (unitless numbers): the `translate` and `scale` that, with `transform-origin: 0 0`, put the window on its target. They are measured once per exit or entry. When several triggers have `minimizeTarget`, the one that mounted last wins. A trigger that is hidden or not connected is skipped. If no trigger is usable, the variables are not set, so give each `var()` a fallback. The frame is clipped by its boundary, so a target outside the boundary is reached out of sight: put the target inside the surface, as the example does, or use `WindowManager.Viewport`.
 
 Keep the motion inside `@media (prefers-reduced-motion: no-preference)`. This example fades a window in and out, shrinks it into its button in a row of buttons, and animates a maximize:
 
@@ -485,11 +485,14 @@ function Panel({
 export default function MotionDesk() {
   return (
     <WindowManager.Root snap={{ zones: true }}>
-      <WindowManager.Boundary className="motion-desk" />
-      <nav aria-label="Dock" className="dock">
-        <Panel id="notes" title="Notes" x={24} y={24} />
-        <Panel id="files" title="Files" x={300} y={48} size={{ width: 240, height: 150 }} />
-      </nav>
+      {/* The dock is inside the boundary, which clips the frames: a window shrinking into a
+          button outside it would be cut off on its way. */}
+      <WindowManager.Boundary className="motion-desk">
+        <nav aria-label="Dock" className="dock">
+          <Panel id="notes" title="Notes" x={24} y={24} />
+          <Panel id="files" title="Files" x={300} y={48} size={{ width: 240, height: 150 }} />
+        </nav>
+      </WindowManager.Boundary>
     </WindowManager.Root>
   );
 }
@@ -505,17 +508,24 @@ export default function MotionDesk() {
   border-radius: 8px;
 }
 
+/* The buttons sit in the desk's bottom corner, above every window. */
 .dock {
+  position: absolute;
+  inset: auto auto 6px 6px;
+  z-index: 1000;
   display: flex;
   gap: 4px;
-  margin-top: 8px;
+}
+
+.dock-button {
+  padding: 2px 12px;
+  background: #fff;
+  border: 1px solid #c4c4c8;
+  border-radius: 6px;
 }
 
 .motion-window {
   transform-origin: 0 0;
-}
-
-.motion-window {
   background: #fff;
   border: 1px solid #c4c4c8;
   border-radius: 8px;
@@ -566,6 +576,8 @@ export default function MotionDesk() {
   }
 }
 ```
+
+The `transform`, `width` and `height` transitions of this example also animate keyboard moves and resizes and the changes a resized boundary makes, and a `width` or `height` transition lays the content out again on every frame. Drop those properties from the transition if you do not want that.
 
 ## Keyboard and accessibility
 
@@ -804,7 +816,7 @@ How the two layers fit together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 - ESM only: there is no CommonJS build.
 - Node 22.18 or newer (the `engines` field of the package).
 - The tests run in Chromium, Firefox and WebKit.
-- Size, minified and gzipped, React not included: the React entry is 24.10 kB, and that includes the core; the core entry on its own is 11.09 kB. Measured at the time of writing.
+- Size, minified and gzipped, React not included: the React entry is 24.25 kB, and that includes the core; the core entry on its own is 11.09 kB. Measured at the time of writing.
 
 ## Known limits
 

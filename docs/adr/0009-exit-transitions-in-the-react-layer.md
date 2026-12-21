@@ -28,5 +28,5 @@ The frame has to stay on the page while it leaves, and something has to say when
 
 - One exit costs one `getAnimations()` read, one timer and two renders of one frame, whatever the number of windows. Ten or a hundred windows closing at once are that many independent waits.
 - Code that queries `[data-window]` right after a close sees the exiting frame until it goes.
-- A JavaScript animation must show in `getAnimations()` (the Web Animations API does), or the window must use `keepMounted`; otherwise the frame goes at once.
+- A JavaScript animation must show in `getAnimations()` (the Web Animations API does), otherwise the frame goes at once. A script animation must be started on the frame with the Web Animations API before the exit's layout effect reads the list, for example from a `store.subscribe` listener (it runs before React commits) or from a layout effect inside the frame.
 - An exiting stage in the core would replace this. It is the larger change, and nothing in this decision stands in its way.

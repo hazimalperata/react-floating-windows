@@ -32,7 +32,7 @@ export const NUMBERS = {
   reactVersions: "React 18 and 19",
   engines: "Chromium, Firefox and WebKit",
   /** min + gzip, React and React DOM excluded, measured by the project's size check. */
-  reactEntryKb: 24.1,
+  reactEntryKb: 24.25,
   /** The framework-free core on its own, min + gzip. */
   coreEntryKb: 11.09,
   dragThresholdPx: 3,

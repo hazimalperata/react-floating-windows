@@ -10,10 +10,11 @@ import Taskbar from "../../../examples/taskbar";
 import { about } from "./about";
 
 /**
- * Note: `examples/styled.css` and `examples/motion.css` are global on every page that loads this registry. It styles
- * `.window`, `.titlebar`, `.title`, `.close`, `.content`, `.preview` and `.desk`; the motion one styles `.motion-window`, `.motion-titlebar`, `.motion-title`,
- * `.motion-content`, `.motion-desk`, `.dock` and `.dock-button`. The landing
- * page and the 404 page must never load it.
+ * Note: the example stylesheets are global on every page that loads this registry.
+ * `examples/styled.css` styles `.window`, `.titlebar`, `.title`, `.close`, `.content`,
+ * `.preview` and `.desk`. `examples/motion.css` styles `.motion-window`, `.motion-titlebar`,
+ * `.motion-title`, `.motion-content`, `.motion-desk`, `.dock` and `.dock-button`. The landing
+ * page and the 404 page must never load this registry.
  */
 /** The examples that run on the pages, by the file name the pages use. They are used as written. */
 export const examples: Record<string, ComponentType> = {

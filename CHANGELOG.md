@@ -15,6 +15,7 @@ Versions 0.x were published as `react-window-modals`.
 ### Changed
 
 - The frame's rectangle variables are written only while the window is shown, and once more when it is shown again.
+- A closed or minimized window's frame now stays in the DOM until the animations on it finish, so code that queries `[data-window]` right after a close still finds it. Any finite animation running on the frame at that moment holds it, for example an open animation that is still running when the window is closed.
 
 ## [1.0.0-rc.3] - 2026-12-21
 

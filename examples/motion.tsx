@@ -36,11 +36,14 @@ function Panel({
 export default function MotionDesk() {
   return (
     <WindowManager.Root snap={{ zones: true }}>
-      <WindowManager.Boundary className="motion-desk" />
-      <nav aria-label="Dock" className="dock">
-        <Panel id="notes" title="Notes" x={24} y={24} />
-        <Panel id="files" title="Files" x={300} y={48} size={{ width: 240, height: 150 }} />
-      </nav>
+      {/* The dock is inside the boundary, which clips the frames: a window shrinking into a
+          button outside it would be cut off on its way. */}
+      <WindowManager.Boundary className="motion-desk">
+        <nav aria-label="Dock" className="dock">
+          <Panel id="notes" title="Notes" x={24} y={24} />
+          <Panel id="files" title="Files" x={300} y={48} size={{ width: 240, height: 150 }} />
+        </nav>
+      </WindowManager.Boundary>
     </WindowManager.Root>
   );
 }

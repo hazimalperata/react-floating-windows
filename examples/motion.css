@@ -5,17 +5,24 @@
   border-radius: 8px;
 }
 
+/* The buttons sit in the desk's bottom corner, above every window. */
 .dock {
+  position: absolute;
+  inset: auto auto 6px 6px;
+  z-index: 1000;
   display: flex;
   gap: 4px;
-  margin-top: 8px;
+}
+
+.dock-button {
+  padding: 2px 12px;
+  background: #fff;
+  border: 1px solid #c4c4c8;
+  border-radius: 6px;
 }
 
 .motion-window {
   transform-origin: 0 0;
-}
-
-.motion-window {
   background: #fff;
   border: 1px solid #c4c4c8;
   border-radius: 8px;
