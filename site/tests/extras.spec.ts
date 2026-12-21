@@ -34,6 +34,24 @@ function titleBarOf(frame: Locator) {
   return frame.locator("[aria-describedby]").first();
 }
 
+/**
+ * Waits until the window lies still, and gives its box. A thrown window glides on after it is let
+ * go, one step per animation frame, for as long as the machine takes; so this counts frames, not time.
+ */
+async function atRest(frame: Locator) {
+  await frame.evaluate(async (element) => {
+    let last = "";
+    for (let still = 0; still < 5;) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const { x, y } = element.getBoundingClientRect();
+      const now = `${x} ${y}`;
+      still = now === last ? still + 1 : 0;
+      last = now;
+    }
+  });
+  return frame.boundingBox();
+}
+
 async function waitForIsland(mat: Locator) {
   await expect(mat.locator("xpath=ancestor::astro-island[not(@ssr)]")).toHaveCount(1);
 }
@@ -158,8 +176,7 @@ test.describe("the 404 page", () => {
     await page.mouse.move(x + 50, y + 30, { steps: 5 });
     await page.mouse.move(x + 100, y + 60, { steps: 5 });
     await page.mouse.up();
-    await page.waitForTimeout(400);
-    const after = await frame.boundingBox();
+    const after = await atRest(frame);
     if (!after) throw new Error("the window has no box");
     expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(60);
 
