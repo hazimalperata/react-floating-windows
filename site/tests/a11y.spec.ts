@@ -20,6 +20,18 @@ async function settle(page: Page) {
   }
   await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, 0));
+  // Text that is still fading in has less contrast than it ends up with. Scroll-driven animations
+  // have a timeline of their own and never finish by themselves.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter((a) => a.timeline === document.timeline && a.playState === "running").length,
+      ),
+    )
+    .toBe(0);
 }
 
 for (const { name, path } of PAGES) {
