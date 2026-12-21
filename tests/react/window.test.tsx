@@ -583,6 +583,103 @@ describe("open state", () => {
     );
   });
 
+  test("a toggle-minimize trigger opens, brings forward, minimizes and brings back its window", async () => {
+    const { store } = await renderDesktop(
+      <>
+        <Window.Trigger windowId="a" action="toggle-minimize">
+          Task a
+        </Window.Trigger>
+        <Window.Root id="a">
+          <Window.Frame />
+        </Window.Root>
+        <Notes id="b" />
+      </>,
+    );
+    const trigger = page.getByRole("button", { name: "Task a" });
+    const a = () => store.getSnapshot().windows.a;
+    // Closed: it opens.
+    await userEvent.click(trigger);
+    await vi.waitFor(() => expect(a()).toMatchObject({ open: true, stage: "normal" }));
+    expect(store.getSnapshot().activeId).toBe("a");
+    // Shown, but another window is the active one: it comes forward and is not minimized.
+    store.activate("b");
+    await userEvent.click(trigger);
+    await vi.waitFor(() => expect(store.getSnapshot().activeId).toBe("a"));
+    expect(a()?.stage).toBe("normal");
+    expect(store.getSnapshot().order.at(-1)).toBe("a");
+    // Active: it is minimized, and stays open.
+    await userEvent.click(trigger);
+    await vi.waitFor(() => expect(a()).toMatchObject({ open: true, stage: "minimized" }));
+    await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+    // Minimized: it comes back.
+    await userEvent.click(trigger);
+    await vi.waitFor(() => expect(a()).toMatchObject({ open: true, stage: "normal" }));
+    expect(store.getSnapshot().activeId).toBe("a");
+    await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("a toggle-minimize trigger takes a maximized window back to maximized", async () => {
+    const { store } = await renderDesktop(
+      <>
+        <Window.Trigger windowId="a" action="toggle-minimize">
+          Task a
+        </Window.Trigger>
+        <Notes id="a" />
+      </>,
+    );
+    store.maximize("a");
+    const trigger = page.getByRole("button", { name: "Task a" });
+    await userEvent.click(trigger);
+    await vi.waitFor(() => expect(store.getSnapshot().windows.a?.stage).toBe("minimized"));
+    await userEvent.click(trigger);
+    await vi.waitFor(() => expect(store.getSnapshot().windows.a?.stage).toBe("maximized"));
+  });
+
+  test("a toggle-minimize trigger minimizes a controlled window without asking its parent", async () => {
+    const onOpenChange = vi.fn();
+    const { store } = await renderDesktop(
+      <Window.Root id="a" open onOpenChange={onOpenChange}>
+        <Window.Trigger action="toggle-minimize">Task a</Window.Trigger>
+        <Window.Frame />
+      </Window.Root>,
+    );
+    const trigger = page.getByRole("button", { name: "Task a" });
+    await userEvent.click(trigger);
+    await vi.waitFor(() =>
+      expect(store.getSnapshot().windows.a).toMatchObject({ open: true, stage: "minimized" }),
+    );
+    await userEvent.click(trigger);
+    await vi.waitFor(() => expect(store.getSnapshot().windows.a?.stage).toBe("normal"));
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  test("a toggle-minimize trigger works from the keyboard, keeps focus and announces the minimize", async () => {
+    const { store } = await renderDesktop(
+      <>
+        <Window.Trigger windowId="a" action="toggle-minimize">
+          Task a
+        </Window.Trigger>
+        <Notes id="a" />
+        <Notes id="b" />
+      </>,
+    );
+    store.activate("a");
+    const button = page.getByRole("button", { name: "Task a" }).element() as HTMLElement;
+    await vi.waitFor(() => expect(document.activeElement).toBe(requireFrame("a")));
+    button.focus();
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(store.getSnapshot().windows.a?.stage).toBe("minimized"));
+    // The window that becomes active inherits that from the minimize and takes no focus.
+    expect(store.getSnapshot().activeId).toBe("b");
+    await expect
+      .poll(() => document.querySelector("[aria-live]")?.textContent, { timeout: 3000 })
+      .toBe("Minimized");
+    expect(document.activeElement).toBe(button);
+    // Back: focus goes into the window, as after any restore.
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(document.activeElement).toBe(requireFrame("a")));
+  });
+
   test("an inner trigger of a controlled, open window brings it forward and back from minimized", async () => {
     const onOpenChange = vi.fn();
     const { store } = await renderDesktop(

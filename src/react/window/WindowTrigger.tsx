@@ -12,6 +12,7 @@ import {
 import { useRenderElement, type PartProps } from "../render";
 import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
 import { useStoreSelector } from "../useStoreSelector";
+import { runAndAnnounce } from "./announceStage";
 import { buttonType } from "./attributes";
 
 export type WindowTriggerProps = PartProps<WindowPartState, "button"> & {
@@ -20,8 +21,10 @@ export type WindowTriggerProps = PartProps<WindowPartState, "button"> & {
   /**
    * `"open"` (default) opens the window, or brings it back if it is minimized, and focuses it.
    * `"toggle"` also closes it when it is shown (open and not minimized).
+   * `"toggle-minimize"` is a taskbar button: it also minimizes the window when it is shown and
+   * the active one. A window that is behind comes forward first.
    */
-  action?: "open" | "toggle";
+  action?: "open" | "toggle" | "toggle-minimize";
   /**
    * This button is where its window minimizes into and comes back from: during a minimize exit
    * and a restore's starting style, the frame carries `--window-target-x`, `--window-target-y`,
@@ -31,14 +34,15 @@ export type WindowTriggerProps = PartProps<WindowPartState, "button"> & {
 };
 
 /**
- * A button that opens (or toggles) a window. `aria-expanded` is true while the window is shown:
+ * A button that opens (or toggles, or minimizes) a window. `aria-expanded` is true while the window is shown:
  * open and not minimized.
  */
 export const Trigger = forwardRef<HTMLElement, WindowTriggerProps>(function Trigger(
   { windowId, action = "open", minimizeTarget = false, ...props },
   ref,
 ) {
-  const { store, surface, idPrefix, openerHints, targets } = useManagerContext("Window.Trigger");
+  const { store, surface, idPrefix, openerHints, targets, labels, announce } =
+    useManagerContext("Window.Trigger");
   const element = useRef<HTMLElement | null>(null);
   const inRoot = useContext(WindowContext);
   const targetId = windowId ?? inRoot?.id;
@@ -63,8 +67,19 @@ export const Trigger = forwardRef<HTMLElement, WindowTriggerProps>(function Trig
   }, [minimizeTarget, targets, targetId]);
 
   const onClick = (event: MouseEvent<HTMLElement>) => {
-    const win = getWindow(store.getSnapshot(), targetId);
+    const snapshot = store.getSnapshot();
+    const win = getWindow(snapshot, targetId);
     const isOpen = win?.open === true;
+    if (
+      action === "toggle-minimize" &&
+      isOpen &&
+      win.stage !== "minimized" &&
+      snapshot.activeId === targetId
+    ) {
+      // A stage is not the parent's to decide, so a controlled window is not asked.
+      runAndAnnounce(store, labels, announce, targetId, "minimize", () => store.minimize(targetId));
+      return;
+    }
     // The core's `toggle` rule: a minimized window is brought back, not closed.
     const next = action === "toggle" ? !(isOpen && win.stage !== "minimized") : true;
     // Focus comes back to this button when the window closes.

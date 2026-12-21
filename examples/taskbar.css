@@ -1,0 +1,122 @@
+.taskbar-desktop {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  height: 420px;
+  overflow: clip;
+  background: #e9e9ec;
+  border-radius: 8px;
+}
+
+.taskbar {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: #fff;
+  border-top: 1px solid #c4c4c8;
+}
+
+.taskbar-button {
+  position: relative;
+  flex: 0 1 120px;
+  min-width: 0;
+  padding: 6px 8px 10px;
+  overflow: hidden;
+  font: inherit;
+  color: #1c1c1f;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+
+.taskbar-button:hover {
+  background: #f4f4f6;
+}
+
+.taskbar-button[data-active] {
+  background: #e4e4e9;
+}
+
+/* The mark: none for a closed window, short for an open or minimized one, long for the active one. */
+.taskbar-button[data-open]::after {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 8px;
+  height: 3px;
+  content: "";
+  background: #6e6e76;
+  border-radius: 2px;
+  translate: -50%;
+}
+
+.taskbar-button[data-active]::after {
+  width: 24px;
+  background: #2456c9;
+}
+
+.taskbar-window {
+  color: #1c1c1f;
+  background: #fff;
+  border: 1px solid #c4c4c8;
+  border-radius: 8px;
+  transform-origin: 0 0;
+}
+
+.taskbar-window[data-stage="maximized"] {
+  border-radius: 0;
+}
+
+.taskbar-titlebar {
+  display: flex;
+  gap: 4px;
+  padding: 4px 8px 4px 16px;
+}
+
+.taskbar-title {
+  flex: 1;
+}
+
+.taskbar-content {
+  margin: 0;
+  padding: 8px 16px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .taskbar-button::after {
+    transition:
+      width 150ms ease,
+      background-color 150ms ease;
+  }
+
+  .taskbar-window {
+    transition:
+      transform 200ms ease,
+      width 200ms ease,
+      height 200ms ease,
+      translate 200ms ease,
+      scale 200ms ease,
+      opacity 200ms ease;
+  }
+
+  /* A drag or a resize follows the pointer, also for the snapped windows that follow a line. */
+  .taskbar-area[data-dragging] .taskbar-window,
+  .taskbar-area[data-resizing] .taskbar-window {
+    transition: none;
+  }
+
+  .taskbar-window[data-starting-style][data-enter="open"],
+  .taskbar-window[data-ending-style][data-exit="close"] {
+    opacity: 0;
+    translate: 0 12px;
+  }
+
+  /* Down into the button, and out of it again. */
+  .taskbar-window[data-starting-style][data-enter="restore"],
+  .taskbar-window[data-ending-style][data-exit="minimize"] {
+    opacity: 0;
+    translate: var(--window-target-x, 0px) var(--window-target-y, 48px);
+    scale: var(--window-target-scale-x, 1) var(--window-target-scale-y, 1);
+  }
+}
