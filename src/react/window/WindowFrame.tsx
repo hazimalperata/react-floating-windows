@@ -176,9 +176,14 @@ function FrameBody({
         const rect = shownRects.get(node);
         if (rect !== undefined) writeTarget(node, targetTransform(targets.get(id), surface, rect));
       } else if (!before.shown && before.minimized && now.shown) {
-        // A restore entry is about to start.
+        // A restore entry is about to start, unless the frame never left the screen: a minimize
+        // and a restore in one task end with the frame shown as before, with no entry to carry
+        // the variables, and they must not stay on it.
         const rect = store.getRect(id);
-        if (rect !== undefined) writeTarget(node, targetTransform(targets.get(id), surface, rect));
+        if (node.style.display !== "none") writeTarget(node, null);
+        else if (rect !== undefined) {
+          writeTarget(node, targetTransform(targets.get(id), surface, rect));
+        }
       }
       before = now;
     });
@@ -192,11 +197,14 @@ function FrameBody({
       onExitEnd();
       return;
     }
-    node.inert = true; // a DOM property: React 18 and 19 treat the prop differently
+    // A DOM property: React 18 and 19 treat the prop differently. A frame the consumer made
+    // inert stays inert when the exit ends.
+    const wasInert = node.inert;
+    node.inert = true;
     const stop = waitForExit(node, onExitEnd, (end) => flushSync(end));
     return () => {
       stop();
-      node.inert = false;
+      node.inert = wasInert;
       writeTarget(node, null);
     };
   }, [exit, onExitEnd]);
@@ -214,9 +222,13 @@ function FrameBody({
     const frame = view.requestAnimationFrame(() => onEnterEnd());
     return () => {
       view.cancelAnimationFrame(frame);
+      // A minimize that interrupts the entry has written its own target already; its exit
+      // clears the variables when it ends.
+      const win = getWindow(store.getSnapshot(), id);
+      if (win?.open === true && win.stage === "minimized") return;
       writeTarget(node, null);
     };
-  }, [enter, placed, onEnterEnd]);
+  }, [enter, placed, onEnterEnd, store, id]);
 
   const activate = () => {
     if (store.getSnapshot().activeId !== id) store.activate(id);

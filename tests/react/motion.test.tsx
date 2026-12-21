@@ -281,6 +281,41 @@ describe("exit", () => {
     await sleep(200);
   });
 
+  test("a consumer's inert survives a minimize exit and a reopen during an exit", async () => {
+    sheet(OUT(40));
+    const { store } = await renderDesktop(<Win id="a" />);
+    await vi.waitFor(() => expect(query("a")).not.toBeNull());
+    const frame = frameOf("a");
+    frame.inert = true; // an app-level modal makes the frames inert
+    flushSync(() => store.minimize("a"));
+    expect(frame.inert).toBe(true);
+    await vi.waitFor(() => expect(getComputedStyle(frame).display).toBe("none"));
+    expect(frame.inert).toBe(true);
+
+    frame.inert = false;
+    flushSync(() => store.restore("a"));
+    frame.inert = true;
+    sheet(OUT(2000));
+    flushSync(() => store.minimize("a"));
+    flushSync(() => store.restore("a"));
+    expect(frame.hasAttribute("data-ending-style")).toBe(false);
+    expect(frame.inert).toBe(true);
+  });
+
+  test("the wait counts an animation's playbackRate", async () => {
+    const { store } = await renderDesktop(<Win id="a" />);
+    await vi.waitFor(() => expect(query("a")).not.toBeNull());
+    const frame = frameOf("a");
+    // A script animation at a fifth of the speed lasts 300 ms of the clock.
+    const slow = frame.animate({ opacity: [1, 0] }, { duration: 60, fill: "both" });
+    slow.playbackRate = 0.2;
+    const start = performance.now();
+    flushSync(() => store.close("a"));
+    expect(frame.isConnected).toBe(true);
+    await vi.waitFor(() => expect(query("a")).toBeNull(), { timeout: 2000 });
+    expect(performance.now() - start).toBeGreaterThanOrEqual(250);
+  });
+
   test("no commit happens while a frame exits", async () => {
     sheet(OUT(300));
     let commits = 0;
@@ -628,6 +663,47 @@ describe("minimize target", () => {
     await rerender(tree(false, {}, { display: "none" }));
     flushSync(() => store.minimize("a"));
     expect(frame.style.getPropertyValue("--window-target-x")).toBe("");
+  });
+
+  test("a minimize before a restore's entry has ended keeps the target it was given", async () => {
+    sheet(TARGET);
+    sheet(OUT(40));
+    const { store } = await renderDesktop(
+      <>
+        {dock}
+        <Win id="a" />
+      </>,
+    );
+    await vi.waitFor(() => expect(query("a")).not.toBeNull());
+    const frame = frameOf("a");
+    flushSync(() => store.minimize("a"));
+    await vi.waitFor(() => expect(getComputedStyle(frame).display).toBe("none"));
+    flushSync(() => store.restore("a"));
+    expect(frame.dataset.enter).toBe("restore");
+    // The entry is still pending: its animation frame has not run.
+    flushSync(() => store.minimize("a"));
+    expect(frame.dataset.exit).toBe("minimize");
+    expect(variable(frame, "scale-x")).toBeCloseTo(dockBox().width / 300, 3);
+    near(frame.getBoundingClientRect(), dockBox());
+  });
+
+  test("a minimize and a restore in one task leave no target on the shown frame", async () => {
+    sheet(TARGET);
+    const { store } = await renderDesktop(
+      <>
+        {dock}
+        <Win id="a" />
+      </>,
+    );
+    await vi.waitFor(() => expect(query("a")).not.toBeNull());
+    const frame = frameOf("a");
+    store.minimize("a");
+    store.restore("a");
+    for (let i = 0; i < 3; i++) await flushFrame();
+    expect(frame.dataset.stage).toBe("normal");
+    expect(frame.hasAttribute("data-exit")).toBe(false);
+    expect(frame.style.getPropertyValue("--window-target-x")).toBe("");
+    expect(frame.style.getPropertyValue("--window-target-scale-x")).toBe("");
   });
 
   test("a close during a minimize exit drops the target variables", async () => {

@@ -96,6 +96,13 @@ export function waitForExit(
     clearTimeout(wait.timer);
     settle(done);
   };
+  // jsdom and some other test environments have no Web Animations API: there is nothing to
+  // wait for, and a close must not throw there.
+  if (typeof node.getAnimations !== "function") {
+    waiting = false;
+    done();
+    return () => undefined;
+  }
   // Reading the list flushes styles, so the transitions the exit attributes started are in it.
   const running = node
     .getAnimations()
@@ -109,11 +116,19 @@ export function waitForExit(
     done();
     return () => undefined;
   }
+  // The timing is in the animation's local time, which runs at `playbackRate` times the clock.
+  // A rate of 0 is a paused animation: it has no end on the clock, and only the others count.
+  // If they are all at rate 0, the local time is the best bound there is.
+  const local = (animation: Animation) => {
+    const timing = animation.effect?.getComputedTiming();
+    return Number(timing?.endTime) - Number(timing?.localTime ?? 0);
+  };
+  const moving = running.filter((animation) => animation.playbackRate !== 0);
   const remaining = Math.max(
-    ...running.map((animation) => {
-      const timing = animation.effect?.getComputedTiming();
-      return Number(timing?.endTime) - Number(timing?.localTime ?? 0);
-    }),
+    0,
+    ...(moving.length === 0
+      ? running.map(local)
+      : moving.map((animation) => local(animation) / Math.abs(animation.playbackRate))),
   );
   // A paused animation never finishes; the timer is what ends the wait for it.
   wait.timer = setTimeout(finish, Math.max(0, remaining) + EXIT_MARGIN_MS);
