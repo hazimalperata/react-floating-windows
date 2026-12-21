@@ -11,6 +11,8 @@ Versions 0.x were published as `react-window-modals`.
 - A closing or minimizing frame stays on the page, with `data-ending-style` and `data-exit` (`close` or `minimize`), until the animations and transitions on it have finished, so that CSS can animate the exit. It is inert and hidden from assistive technology meanwhile, and it goes at once when nothing animates.
 - `data-starting-style` and `data-enter` (`open` or `restore`) on the first frame of a window that is shown again, for CSS to animate from.
 - `minimizeTarget` on `Window.Trigger`, with the frame variables `--window-target-x`, `--window-target-y`, `--window-target-scale-x` and `--window-target-scale-y`, for a window that minimizes into its button and comes back out of it.
+- `action="toggle-minimize"` on `Window.Trigger`: a taskbar button. It opens a window, brings a minimized one back and one that is behind forward, and minimizes the active one.
+- `examples/taskbar.tsx` is a desktop with a bar under it: the buttons mark the open and the active window, and windows minimize into them.
 
 ### Changed
 

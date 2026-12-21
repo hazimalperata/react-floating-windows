@@ -100,7 +100,7 @@ Every part that renders an element accepts the props of its element (`Window.Fra
 | `WindowManager.Viewport`    | A `div` fixed over the whole viewport, rendered into `document.body` once mounted. Use it instead of a boundary.                 |                                                                                                                                                                                                                                                                                                                   |
 | `WindowManager.SnapPreview` | A `div` that shows where a dragged window would land. Nothing is rendered while there is no drop target.                         |                                                                                                                                                                                                                                                                                                                   |
 | `Window.Root`               | No element of its own. Registers a window and owns its open state.                                                               | `id`, `title`, `open`, `defaultOpen`, `onOpenChange`, `defaultPosition`, `defaultSize`, `minSize`, `maxSize`, `aspectRatio`, `alwaysOnTop`, `snap`, `draggable`, `resizable`, `closeOnEscape`, `keepMounted`, `forgetOnUnmount`, `initialFocus`, `finalFocus`, `onRectChange`, `onRectChangeEnd`, `onStageChange` |
-| `Window.Trigger`            | A `button` that opens the window. It reports `aria-expanded`.                                                                    | `windowId` (outside a `Window.Root`), `action` (`"open"` or `"toggle"`), `minimizeTarget`                                                                                                                                                                                                                         |
+| `Window.Trigger`            | A `button` that opens the window, and can close or minimize it. It reports `aria-expanded`.                                      | `windowId` (outside a `Window.Root`), `action` (`"open"`, `"toggle"` or `"toggle-minimize"`), `minimizeTarget`                                                                                                                                                                                                    |
 | `Window.Frame`              | The window: a `div` with `role="dialog"`, rendered into the boundary.                                                            | `hideWhenMinimized`                                                                                                                                                                                                                                                                                               |
 | `Window.Title`              | A `div` with the window's visible title. It names the dialog.                                                                    |                                                                                                                                                                                                                                                                                                                   |
 | `Window.TitleBar`           | A focusable `div` that drags the window, moves and resizes it with the arrow keys, and maximizes or restores it on double click. | `keyboardStep`                                                                                                                                                                                                                                                                                                    |
@@ -110,6 +110,8 @@ Every part that renders an element accepts the props of its element (`Window.Fra
 | `Window.Minimize`           | A `button` that minimizes the window.                                                                                            |                                                                                                                                                                                                                                                                                                                   |
 | `Window.Maximize`           | A `button` that maximizes the window, or restores a maximized one.                                                               |                                                                                                                                                                                                                                                                                                                   |
 | `Window.Snap`               | A `button` that puts the window in a half or a quarter of the area.                                                              | `zone`                                                                                                                                                                                                                                                                                                            |
+
+What a click on `Window.Trigger` does depends on `action`. `"open"` (the default) opens the window, brings it back when it is minimized, and brings it forward when it is behind others. `"toggle"` also closes it when it is shown. `"toggle-minimize"` is what a taskbar button does: it also minimizes the window, when it is shown and the active one. Minimizing does not change the open state, so a controlled window is not asked.
 
 Options of `Window.Root`, with their defaults:
 
@@ -155,50 +157,53 @@ Hooks work inside `WindowManager.Root`.
 | `useWindow(id?)`     | One window's state (`isOpen`, `isActive`, `isDragging`, `isResizing`, `stage`, `zone`, `rect`) and its actions (`open`, `close`, `toggle`, `minimize`, `maximize`, `restore`, `snap`, `moveBy`, `resizeBy`, `reveal` and more). Without an id it is the window of the enclosing `Window.Root`.                                              |
 | `useWindowManager()` | The manager itself, for everything that is not about one window: `open(id)`, `toggle(id)`, `tile(gap)`, `cascade()`, `getLayout()`, `setLayout(layout)`, `setZoneSplit(patch)`, `forget(id)`. `tile(gap)` splits the area into a grid for the open windows, with `gap` pixels between them; `cascade()` staircases them at their own sizes. |
 
-A taskbar is one button per window. `open(id)` also brings a minimized window back, so one click is enough. `activate(id)` does nothing for a minimized window, and `toggle(id)` closes a window that is shown.
+A taskbar is one `Window.Trigger` per window. With `action="toggle-minimize"` it opens a closed window, brings back a minimized one, brings forward one that is behind, and minimizes the active one. With `minimizeTarget` it is also the place its window shrinks into and grows out of (see [Motion](#motion)). It has `data-open` and `data-active`, for the mark under the button. The look and the motion are in [`examples/taskbar.css`](examples/taskbar.css).
 
 <!-- example: examples/taskbar.tsx -->
 
 ```tsx
-import { Window, WindowManager, useWindowManager, useWindows } from "react-floating-windows";
+import { Window, WindowManager, useWindows } from "react-floating-windows";
+import "./taskbar.css";
 
 function Taskbar() {
-  const manager = useWindowManager();
   const windows = useWindows();
   return (
-    <nav aria-label="Windows" style={{ display: "flex", gap: 4 }}>
+    <nav aria-label="Windows" className="taskbar">
       {windows.map((win) => (
-        <button
+        // Opens its window, brings it forward when it is behind, and minimizes the active one.
+        <Window.Trigger
           key={win.id}
-          type="button"
-          aria-pressed={win.isActive}
-          // open() also brings a minimized window back; activate() would not.
-          onClick={() => (win.isActive ? manager.minimize(win.id) : manager.open(win.id))}
+          windowId={win.id}
+          action="toggle-minimize"
+          minimizeTarget
+          className="taskbar-button"
         >
           {win.title ?? win.id}
-        </button>
+        </Window.Trigger>
       ))}
     </nav>
   );
 }
 
-function Panel({ id, title, x, y }: { id: string; title: string; x: number; y: number }) {
+type PanelProps = { id: string; title: string; x: number; y: number; defaultOpen?: boolean };
+
+function Panel({ id, title, x, y, defaultOpen = true }: PanelProps) {
   return (
     <Window.Root
       id={id}
       title={title}
-      defaultOpen
+      defaultOpen={defaultOpen}
       defaultPosition={{ x, y }}
       defaultSize={{ width: 240, height: 140 }}
     >
-      <Window.Frame style={{ background: "Canvas", border: "1px solid" }}>
-        <Window.TitleBar style={{ display: "flex", padding: "4px 16px" }}>
-          <Window.Title style={{ flex: 1 }}>{title}</Window.Title>
+      <Window.Frame className="taskbar-window">
+        <Window.TitleBar className="taskbar-titlebar">
+          <Window.Title className="taskbar-title">{title}</Window.Title>
           <Window.Minimize>–</Window.Minimize>
           <Window.Maximize>□</Window.Maximize>
           <Window.Close>×</Window.Close>
         </Window.TitleBar>
-        <p>Nothing here yet.</p>
+        <p className="taskbar-content">Nothing here yet.</p>
       </Window.Frame>
     </Window.Root>
   );
@@ -206,16 +211,24 @@ function Panel({ id, title, x, y }: { id: string; title: string; x: number; y: n
 
 export default function Desktop() {
   return (
-    <WindowManager.Root>
-      <WindowManager.Boundary style={{ height: 420 }} />
-      <Taskbar />
+    <WindowManager.Root snap={{ zones: true }}>
+      <div className="taskbar-desktop">
+        {/* The bar is outside the boundary: a maximized window stops above it, and one that is
+            dragged down or shrinks into its button is cut off where the bar starts. */}
+        <WindowManager.Boundary className="taskbar-area" />
+        <Taskbar />
+      </div>
       <Panel id="notes" title="Notes" x={16} y={16} />
-      <Panel id="files" title="Files" x={64} y={64} />
-      <Panel id="tasks" title="Tasks" x={112} y={112} />
+      <Panel id="files" title="Files" x={44} y={72} />
+      <Panel id="tasks" title="Tasks" x={72} y={128} defaultOpen={false} />
     </WindowManager.Root>
   );
 }
 ```
+
+The bar is outside the boundary and right below it, so a maximized or a snapped window stops above the bar. The boundary clips a window that is dragged down or shrinks into its button where the bar starts, which looks as if it goes behind the bar.
+
+To drive windows from a button of your own, use the manager. `open(id)` also brings a minimized window back; `activate(id)` does nothing for a minimized window, and `toggle(id)` closes a window that is shown.
 
 `getWindow(state, id)` reads one window from the manager's `getSnapshot()`, and is safe for ids that come from data.
 
@@ -440,7 +453,7 @@ The library animates nothing. It keeps a frame on the page while it leaves and m
 
 **Maximize, restore and snap.** The frame's position and size are inline styles that change at once. Transition `transform`, `width` and `height` on the frame to animate them, and turn the transitions off while the surface has `data-dragging` or `data-resizing`, so that a drag or a resize follows the pointer, also for the snapped windows that follow a line.
 
-**Minimizing into a button.** Give the `Window.Trigger` that belongs to the window `minimizeTarget`. During a minimize exit, and in the starting style of a restore, the frame then carries `--window-target-x` and `--window-target-y` (pixels) and `--window-target-scale-x` and `--window-target-scale-y` (unitless numbers): the `translate` and `scale` that, with `transform-origin: 0 0`, put the window on its target. They are measured once per exit or entry. When several triggers have `minimizeTarget`, the one that mounted last wins. A trigger that is hidden or not connected is skipped. If no trigger is usable, the variables are not set, so give each `var()` a fallback. The frame is clipped by its boundary, so a target outside the boundary is reached out of sight: put the target inside the surface, as the example does, or use `WindowManager.Viewport`.
+**Minimizing into a button.** Give the `Window.Trigger` that belongs to the window `minimizeTarget`. During a minimize exit, and in the starting style of a restore, the frame then carries `--window-target-x` and `--window-target-y` (pixels) and `--window-target-scale-x` and `--window-target-scale-y` (unitless numbers): the `translate` and `scale` that, with `transform-origin: 0 0`, put the window on its target. They are measured once per exit or entry. When several triggers have `minimizeTarget`, the one that mounted last wins. A trigger that is hidden or not connected is skipped. If no trigger is usable, the variables are not set, so give each `var()` a fallback. The frame is clipped by its boundary, so a target outside the boundary is reached out of sight. With a bar right below the boundary that looks like going behind the bar, as in the taskbar under [Hooks](#hooks). To see the window all the way, put the target inside the surface, as the example here does, or use `WindowManager.Viewport`.
 
 Keep the motion inside `@media (prefers-reduced-motion: no-preference)`. This example fades a window in and out, shrinks it into its button in a row of buttons, and animates a maximize:
 
@@ -816,7 +829,7 @@ How the two layers fit together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 - ESM only: there is no CommonJS build.
 - Node 22.18 or newer (the `engines` field of the package).
 - The tests run in Chromium, Firefox and WebKit.
-- Size, minified and gzipped, React not included: the React entry is 24.24 kB, and that includes the core; the core entry on its own is 11.09 kB. Measured at the time of writing.
+- Size, minified and gzipped, React not included: the React entry is 24.28 kB, and that includes the core; the core entry on its own is 11.09 kB. Measured at the time of writing.
 
 ## Known limits
 

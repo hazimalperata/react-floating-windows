@@ -22,7 +22,8 @@ export const about = [
   {
     file: "taskbar.tsx",
     name: "A taskbar",
-    shows: "One button per window, built with useWindows, to open, minimize and bring back.",
+    shows:
+      "A desktop with a bar under it. Each button opens its window, brings it forward or minimizes it, and the window shrinks into it.",
   },
   {
     file: "manager.tsx",

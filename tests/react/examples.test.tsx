@@ -21,7 +21,7 @@ const examples: [string, ComponentType, string[]][] = [
   ["basic", Basic, ["notes"]],
   ["styled", Styled, ["notes"]],
   ["motion", Motion, ["notes", "files"]],
-  ["taskbar", Taskbar, ["notes", "files", "tasks"]],
+  ["taskbar", Taskbar, ["notes", "files"]],
   ["controlled-layout", ControlledLayout, ["notes"]],
   ["persist", Persist, ["notes"]],
   ["keyboard-menu", KeyboardMenu, ["notes"]],
@@ -173,7 +173,7 @@ describe("example interactions", () => {
 
   test("taskbar: its button brings a minimized window back with one click", async () => {
     await renderApp(<Taskbar />);
-    await shown("notes", "files", "tasks");
+    await shown("notes", "files");
     await userEvent.click(buttonIn(frameOf("files"), "Minimize"));
     await expect.poll(() => isVisible("files")).toBe(false);
     expect(frameOf("files").dataset.stage).toBe("minimized");
@@ -188,13 +188,52 @@ describe("example interactions", () => {
 
   test("taskbar: the button of the active window minimizes it", async () => {
     await renderApp(<Taskbar />);
-    await shown("notes", "files", "tasks");
+    await shown("notes", "files");
     const nav = document.querySelector("nav");
     if (nav === null) throw new Error("no taskbar");
     await userEvent.click(buttonIn(nav, "Notes"));
     await expect.poll(() => frameOf("notes").hasAttribute("data-active")).toBe(true);
     await userEvent.click(buttonIn(nav, "Notes"));
     await expect.poll(() => isVisible("notes")).toBe(false);
+  });
+
+  test("taskbar: the button of a closed window opens it", async () => {
+    await renderApp(<Taskbar />);
+    await shown("notes", "files");
+    const nav = document.querySelector("nav");
+    if (nav === null) throw new Error("no taskbar");
+    expect(isVisible("tasks")).toBe(false);
+    expect(buttonIn(nav, "Tasks").hasAttribute("data-open")).toBe(false);
+    await userEvent.click(buttonIn(nav, "Tasks"));
+    await shown("tasks");
+    expect(buttonIn(nav, "Tasks").hasAttribute("data-active")).toBe(true);
+  });
+
+  test("taskbar: a maximized window stops above the bar, and a minimize lands on the button in it", async () => {
+    await renderApp(<Taskbar />);
+    await shown("notes", "files");
+    const nav = document.querySelector("nav");
+    if (nav === null) throw new Error("no taskbar");
+    const frame = frameOf("files");
+    await userEvent.click(buttonIn(frame, "Maximize"));
+    await animationsDone();
+    expect(frame.getBoundingClientRect().bottom).toBeCloseTo(nav.getBoundingClientRect().top, 0);
+
+    await userEvent.click(buttonIn(frame, "Minimize"));
+    await vi.waitFor(() => expect(frame.dataset.exit).toBe("minimize"));
+    // Move every animation of the frame to its last moment, to measure where the exit ends.
+    for (const animation of frame.getAnimations()) {
+      animation.pause();
+      animation.currentTime = Number(animation.effect?.getComputedTiming().endTime ?? 0) - 1;
+    }
+    const button = buttonIn(nav, "Files").getBoundingClientRect();
+    const box = frame.getBoundingClientRect();
+    expect(box.left).toBeCloseTo(button.left, 0);
+    expect(box.top).toBeCloseTo(button.top, 0);
+    expect(box.width).toBeCloseTo(button.width, 0);
+    expect(box.height).toBeCloseTo(button.height, 0);
+    // The paused animations never finish, so the safety timer ends the exit.
+    await expect.poll(() => isVisible("files")).toBe(false);
   });
 
   test("motion: minimize lands the window on its dock button, and the button brings it back", async () => {

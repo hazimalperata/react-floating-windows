@@ -1,42 +1,45 @@
-import { Window, WindowManager, useWindowManager, useWindows } from "react-floating-windows";
+import { Window, WindowManager, useWindows } from "react-floating-windows";
+import "./taskbar.css";
 
 function Taskbar() {
-  const manager = useWindowManager();
   const windows = useWindows();
   return (
-    <nav aria-label="Windows" style={{ display: "flex", gap: 4 }}>
+    <nav aria-label="Windows" className="taskbar">
       {windows.map((win) => (
-        <button
+        // Opens its window, brings it forward when it is behind, and minimizes the active one.
+        <Window.Trigger
           key={win.id}
-          type="button"
-          aria-pressed={win.isActive}
-          // open() also brings a minimized window back; activate() would not.
-          onClick={() => (win.isActive ? manager.minimize(win.id) : manager.open(win.id))}
+          windowId={win.id}
+          action="toggle-minimize"
+          minimizeTarget
+          className="taskbar-button"
         >
           {win.title ?? win.id}
-        </button>
+        </Window.Trigger>
       ))}
     </nav>
   );
 }
 
-function Panel({ id, title, x, y }: { id: string; title: string; x: number; y: number }) {
+type PanelProps = { id: string; title: string; x: number; y: number; defaultOpen?: boolean };
+
+function Panel({ id, title, x, y, defaultOpen = true }: PanelProps) {
   return (
     <Window.Root
       id={id}
       title={title}
-      defaultOpen
+      defaultOpen={defaultOpen}
       defaultPosition={{ x, y }}
       defaultSize={{ width: 240, height: 140 }}
     >
-      <Window.Frame style={{ background: "Canvas", border: "1px solid" }}>
-        <Window.TitleBar style={{ display: "flex", padding: "4px 16px" }}>
-          <Window.Title style={{ flex: 1 }}>{title}</Window.Title>
+      <Window.Frame className="taskbar-window">
+        <Window.TitleBar className="taskbar-titlebar">
+          <Window.Title className="taskbar-title">{title}</Window.Title>
           <Window.Minimize>–</Window.Minimize>
           <Window.Maximize>□</Window.Maximize>
           <Window.Close>×</Window.Close>
         </Window.TitleBar>
-        <p>Nothing here yet.</p>
+        <p className="taskbar-content">Nothing here yet.</p>
       </Window.Frame>
     </Window.Root>
   );
@@ -44,12 +47,16 @@ function Panel({ id, title, x, y }: { id: string; title: string; x: number; y: n
 
 export default function Desktop() {
   return (
-    <WindowManager.Root>
-      <WindowManager.Boundary style={{ height: 420 }} />
-      <Taskbar />
+    <WindowManager.Root snap={{ zones: true }}>
+      <div className="taskbar-desktop">
+        {/* The bar is outside the boundary: a maximized window stops above it, and one that is
+            dragged down or shrinks into its button is cut off where the bar starts. */}
+        <WindowManager.Boundary className="taskbar-area" />
+        <Taskbar />
+      </div>
       <Panel id="notes" title="Notes" x={16} y={16} />
-      <Panel id="files" title="Files" x={64} y={64} />
-      <Panel id="tasks" title="Tasks" x={112} y={112} />
+      <Panel id="files" title="Files" x={44} y={72} />
+      <Panel id="tasks" title="Tasks" x={72} y={128} defaultOpen={false} />
     </WindowManager.Root>
   );
 }
