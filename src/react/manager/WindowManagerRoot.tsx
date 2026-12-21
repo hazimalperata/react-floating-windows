@@ -232,6 +232,7 @@ export function WindowManagerRoot({
   const [frames] = useState(() => new Map<string, HTMLElement>());
   const [openerHints] = useState(() => new Map<string, HTMLElement>());
   const [activations] = useState(() => new Map<string, ActivationCause>());
+  const [targets] = useState(() => new Map<string, HTMLElement[]>());
   // Set by the last layout effect of the first commit: those of the windows below run first.
   const mounted = useRef(false);
   useIsomorphicLayoutEffect(() => {
@@ -281,6 +282,7 @@ export function WindowManagerRoot({
       frames,
       openerHints,
       activations,
+      targets,
       mounted,
       announce,
       helpId,
@@ -295,6 +297,7 @@ export function WindowManagerRoot({
       frames,
       openerHints,
       activations,
+      targets,
       announce,
       helpId,
       idPrefix,

@@ -1,11 +1,11 @@
 import { Profiler } from "react";
 import { flushSync } from "react-dom";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { Window } from "../../src";
+import { Window, WindowManager, createWindowManager } from "../../src";
 import type { WindowPartState } from "../../src/react/context";
 import { initialPresence, nextPresence } from "../../src/react/window/presence";
-import { Win, barOf, frameOf } from "./desk";
-import { failOnConsoleError, flushFrame, renderDesktop } from "./helpers";
+import { Win, barOf, boxIn, frameOf } from "./desk";
+import { failOnConsoleError, flushFrame, renderApp, renderDesktop } from "./helpers";
 
 failOnConsoleError();
 
@@ -453,5 +453,158 @@ describe("entry", () => {
     const frame = frameOf("a");
     expect(frame.hasAttribute("data-ending-style")).toBe(true);
     expect(frame.hasAttribute("data-starting-style")).toBe(false);
+  });
+});
+
+describe("minimize target", () => {
+  const TARGET =
+    '[data-window][data-exit="minimize"], [data-window][data-enter="restore"] { transform-origin: 0 0; translate: var(--window-target-x) var(--window-target-y); scale: var(--window-target-scale-x) var(--window-target-scale-y); }';
+  const dock = (
+    <Window.Trigger
+      windowId="a"
+      minimizeTarget
+      data-testid="dock"
+      style={{ width: 60, height: 24 }}
+    >
+      A
+    </Window.Trigger>
+  );
+  const dockBox = () =>
+    document.querySelector<HTMLElement>('[data-testid="dock"]')!.getBoundingClientRect();
+  const variable = (frame: HTMLElement, name: string) =>
+    parseFloat(frame.style.getPropertyValue(`--window-target-${name}`));
+  const near = (a: DOMRect, b: DOMRect) => {
+    for (const key of ["left", "top", "width", "height"] as const) {
+      expect(Math.abs(a[key] - b[key])).toBeLessThanOrEqual(1);
+    }
+  };
+
+  test("a minimize lands the frame on its target, and the variables go when the exit ends", async () => {
+    sheet(TARGET);
+    sheet(OUT(300));
+    const { store, boundary } = await renderDesktop(
+      <>
+        {dock}
+        <Win id="a" />
+      </>,
+    );
+    await vi.waitFor(() => expect(query("a")).not.toBeNull());
+    const frame = frameOf("a");
+    flushSync(() => store.minimize("a"));
+    const d = dockBox();
+    const s = boundary().getBoundingClientRect();
+    expect(variable(frame, "scale-x")).toBeCloseTo(d.width / 300, 3);
+    expect(variable(frame, "scale-y")).toBeCloseTo(d.height / 200, 3);
+    expect(variable(frame, "x")).toBeCloseTo(d.left - s.left - (d.width / 300) * 100, 3);
+    expect(variable(frame, "y")).toBeCloseTo(d.top - s.top - (d.height / 200) * 100, 3);
+    near(frame.getBoundingClientRect(), d);
+    await vi.waitFor(() => expect(getComputedStyle(frame).display).toBe("none"));
+    expect(frame.style.getPropertyValue("--window-target-x")).toBe("");
+  });
+
+  test("a restore comes out of the target", async () => {
+    sheet(TARGET);
+    const { store, boundary } = await renderDesktop(
+      <>
+        {dock}
+        <Win id="a" />
+      </>,
+    );
+    await vi.waitFor(() => expect(query("a")).not.toBeNull());
+    const frame = frameOf("a");
+    flushSync(() => store.minimize("a"));
+    await vi.waitFor(() => expect(getComputedStyle(frame).display).toBe("none"));
+    flushSync(() => store.restore("a"));
+    expect(frame.dataset.enter).toBe("restore");
+    near(frame.getBoundingClientRect(), dockBox());
+    await vi.waitFor(() => expect(frame.hasAttribute("data-starting-style")).toBe(false));
+    expect(frame.style.getPropertyValue("--window-target-x")).toBe("");
+    expect(frame.style.getPropertyValue("--window-target-scale-y")).toBe("");
+    expect(boxIn(boundary(), frame)).toEqual({ x: 100, y: 100, width: 300, height: 200 });
+  });
+
+  test("on a scaled surface the frame still lands on its target", async () => {
+    sheet(TARGET);
+    sheet(OUT(300));
+    const store = createWindowManager();
+    await renderApp(
+      <WindowManager.Root manager={store}>
+        <div style={{ transform: "scale(0.5)", transformOrigin: "0 0" }}>
+          <WindowManager.Boundary data-testid="boundary" style={{ width: 800, height: 600 }} />
+        </div>
+        {dock}
+        <Win id="a" />
+      </WindowManager.Root>,
+    );
+    await vi.waitFor(() => expect(query("a")).not.toBeNull());
+    const frame = frameOf("a");
+    flushSync(() => store.minimize("a"));
+    const d = dockBox();
+    near(frame.getBoundingClientRect(), d);
+    expect(variable(frame, "scale-x")).toBeCloseTo(d.width / 0.5 / 300, 3);
+  });
+
+  test("the trigger mounted last wins, and a hidden or unmounted one is skipped", async () => {
+    sheet(TARGET);
+    sheet(OUT(300));
+    const box = (testid: string) =>
+      document.querySelector<HTMLElement>(`[data-testid="${testid}"]`)!.getBoundingClientRect();
+    const trigger = (testid: string, style: React.CSSProperties) => (
+      <Window.Trigger
+        windowId="a"
+        minimizeTarget
+        data-testid={testid}
+        style={{ width: 60, height: 24, ...style }}
+      >
+        {testid}
+      </Window.Trigger>
+    );
+    const tree = (second: boolean, secondStyle: React.CSSProperties, firstStyle = {}) => (
+      <>
+        {trigger("first", firstStyle)}
+        {second ? trigger("second", secondStyle) : null}
+        <Win id="a" />
+      </>
+    );
+    const { store, rerender } = await renderDesktop(tree(true, { marginLeft: 100 }));
+    await vi.waitFor(() => expect(query("a")).not.toBeNull());
+    const frame = frameOf("a");
+    const settle = async () => {
+      await vi.waitFor(() => expect(frame.hasAttribute("data-starting-style")).toBe(false));
+    };
+    flushSync(() => store.minimize("a"));
+    near(frame.getBoundingClientRect(), box("second"));
+    await vi.waitFor(() => expect(getComputedStyle(frame).display).toBe("none"));
+    flushSync(() => store.restore("a"));
+    await settle();
+
+    await rerender(tree(true, { display: "none" }));
+    flushSync(() => store.minimize("a"));
+    near(frame.getBoundingClientRect(), box("first"));
+    await vi.waitFor(() => expect(getComputedStyle(frame).display).toBe("none"));
+    flushSync(() => store.restore("a"));
+    await settle();
+
+    await rerender(tree(false, {}, { display: "none" }));
+    flushSync(() => store.minimize("a"));
+    expect(frame.style.getPropertyValue("--window-target-x")).toBe("");
+  });
+
+  test("a close during a minimize exit drops the target variables", async () => {
+    sheet(TARGET);
+    sheet(OUT(2000));
+    const { store } = await renderDesktop(
+      <>
+        {dock}
+        <Win id="a" />
+      </>,
+    );
+    await vi.waitFor(() => expect(query("a")).not.toBeNull());
+    const frame = frameOf("a");
+    flushSync(() => store.minimize("a"));
+    expect(frame.style.getPropertyValue("--window-target-x")).not.toBe("");
+    flushSync(() => store.close("a"));
+    expect(frame.dataset.exit).toBe("close");
+    expect(frame.style.getPropertyValue("--window-target-x")).toBe("");
   });
 });

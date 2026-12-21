@@ -31,6 +31,11 @@ export type ManagerContextValue = {
   /** Why a window is being activated in the current task, for the focus rules; see `noteActivation`. */
   activations: Map<string, ActivationCause>;
   /**
+   * The `minimizeTarget` triggers by window id, in the order they mounted; the one added last
+   * wins. See `addTarget`.
+   */
+  targets: Map<string, HTMLElement[]>;
+  /**
    * False until the root's first commit is done. A window that registers before that was there
    * when the page loaded and takes no focus; one that registers later arrived, as if opened.
    */
@@ -53,6 +58,22 @@ export function hintOpener(hints: Map<string, HTMLElement>, id: string, element:
   setTimeout(() => {
     if (hints.get(id) === element) hints.delete(id);
   }, 0);
+}
+
+/** Pushes `element` on `id`'s list; the returned function splices it out and drops an empty list. */
+export function addTarget(
+  targets: Map<string, HTMLElement[]>,
+  id: string,
+  element: HTMLElement,
+): () => void {
+  const list = targets.get(id) ?? [];
+  list.push(element);
+  targets.set(id, list);
+  return () => {
+    const at = list.indexOf(element);
+    if (at !== -1) list.splice(at, 1);
+    if (list.length === 0 && targets.get(id) === list) targets.delete(id);
+  };
 }
 
 /**

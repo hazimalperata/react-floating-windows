@@ -32,6 +32,7 @@ import {
   type Enter,
   type Exit,
 } from "./presence";
+import { targetTransform, writeTarget } from "./minimizeTarget";
 
 /** The frame's `id` attribute belongs to the library: triggers point `aria-controls` at it. */
 export type WindowFrameProps = Omit<PartProps<WindowPartState>, "id"> & {
@@ -47,8 +48,12 @@ const OWN_STYLE: CSSProperties = { boxSizing: "border-box", pointerEvents: "auto
 /** The `Window.Root` each registered frame belongs to (`WindowContextValue.root`). */
 const frameRoots = new WeakMap<HTMLElement, object>();
 
+/** The rectangle each frame shows: what a minimize or a restore measures its target from. */
+const shownRects = new WeakMap<HTMLElement, Rect>();
+
 /** Written from the rectangle listener, not by React: a gesture must not re-render anything. */
 function writeRect(node: HTMLElement, rect: Rect): void {
+  shownRects.set(node, rect);
   node.style.setProperty("--window-x", `${rect.x}px`);
   node.style.setProperty("--window-y", `${rect.y}px`);
   node.style.setProperty("--window-width", `${rect.width}px`);
@@ -85,7 +90,8 @@ function FrameBody({
   enter,
   onEnterEnd,
 }: BodyProps) {
-  const { store, frames, idPrefix, cycleKey, activations } = useManagerContext("Window.Frame");
+  const { store, frames, idPrefix, cycleKey, activations, targets, surface } =
+    useManagerContext("Window.Frame");
   const { id, titleId, title, closeOnEscape, requestOpen, root } = useWindowContext("Window.Frame");
   const element = useRef<HTMLElement | null>(null);
 
@@ -148,6 +154,15 @@ function FrameBody({
     if (node !== null && rect !== undefined) writeRect(node, rect);
   }, [showing, store, id]);
 
+  // Measured once per exit or entry, from the rectangle the frame shows.
+  const target = () => {
+    const node = element.current;
+    const rect = node === null ? undefined : shownRects.get(node);
+    return surface === null || rect === undefined
+      ? null
+      : targetTransform(targets.get(id), surface, rect);
+  };
+
   // An exit ends when the animations on the frame have finished; with none it ends at once.
   useIsomorphicLayoutEffect(() => {
     if (exit === null) return;
@@ -157,26 +172,32 @@ function FrameBody({
       return;
     }
     node.inert = true; // a DOM property: React 18 and 19 treat the prop differently
+    if (exit === "minimize") writeTarget(node, target());
     const stop = waitForExit(node, onExitEnd, (end) => flushSync(end));
     return () => {
       stop();
       node.inert = false;
+      writeTarget(node, null);
     };
-  }, [exit, onExitEnd]);
+  }, [exit, onExitEnd, targets, surface, id]);
 
   // The starting style is removed one frame after it was first computed, so a transition runs
   // from it. Not before the frame is placed: it is invisible until then.
   useIsomorphicLayoutEffect(() => {
     const node = element.current;
     if (enter === null || !placed || node === null) return;
+    if (enter === "restore") writeTarget(node, target());
     // The style is computed with the attribute now, so removing it starts transitions in every
     // engine, whenever React commits the removal.
     node.getBoundingClientRect();
     const view = node.ownerDocument.defaultView;
     if (view === null) return;
     const frame = view.requestAnimationFrame(() => onEnterEnd());
-    return () => view.cancelAnimationFrame(frame);
-  }, [enter, placed, onEnterEnd]);
+    return () => {
+      view.cancelAnimationFrame(frame);
+      writeTarget(node, null);
+    };
+  }, [enter, placed, onEnterEnd, targets, surface, id]);
 
   const activate = () => {
     if (store.getSnapshot().activeId !== id) store.activate(id);

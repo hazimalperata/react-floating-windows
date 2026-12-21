@@ -45,3 +45,17 @@ test("a keepMounted window does not render a frame on the server", () => {
   );
   expect(html).not.toMatch(/data-window="/);
 });
+
+test("a trigger with minimizeTarget renders the same on the server as one without", () => {
+  const html = (flag: boolean) =>
+    renderToString(
+      <WindowManager.Root>
+        <WindowManager.Boundary />
+        <Window.Root id="a" defaultOpen>
+          <Window.Trigger minimizeTarget={flag}>Open</Window.Trigger>
+          <Window.Frame />
+        </Window.Root>
+      </WindowManager.Root>,
+    );
+  expect(html(true)).toBe(html(false));
+});

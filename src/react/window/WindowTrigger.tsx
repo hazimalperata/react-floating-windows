@@ -1,6 +1,7 @@
-import { forwardRef, useCallback, useContext, type MouseEvent } from "react";
+import { forwardRef, useCallback, useContext, useRef, type MouseEvent } from "react";
 import { getWindow, type WindowManagerState } from "../../core";
 import {
+  addTarget,
   frameDomId,
   hintOpener,
   useManagerContext,
@@ -9,6 +10,7 @@ import {
   type WindowPartState,
 } from "../context";
 import { useRenderElement, type PartProps } from "../render";
+import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
 import { useStoreSelector } from "../useStoreSelector";
 import { buttonType } from "./attributes";
 
@@ -20,6 +22,12 @@ export type WindowTriggerProps = PartProps<WindowPartState, "button"> & {
    * `"toggle"` also closes it when it is shown (open and not minimized).
    */
   action?: "open" | "toggle";
+  /**
+   * This button is where its window minimizes into and comes back from: during a minimize exit
+   * and a restore's starting style, the frame carries `--window-target-x`, `--window-target-y`,
+   * `--window-target-scale-x` and `--window-target-scale-y`. Default `false`.
+   */
+  minimizeTarget?: boolean;
 };
 
 /**
@@ -27,10 +35,11 @@ export type WindowTriggerProps = PartProps<WindowPartState, "button"> & {
  * open and not minimized.
  */
 export const Trigger = forwardRef<HTMLElement, WindowTriggerProps>(function Trigger(
-  { windowId, action = "open", ...props },
+  { windowId, action = "open", minimizeTarget = false, ...props },
   ref,
 ) {
-  const { store, surface, idPrefix, openerHints } = useManagerContext("Window.Trigger");
+  const { store, surface, idPrefix, openerHints, targets } = useManagerContext("Window.Trigger");
+  const element = useRef<HTMLElement | null>(null);
   const inRoot = useContext(WindowContext);
   const targetId = windowId ?? inRoot?.id;
   if (targetId === undefined) {
@@ -45,6 +54,13 @@ export const Trigger = forwardRef<HTMLElement, WindowTriggerProps>(function Trig
     ),
   );
   const shown = state.open && state.stage !== "minimized";
+
+  // Registered whatever the action, and before the window's own frame effects run.
+  useIsomorphicLayoutEffect(() => {
+    const node = element.current;
+    if (!minimizeTarget || node === null) return;
+    return addTarget(targets, targetId, node);
+  }, [minimizeTarget, targets, targetId]);
 
   const onClick = (event: MouseEvent<HTMLElement>) => {
     const win = getWindow(store.getSnapshot(), targetId);
@@ -64,6 +80,7 @@ export const Trigger = forwardRef<HTMLElement, WindowTriggerProps>(function Trig
   };
 
   return useRenderElement("button", { ...props, ref }, state, {
+    ref: element,
     props: {
       type: buttonType(props.render),
       // Only what is true: nothing for a window that does not exist, and a reference only

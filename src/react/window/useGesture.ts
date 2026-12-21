@@ -6,6 +6,7 @@ import {
 } from "react";
 import { getWindow, type Point, type ResizeDirection } from "../../core";
 import { useManagerContext, useWindowContext, type ManagerContextValue } from "../context";
+import { surfaceMapping } from "./surfaceMapping";
 
 type Store = ManagerContextValue["store"];
 // Inferred rather than named: the handle's type is renamed in the core.
@@ -123,14 +124,7 @@ export function useGesture({ kind, enabled, threshold, ignoreInteractive }: Gest
     // Cached once, since measuring on every move would force a layout per event. So the page or
     // the surface scrolling during a drag is not followed, and `enabled` is read here: turning
     // it off mid-drag lets the running gesture finish.
-    const box = surface.getBoundingClientRect();
-    const scaleX = surface.offsetWidth === 0 ? 1 : box.width / surface.offsetWidth;
-    const scaleY = surface.offsetHeight === 0 ? 1 : box.height / surface.offsetHeight;
-    const { clientLeft, clientTop, scrollLeft, scrollTop } = surface;
-    const toSurface = (clientX: number, clientY: number): Point => ({
-      x: (clientX - box.left) / scaleX - clientLeft + scrollLeft,
-      y: (clientY - box.top) / scaleY - clientTop + scrollTop,
-    });
+    const { toSurface } = surfaceMapping(surface);
 
     const pointerId = event.pointerId;
     const downX = event.clientX;
