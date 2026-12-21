@@ -523,6 +523,46 @@ describe("minimize target", () => {
     expect(boxIn(boundary(), frame)).toEqual({ x: 100, y: 100, width: 300, height: 200 });
   });
 
+  test("a restore grows out of its target also when translate and scale transition", async () => {
+    sheet(TARGET);
+    sheet("[data-window] { transition: translate 300ms linear, scale 300ms linear; }");
+    const { store } = await renderDesktop(
+      <>
+        {dock}
+        <Win id="a" />
+      </>,
+    );
+    await vi.waitFor(() => expect(query("a")).not.toBeNull());
+    const frame = frameOf("a");
+    flushSync(() => store.minimize("a"));
+    await vi.waitFor(() => expect(getComputedStyle(frame).display).toBe("none"));
+    flushSync(() => store.restore("a"));
+    expect(frame.dataset.enter).toBe("restore");
+    near(frame.getBoundingClientRect(), dockBox());
+  });
+
+  test("a minimize transition runs from the resting place to the target", async () => {
+    sheet(TARGET);
+    sheet("[data-window] { transition: translate 300ms linear, scale 300ms linear; }");
+    const { store } = await renderDesktop(
+      <>
+        {dock}
+        <Win id="a" />
+      </>,
+    );
+    await vi.waitFor(() => expect(query("a")).not.toBeNull());
+    const frame = frameOf("a");
+    await flushFrame();
+    flushSync(() => store.minimize("a"));
+    const running = frame.getAnimations().filter((a) => a instanceof CSSTransition);
+    expect(running.length).toBeGreaterThan(0);
+    for (const a of running) {
+      a.pause();
+      a.currentTime = 299.99;
+    }
+    near(frame.getBoundingClientRect(), dockBox());
+  });
+
   test("on a scaled surface the frame still lands on its target", async () => {
     sheet(TARGET);
     sheet(OUT(300));

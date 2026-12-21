@@ -154,14 +154,35 @@ function FrameBody({
     if (node !== null && rect !== undefined) writeRect(node, rect);
   }, [showing, store, id]);
 
-  // Measured once per exit or entry, from the rectangle the frame shows.
-  const target = () => {
+  // The target is measured and written before React commits the change, from this listener: the
+  // store calls it inside the action. At a restore the frame is still `display: none`, so no
+  // style of the new state is computed before the variables are there, and a transition on
+  // `translate` or `scale` starts from the target instead of from the variables' fallback.
+  useIsomorphicLayoutEffect(() => {
     const node = element.current;
-    const rect = node === null ? undefined : shownRects.get(node);
-    return surface === null || rect === undefined
-      ? null
-      : targetTransform(targets.get(id), surface, rect);
-  };
+    if (node === null || surface === null) return;
+    const read = () => {
+      const win = getWindow(store.getSnapshot(), id);
+      return {
+        shown: win !== undefined && isShown(win.open, win.stage, hideWhenMinimized),
+        minimized: win?.open === true && win.stage === "minimized",
+      };
+    };
+    let before = read();
+    return store.subscribe(() => {
+      const now = read();
+      if (before.shown && !now.shown && now.minimized) {
+        // A minimize exit is about to start: the frame shows the rectangle it has.
+        const rect = shownRects.get(node);
+        if (rect !== undefined) writeTarget(node, targetTransform(targets.get(id), surface, rect));
+      } else if (!before.shown && before.minimized && now.shown) {
+        // A restore entry is about to start.
+        const rect = store.getRect(id);
+        if (rect !== undefined) writeTarget(node, targetTransform(targets.get(id), surface, rect));
+      }
+      before = now;
+    });
+  }, [store, targets, surface, id, hideWhenMinimized]);
 
   // An exit ends when the animations on the frame have finished; with none it ends at once.
   useIsomorphicLayoutEffect(() => {
@@ -172,21 +193,19 @@ function FrameBody({
       return;
     }
     node.inert = true; // a DOM property: React 18 and 19 treat the prop differently
-    if (exit === "minimize") writeTarget(node, target());
     const stop = waitForExit(node, onExitEnd, (end) => flushSync(end));
     return () => {
       stop();
       node.inert = false;
       writeTarget(node, null);
     };
-  }, [exit, onExitEnd, targets, surface, id]);
+  }, [exit, onExitEnd]);
 
   // The starting style is removed one frame after it was first computed, so a transition runs
   // from it. Not before the frame is placed: it is invisible until then.
   useIsomorphicLayoutEffect(() => {
     const node = element.current;
     if (enter === null || !placed || node === null) return;
-    if (enter === "restore") writeTarget(node, target());
     // The style is computed with the attribute now, so removing it starts transitions in every
     // engine, whenever React commits the removal.
     node.getBoundingClientRect();
@@ -197,7 +216,7 @@ function FrameBody({
       view.cancelAnimationFrame(frame);
       writeTarget(node, null);
     };
-  }, [enter, placed, onEnterEnd, targets, surface, id]);
+  }, [enter, placed, onEnterEnd]);
 
   const activate = () => {
     if (store.getSnapshot().activeId !== id) store.activate(id);
