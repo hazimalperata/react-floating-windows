@@ -191,11 +191,14 @@ describe("exit", () => {
     flushSync(() => store.open("a"));
     expect(frameOf("a")).toBe(frame);
     expect(frame.hasAttribute("data-ending-style")).toBe(false);
+    expect(frame.hasAttribute("data-starting-style")).toBe(false);
     expect(frame.hasAttribute("aria-hidden")).toBe(false);
     expect(frame.inert).toBe(false);
     expect(frame.querySelector("input")).toBe(field);
     expect(field.value).toBe("draft");
     await vi.waitFor(() => expect(document.activeElement).toBe(frame));
+    for (let i = 0; i < 2; i++) await flushFrame();
+    expect(frame.hasAttribute("data-starting-style")).toBe(false);
 
     flushSync(() => store.minimize("a"));
     expect(frame.dataset.exit).toBe("minimize");
@@ -294,5 +297,161 @@ describe("exit", () => {
     expect(commits).toBe(during);
     await vi.waitFor(() => expect(query("a")).toBeNull());
     expect(commits).toBeGreaterThan(during);
+  });
+});
+
+describe("entry", () => {
+  describe("nextPresence", () => {
+    const open = part({});
+    const P = nextPresence(initialPresence(open), true, true, open);
+    const afterClose = {
+      ...nextPresence(P, true, false, part({ open: false })),
+      exit: null,
+    };
+    const afterMinimize = {
+      ...nextPresence(P, true, false, part({ stage: "minimized", active: false })),
+      exit: null,
+    };
+
+    test("a window shown again enters as an open or as a restore", () => {
+      expect(nextPresence(afterClose, true, true, part({})).enter).toBe("open");
+      expect(nextPresence(afterMinimize, true, true, part({})).enter).toBe("restore");
+    });
+
+    test("an interrupted exit has nothing to enter from", () => {
+      const E = nextPresence(P, true, false, part({ stage: "minimized", active: false }));
+      expect(nextPresence(E, true, true, part({})).enter).toBeNull();
+    });
+
+    test("an entering presence keeps its enter until it is shown no more", () => {
+      const entering = nextPresence(afterClose, true, true, part({}));
+      expect(nextPresence(entering, true, true, part({ active: false })).enter).toBe("open");
+      const leaving = nextPresence(entering, true, false, part({ open: false }));
+      expect(leaving).toMatchObject({ enter: null, exit: "close" });
+    });
+
+    test("first sight has no enter", () => {
+      expect(P.enter).toBeNull();
+      expect(initialPresence(open).enter).toBeNull();
+    });
+  });
+
+  test("opening a window while mounted marks its first frame", async () => {
+    const { store } = await renderDesktop(<Win id="a" defaultOpen={false} />);
+    flushSync(() => store.open("a"));
+    const frame = frameOf("a");
+    expect(frame.hasAttribute("data-starting-style")).toBe(true);
+    expect(frame.dataset.enter).toBe("open");
+    await vi.waitFor(() => {
+      expect(frame.hasAttribute("data-starting-style")).toBe(false);
+      expect(frame.hasAttribute("data-enter")).toBe(false);
+    });
+  });
+
+  test("a transition from the starting style runs", async () => {
+    sheet(
+      "[data-window] { transition: opacity 1s linear; } [data-window][data-starting-style] { opacity: 0; }",
+    );
+    const { store } = await renderDesktop(<Win id="a" defaultOpen={false} />);
+    flushSync(() => store.open("a"));
+    const frame = frameOf("a");
+    await vi.waitFor(() => expect(frame.hasAttribute("data-starting-style")).toBe(false));
+    const transition = frame.getAnimations().find((a) => a instanceof CSSTransition);
+    expect(transition?.transitionProperty).toBe("opacity");
+    expect(Number(getComputedStyle(frame).opacity)).toBeLessThan(1);
+  });
+
+  test("restoring gives data-enter restore", async () => {
+    const { store } = await renderDesktop(<Win id="a" />);
+    await vi.waitFor(() => expect(query("a")).not.toBeNull());
+    const frame = frameOf("a");
+    flushSync(() => store.minimize("a"));
+    await vi.waitFor(() => expect(getComputedStyle(frame).display).toBe("none"));
+    flushSync(() => store.restore("a"));
+    expect(frame.hasAttribute("data-starting-style")).toBe(true);
+    expect(frame.dataset.enter).toBe("restore");
+    await vi.waitFor(() => expect(frame.hasAttribute("data-starting-style")).toBe(false));
+  });
+
+  test("no starting style at first mount, nor for a window that registers open later", async () => {
+    const attribute = "data-starting-style";
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: [attribute],
+    });
+    const seen = () =>
+      observer
+        .takeRecords()
+        .some(
+          (record) =>
+            record.type === "attributes" ||
+            Array.from(record.addedNodes).some(
+              (node) =>
+                node instanceof Element &&
+                (node.hasAttribute(attribute) || node.querySelector(`[${attribute}]`) !== null),
+            ),
+        );
+    try {
+      const { rerender } = await renderDesktop(<Win id="a" />);
+      for (let i = 0; i < 3; i++) await flushFrame();
+      await rerender(
+        <>
+          <Win id="a" />
+          <Win id="b" />
+        </>,
+      );
+      for (let i = 0; i < 3; i++) await flushFrame();
+      expect(query("b")).not.toBeNull();
+      expect(seen()).toBe(false);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
+  test("a frame that is not placed keeps its starting style until it is placed", async () => {
+    const { store, boundary } = await renderDesktop(<Win id="a" defaultOpen={false} />, {
+      size: { width: 0, height: 0 },
+    });
+    flushSync(() => store.open("a"));
+    const frame = frameOf("a");
+    expect(frame.hasAttribute("data-starting-style")).toBe(true);
+    expect(getComputedStyle(frame).visibility).toBe("hidden");
+    for (let i = 0; i < 3; i++) await flushFrame();
+    expect(frame.hasAttribute("data-starting-style")).toBe(true);
+    boundary().style.width = "800px";
+    boundary().style.height = "600px";
+    await vi.waitFor(() => {
+      expect(frame.hasAttribute("data-starting-style")).toBe(false);
+      expect(getComputedStyle(frame).visibility).toBe("visible");
+    });
+  });
+
+  test("an entry costs two commits and none per frame", async () => {
+    let commits = 0;
+    const { store } = await renderDesktop(
+      <Profiler id="p" onRender={() => void commits++}>
+        <Win id="a" defaultOpen={false} />
+      </Profiler>,
+      { strict: false },
+    );
+    flushSync(() => store.open("a"));
+    const frame = frameOf("a");
+    await vi.waitFor(() => expect(frame.hasAttribute("data-starting-style")).toBe(false));
+    const after = commits;
+    for (let i = 0; i < 5; i++) await flushFrame();
+    expect(commits).toBe(after);
+  });
+
+  test("a close right after an open drops the starting style", async () => {
+    sheet(OUT(2000));
+    const { store } = await renderDesktop(<Win id="a" defaultOpen={false} />);
+    flushSync(() => store.open("a"));
+    flushSync(() => store.close("a"));
+    const frame = frameOf("a");
+    expect(frame.hasAttribute("data-ending-style")).toBe(true);
+    expect(frame.hasAttribute("data-starting-style")).toBe(false);
   });
 });

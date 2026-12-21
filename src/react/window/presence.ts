@@ -3,6 +3,9 @@ import type { WindowPartState } from "../context";
 
 export type Exit = "close" | "minimize";
 
+/** How a frame that is shown again arrives: from closed, or from minimized. */
+export type Enter = "open" | "restore";
+
 /** Slack on top of the longest animation, for a browser that never reports one as finished. */
 export const EXIT_MARGIN_MS = 50;
 
@@ -21,10 +24,12 @@ export type Presence = {
   /** The part state of the last render in which the frame was shown. */
   last: WindowPartState;
   exit: Exit | null;
+  /** Set for the first frame after the window is shown again, never at first sight. */
+  enter: Enter | null;
 };
 
 export function initialPresence(state: WindowPartState): Presence {
-  return { ready: false, shown: false, open: state.open, last: state, exit: null };
+  return { ready: false, shown: false, open: state.open, last: state, exit: null, enter: null };
 }
 
 /**
@@ -39,30 +44,37 @@ export function nextPresence(
 ): Presence {
   let last: WindowPartState;
   let exit: Exit | null;
+  let enter: Enter | null;
   if (!ready || !prev.ready || prev.last.id !== state.id) {
     last = state;
     exit = null;
+    enter = null;
   } else if (shown) {
-    // Shown again also ends an exit that was interrupted.
+    // Shown again also ends an exit that was interrupted; that frame never left, so it has
+    // nothing to enter from.
     last = state;
     exit = null;
+    enter = prev.shown ? prev.enter : prev.exit !== null ? null : prev.open ? "restore" : "open";
   } else if (prev.shown) {
     last = prev.last;
     exit = state.open ? "minimize" : "close";
+    enter = null;
   } else {
     last = prev.last;
     exit = prev.exit !== null && !state.open ? "close" : prev.exit;
+    enter = null;
   }
   if (
     prev.ready === ready &&
     prev.shown === shown &&
     prev.open === state.open &&
     prev.last === last &&
-    prev.exit === exit
+    prev.exit === exit &&
+    prev.enter === enter
   ) {
     return prev;
   }
-  return { ready, shown, open: state.open, last, exit };
+  return { ready, shown, open: state.open, last, exit, enter };
 }
 
 /**

@@ -24,7 +24,14 @@ import { useRenderElement, type PartProps } from "../render";
 import { useIsomorphicLayoutEffect } from "../useIsomorphicLayoutEffect";
 import { useStoreSelector } from "../useStoreSelector";
 import { stateAttributes } from "./attributes";
-import { initialPresence, isShown, nextPresence, waitForExit, type Exit } from "./presence";
+import {
+  initialPresence,
+  isShown,
+  nextPresence,
+  waitForExit,
+  type Enter,
+  type Exit,
+} from "./presence";
 
 /** The frame's `id` attribute belongs to the library: triggers point `aria-controls` at it. */
 export type WindowFrameProps = Omit<PartProps<WindowPartState>, "id"> & {
@@ -60,6 +67,9 @@ type BodyProps = {
   /** Set while the frame stays on screen to finish its animations after a close or a minimize. */
   exit: Exit | null;
   onExitEnd: () => void;
+  /** Set for the first frame after the window is shown again. */
+  enter: Enter | null;
+  onEnterEnd: () => void;
 };
 
 function FrameBody({
@@ -72,6 +82,8 @@ function FrameBody({
   hidden,
   exit,
   onExitEnd,
+  enter,
+  onEnterEnd,
 }: BodyProps) {
   const { store, frames, idPrefix, cycleKey, activations } = useManagerContext("Window.Frame");
   const { id, titleId, title, closeOnEscape, requestOpen, root } = useWindowContext("Window.Frame");
@@ -151,6 +163,20 @@ function FrameBody({
       node.inert = false;
     };
   }, [exit, onExitEnd]);
+
+  // The starting style is removed one frame after it was first computed, so a transition runs
+  // from it. Not before the frame is placed: it is invisible until then.
+  useIsomorphicLayoutEffect(() => {
+    const node = element.current;
+    if (enter === null || !placed || node === null) return;
+    // The style is computed with the attribute now, so removing it starts transitions in every
+    // engine, whenever React commits the removal.
+    node.getBoundingClientRect();
+    const view = node.ownerDocument.defaultView;
+    if (view === null) return;
+    const frame = view.requestAnimationFrame(() => onEnterEnd());
+    return () => view.cancelAnimationFrame(frame);
+  }, [enter, placed, onEnterEnd]);
 
   const activate = () => {
     if (store.getSnapshot().activeId !== id) store.activate(id);
@@ -249,6 +275,8 @@ function FrameBody({
       ...stateAttributes(state),
       "data-ending-style": exit !== null,
       "data-exit": exit ?? undefined,
+      "data-starting-style": enter !== null,
+      "data-enter": enter ?? undefined,
     },
     lockedStyle,
   });
@@ -298,6 +326,10 @@ export const Frame = forwardRef<HTMLElement, WindowFrameProps>(function Frame(
     () => setStored((p) => (p.exit === null ? p : { ...p, exit: null })),
     [setStored],
   );
+  const endEnter = useCallback(
+    () => setStored((p) => (p.enter === null ? p : { ...p, enter: null })),
+    [setStored],
+  );
 
   if (surface === null || z === 0 || (!state.open && !keepMounted && presence.exit === null)) {
     return null;
@@ -313,6 +345,8 @@ export const Frame = forwardRef<HTMLElement, WindowFrameProps>(function Frame(
       hidden={presence.exit === null && !shown}
       exit={presence.exit}
       onExitEnd={endExit}
+      enter={presence.enter}
+      onEnterEnd={endEnter}
     />,
     surface,
   );
