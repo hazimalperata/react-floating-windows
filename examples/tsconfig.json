@@ -9,6 +9,11 @@
       "react-floating-windows/core": ["../src/core/index.ts"]
     }
   },
-  "include": [".", "../tests/react/examples.test.tsx", "../tests/ssr/examples.test.tsx"],
+  "include": [
+    ".",
+    "../tests/react/examples.test.tsx",
+    "../tests/ssr/examples.test.tsx",
+    "../vitest.config.ts"
+  ],
   "exclude": []
 }

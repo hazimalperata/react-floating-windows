@@ -14,6 +14,12 @@ export const about = [
     shows: "The same window, styled with the data attributes and a snap preview.",
   },
   {
+    file: "motion.tsx",
+    name: "Motion",
+    shows:
+      "Windows that fade in and out, shrink into their dock button and grow when maximized, with CSS only.",
+  },
+  {
     file: "taskbar.tsx",
     name: "A taskbar",
     shows: "One button per window, built with useWindows, to open, minimize and bring back.",

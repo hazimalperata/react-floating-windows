@@ -50,33 +50,34 @@ The site in `site/` has its own `pnpm check`, which CI runs as the `site` job on
 
 ## Where things are
 
-| To change                                                       | Look in                                                                                                |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Clamping, resizing, snapping, drop zones, tile and cascade      | `src/core/geometry/`                                                                                   |
-| What an action does to the state (stages, order, active window) | `src/core/transitions.ts`, `src/core/store.ts`                                                         |
-| The drag or resize in progress                                  | `src/core/gesture.ts`                                                                                  |
-| The saved layout: format, reading it, writing it                | `src/core/layout.ts`                                                                                   |
-| Checking options and input from outside                         | `src/core/validate.ts`                                                                                 |
-| Reading a window's config, its limits and its first placement   | `src/core/meta.ts`                                                                                     |
-| Listeners and live rectangles                                   | `src/core/emitter.ts`                                                                                  |
-| The store's types and what each action promises                 | `src/core/manager-types.ts`                                                                            |
-| Pointer handling, drag threshold, scale                         | `src/react/window/useGesture.ts`                                                                       |
-| The frame element, its variables and its keys                   | `src/react/window/WindowFrame.tsx`                                                                     |
-| Title bar keys, double click                                    | `src/react/window/WindowDragHandle.tsx`                                                                |
-| Window.Root props, registration and callbacks                   | `src/react/window/WindowRoot.tsx`                                                                      |
-| Trigger, buttons, title and resize handles                      | `src/react/window/WindowTrigger.tsx`, `WindowButtons.tsx`, `WindowTitle.tsx`, `WindowResizeHandle.tsx` |
-| Where focus goes                                                | `src/react/window/useWindowFocus.ts`                                                                   |
-| Announcements                                                   | `src/react/manager/Announcer.tsx`, `src/react/window/announceStage.ts`                                 |
-| Texts a user sees or hears                                      | `src/react/labels.ts`                                                                                  |
-| Root props, controlled and saved layout                         | `src/react/manager/WindowManagerRoot.tsx`, `src/react/manager/layoutSync.ts`                           |
-| The surface and the snap preview                                | `src/react/manager/Surface.tsx`, `src/react/manager/SnapPreview.tsx`                                   |
-| Data attributes and part state                                  | `src/react/window/attributes.ts`, `src/react/context.ts`                                               |
-| The `render` prop, `className` and `style` merging              | `src/react/render.tsx`                                                                                 |
-| Hooks                                                           | `src/react/hooks.ts`                                                                                   |
-| What the packages export                                        | `src/index.ts`, `src/core/index.ts`                                                                    |
-| The build and its client boundary                               | `tsdown.config.ts`, `scripts/check-dist.mjs`                                                           |
-| Code shown in the README                                        | `examples/`                                                                                            |
-| The documentation site, its pages and its checks                | `site/` (the page map is `site/docs.map.mjs`, the generator `site/scripts/generate-docs.mjs`)          |
+| To change                                                       | Look in                                                                                                  |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Clamping, resizing, snapping, drop zones, tile and cascade      | `src/core/geometry/`                                                                                     |
+| What an action does to the state (stages, order, active window) | `src/core/transitions.ts`, `src/core/store.ts`                                                           |
+| The drag or resize in progress                                  | `src/core/gesture.ts`                                                                                    |
+| The saved layout: format, reading it, writing it                | `src/core/layout.ts`                                                                                     |
+| Checking options and input from outside                         | `src/core/validate.ts`                                                                                   |
+| Reading a window's config, its limits and its first placement   | `src/core/meta.ts`                                                                                       |
+| Listeners and live rectangles                                   | `src/core/emitter.ts`                                                                                    |
+| The store's types and what each action promises                 | `src/core/manager-types.ts`                                                                              |
+| Pointer handling, drag threshold, scale                         | `src/react/window/useGesture.ts`                                                                         |
+| The frame element, its variables and its keys                   | `src/react/window/WindowFrame.tsx`                                                                       |
+| Title bar keys, double click                                    | `src/react/window/WindowDragHandle.tsx`                                                                  |
+| Window.Root props, registration and callbacks                   | `src/react/window/WindowRoot.tsx`                                                                        |
+| Trigger, buttons, title and resize handles                      | `src/react/window/WindowTrigger.tsx`, `WindowButtons.tsx`, `WindowTitle.tsx`, `WindowResizeHandle.tsx`   |
+| Exit and entry transitions, the minimize target                 | `src/react/window/presence.ts`, `src/react/window/minimizeTarget.ts`, `src/react/window/WindowFrame.tsx` |
+| Where focus goes                                                | `src/react/window/useWindowFocus.ts`                                                                     |
+| Announcements                                                   | `src/react/manager/Announcer.tsx`, `src/react/window/announceStage.ts`                                   |
+| Texts a user sees or hears                                      | `src/react/labels.ts`                                                                                    |
+| Root props, controlled and saved layout                         | `src/react/manager/WindowManagerRoot.tsx`, `src/react/manager/layoutSync.ts`                             |
+| The surface and the snap preview                                | `src/react/manager/Surface.tsx`, `src/react/manager/SnapPreview.tsx`                                     |
+| Data attributes and part state                                  | `src/react/window/attributes.ts`, `src/react/context.ts`                                                 |
+| The `render` prop, `className` and `style` merging              | `src/react/render.tsx`                                                                                   |
+| Hooks                                                           | `src/react/hooks.ts`                                                                                     |
+| What the packages export                                        | `src/index.ts`, `src/core/index.ts`                                                                      |
+| The build and its client boundary                               | `tsdown.config.ts`, `scripts/check-dist.mjs`                                                             |
+| Code shown in the README                                        | `examples/`                                                                                              |
+| The documentation site, its pages and its checks                | `site/` (the page map is `site/docs.map.mjs`, the generator `site/scripts/generate-docs.mjs`)            |
 
 ## Testing
 

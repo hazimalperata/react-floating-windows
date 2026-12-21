@@ -23,8 +23,14 @@ const mouseDrag: BrowserCommand<[from: Point, to: Point, steps?: number]> = asyn
   await page.mouse.up();
 };
 
+/** Switches `prefers-reduced-motion` of the test page. Switch it back in a `finally`. */
+const reducedMotion: BrowserCommand<[reduce: boolean]> = async ({ page }, reduce) => {
+  await page.emulateMedia({ reducedMotion: reduce ? "reduce" : "no-preference" });
+};
+
 declare module "vitest/browser" {
   interface BrowserCommands {
+    reducedMotion: (reduce: boolean) => Promise<void>;
     mouseDrag: (from: Point, to: Point, steps?: number) => Promise<void>;
   }
 }
@@ -91,7 +97,7 @@ export default defineConfig({
               browser: "chromium" | "firefox" | "webkit";
             }[],
             // Trusted mouse input, for what dispatched events cannot show (a native drag).
-            commands: { mouseDrag },
+            commands: { mouseDrag, reducedMotion },
           },
         },
       },

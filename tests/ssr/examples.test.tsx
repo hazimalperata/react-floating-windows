@@ -6,6 +6,7 @@ import Basic from "../../examples/basic";
 import ControlledLayout from "../../examples/controlled-layout";
 import KeyboardMenu from "../../examples/keyboard-menu";
 import ManagedDesk from "../../examples/manager";
+import Motion from "../../examples/motion";
 import Persist from "../../examples/persist";
 import Styled from "../../examples/styled";
 import Taskbar from "../../examples/taskbar";
@@ -23,6 +24,7 @@ afterEach(() => {
 const examples: [string, ComponentType][] = [
   ["basic", Basic],
   ["styled", Styled],
+  ["motion", Motion],
   ["taskbar", Taskbar],
   ["controlled-layout", ControlledLayout],
   ["persist", Persist],
