@@ -489,6 +489,27 @@ describe("entry", () => {
     expect(frame.hasAttribute("data-ending-style")).toBe(true);
     expect(frame.hasAttribute("data-starting-style")).toBe(false);
   });
+
+  // The entry ends in an animation frame callback. This one was asked for later, so it runs right
+  // after it in the same frame, before anything React may have put off to a later task.
+  test.each(["close", "minimize"] as const)(
+    "a %s in the frame that ends the entry still ends",
+    async (action) => {
+      const { store } = await renderDesktop(<Win id="a" defaultOpen={false} />);
+      flushSync(() => store.open("a"));
+      const frame = frameOf("a");
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          store[action]("a");
+          resolve();
+        });
+      });
+      await vi.waitFor(() => {
+        if (action === "close") expect(query("a")).toBeNull();
+        else expect(getComputedStyle(frame).display).toBe("none");
+      });
+    },
+  );
 });
 
 describe("minimize target", () => {

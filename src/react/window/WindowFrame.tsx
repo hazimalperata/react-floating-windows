@@ -219,7 +219,10 @@ function FrameBody({
     node.getBoundingClientRect();
     const view = node.ownerDocument.defaultView;
     if (view === null) return;
-    const frame = view.requestAnimationFrame(() => onEnterEnd());
+    // At once, not when React gets to it: React 18 drops an update made during render while an
+    // older one still waits on the same state, so a close in between would leave the frame in an
+    // exit that never ends.
+    const frame = view.requestAnimationFrame(() => flushSync(onEnterEnd));
     return () => {
       view.cancelAnimationFrame(frame);
       // A minimize that interrupts the entry has written its own target already; its exit
