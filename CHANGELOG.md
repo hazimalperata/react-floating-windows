@@ -6,6 +6,8 @@ Versions 0.x were published as `react-window-modals`.
 
 ## [Unreleased]
 
+## [1.0.0-rc.4] - 2026-12-21
+
 ### Added
 
 - A closing or minimizing frame stays on the page, with `data-ending-style` and `data-exit` (`close` or `minimize`), until the animations and transitions on it have finished, so that CSS can animate the exit. It is inert and hidden from assistive technology meanwhile, and it goes at once when nothing animates.
@@ -79,6 +81,7 @@ Versions 0.x were published as `react-window-modals`.
 - The hooks `useDraggableWindow` and `useResizableWindow`.
 - The exports `WindowDirections` and the types `WindowRefType`, `WindowConstrain`, `WindowResizeDirection`, `WindowPosition`, `WindowPositionInitialValue`, `InitialWindowPosition`, `WindowSize`, `WindowSizeInitialValue` and `InitialWindowSize`.
 
-[Unreleased]: https://github.com/hazimalperata/react-floating-windows/compare/v1.0.0-rc.3...HEAD
+[Unreleased]: https://github.com/hazimalperata/react-floating-windows/compare/v1.0.0-rc.4...HEAD
+[1.0.0-rc.4]: https://github.com/hazimalperata/react-floating-windows/releases/tag/v1.0.0-rc.4
 [1.0.0-rc.3]: https://github.com/hazimalperata/react-floating-windows/releases/tag/v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/hazimalperata/react-floating-windows/releases/tag/v1.0.0-rc.2
