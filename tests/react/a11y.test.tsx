@@ -1,4 +1,5 @@
 import axe from "axe-core";
+import { flushSync } from "react-dom";
 import { describe, expect, test } from "vitest";
 import { Window } from "../../src";
 import type { ResizeDirection } from "../../src";
@@ -81,6 +82,29 @@ describe("axe", () => {
       .poll(() => document.querySelector('[data-window="a"]')?.getAttribute("data-stage"))
       .toBe("minimized");
     expect(await violations()).toEqual([]);
+  });
+
+  test("an exiting window is inert and hidden, so axe finds nothing", async () => {
+    const style = document.createElement("style");
+    style.textContent =
+      "[data-window][data-ending-style] { animation: rfw-out 2000ms linear; } @keyframes rfw-out { to { opacity: 0; } }";
+    document.head.append(style);
+    try {
+      const { store } = await renderDesktop(
+        <>
+          <Pane id="a" x={20} y={20} />
+          <Pane id="b" x={360} y={20} />
+        </>,
+      );
+      await expect.poll(() => document.querySelectorAll("[data-window]").length).toBe(2);
+      flushSync(() => store.close("a"));
+      expect(document.querySelector('[data-window="a"]')?.hasAttribute("data-ending-style")).toBe(
+        true,
+      );
+      expect(await violations()).toEqual([]);
+    } finally {
+      style.remove();
+    }
   });
 
   test("a window with no Window.Title still has no violation when the consumer names it", async () => {

@@ -1,11 +1,12 @@
 import axe from "axe-core";
 import type { ComponentType } from "react";
-import { userEvent } from "vitest/browser";
+import { commands, userEvent } from "vitest/browser";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import Basic from "../../examples/basic";
 import ControlledLayout from "../../examples/controlled-layout";
 import KeyboardMenu from "../../examples/keyboard-menu";
 import ManagedDesk from "../../examples/manager";
+import Motion from "../../examples/motion";
 import Persist from "../../examples/persist";
 import Styled from "../../examples/styled";
 import Taskbar from "../../examples/taskbar";
@@ -19,6 +20,7 @@ afterEach(() => localStorage.clear());
 const examples: [string, ComponentType, string[]][] = [
   ["basic", Basic, ["notes"]],
   ["styled", Styled, ["notes"]],
+  ["motion", Motion, ["notes", "files"]],
   ["taskbar", Taskbar, ["notes", "files", "tasks"]],
   ["controlled-layout", ControlledLayout, ["notes"]],
   ["persist", Persist, ["notes"]],
@@ -193,6 +195,53 @@ describe("example interactions", () => {
     await expect.poll(() => frameOf("notes").hasAttribute("data-active")).toBe(true);
     await userEvent.click(buttonIn(nav, "Notes"));
     await expect.poll(() => isVisible("notes")).toBe(false);
+  });
+
+  test("motion: minimize lands the window on its dock button, and the button brings it back", async () => {
+    await renderApp(<Motion />);
+    await shown("notes", "files");
+    await userEvent.click(buttonIn(frameOf("notes"), "Minimize"));
+    await vi.waitFor(() => expect(frameOf("notes").dataset.exit).toBe("minimize"));
+
+    // Move every animation of the frame to its last moment, to measure where the exit ends.
+    const frame = frameOf("notes");
+    for (const animation of frame.getAnimations()) {
+      animation.pause();
+      animation.currentTime = Number(animation.effect?.getComputedTiming().endTime ?? 0) - 1;
+    }
+    const nav = document.querySelector("nav");
+    if (nav === null) throw new Error("no dock");
+    const button = buttonIn(nav, "Notes").getBoundingClientRect();
+    const box = frame.getBoundingClientRect();
+    expect(box.left).toBeCloseTo(button.left, 0);
+    expect(box.top).toBeCloseTo(button.top, 0);
+    expect(box.width).toBeCloseTo(button.width, 0);
+    expect(box.height).toBeCloseTo(button.height, 0);
+
+    // The paused animations never finish, so the safety timer ends the exit.
+    await expect.poll(() => isVisible("notes")).toBe(false);
+    await userEvent.click(buttonIn(nav, "Notes"));
+    await shown("notes");
+    expect(frameOf("notes").dataset.stage).toBe("normal");
+  });
+
+  test("motion: closing fades out, and under reduced motion the window goes at once", async () => {
+    await renderApp(<Motion />);
+    await shown("notes", "files");
+    await userEvent.click(buttonIn(frameOf("notes"), "Close"));
+    await flushFrame();
+    expect(frameOf("notes").dataset.exit).toBe("close");
+    await expect.poll(() => document.querySelector('[data-window="notes"]')).toBeNull();
+
+    await commands.reducedMotion(true);
+    try {
+      // The test page is narrower than this window's right edge, so a pointer click cannot reach it.
+      buttonIn(frameOf("files"), "Close").click();
+      await flushFrame();
+      expect(document.querySelector('[data-window="files"]')).toBeNull();
+    } finally {
+      await commands.reducedMotion(false);
+    }
   });
 
   test("controlled-layout: the reset button puts a moved window back", async () => {

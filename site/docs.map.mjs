@@ -37,6 +37,14 @@ export default {
       live: ["styled.tsx"],
     },
     {
+      slug: "motion",
+      title: "Motion",
+      description:
+        "Animate opening, closing, minimizing into a button and maximizing with your own CSS.",
+      sections: [{ source: "readme", heading: "Motion" }],
+      live: ["motion.tsx"],
+    },
+    {
       slug: "keyboard",
       title: "Keyboard and accessibility",
       description:

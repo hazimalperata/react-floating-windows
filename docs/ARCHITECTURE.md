@@ -55,6 +55,15 @@ A window is in one of four stages: `normal`, `minimized`, `maximized` or `snappe
 
 DOM focus is only the React layer's business. The store's `activeId` says which window is active; `useWindowFocus` (`src/react/window/useWindowFocus.ts`) moves focus into a window that becomes active and back out when it closes or minimizes, and `initialFocus` and `finalFocus` on `Window.Root` are the only switches. The core has no notion of DOM focus.
 
+## Exit and entry transitions
+
+A window that closes or minimizes can animate out, and one that is shown again can animate in. The pieces are all in the React layer ([0009](adr/0009-exit-transitions-in-the-react-layer.md)).
+
+- **Presence is per frame.** `src/react/window/presence.ts` keeps a frame mounted while it exits and decides when it goes. `WindowFrame.tsx` shows it with `data-ending-style`, `data-exit` and `data-starting-style`, `data-enter`.
+- **The core does not change.** The store reports a closed or minimized window at once; the frame outlives the state it shows. An exiting frame renders from the state of its last shown commit.
+- **The wait reads the CSS.** At the start of an exit the frame's finite animations and transitions are read once with `getAnimations()`, and a timer of the longest remaining time plus 50 ms ends the exit if they do not.
+- **Two renders per exit or entry, and none in between.** The first marks the frame and the second removes the mark or the frame; nothing renders while the animation runs. `minimizeTarget.ts` measures a trigger once per exit or entry and writes the target variables on the frame.
+
 ## Layout and persistence
 
 `getLayout()` returns `{ version, windows, order, activeId, zoneSplit }`, ready for JSON, and `setLayout()` reads one (`parseLayout` validates it entry by entry). The store also remembers windows that are not mounted, by id, so a window that mounts again returns to its place; `forget(id)` drops one. `WindowManager.Root` connects this to the page in `src/react/manager/layoutSync.ts`: a controlled `layout`, `onLayoutChange`, `defaultLayout` and `persist`. That file touches storage and calls the store only in effects, store listeners and microtasks, never during render, and it reports nothing while a gesture runs.
@@ -73,4 +82,4 @@ Nothing reads `window`, `document` or storage during render. Creating a store is
 
 ## Decisions
 
-The reasons behind the larger choices are in [docs/adr](adr): [the split into core and React layer](adr/0001-core-and-react-split.md), [direct DOM writes during gestures](adr/0002-direct-dom-writes-during-gestures.md), [ESM only](adr/0003-esm-only.md), [one portaled surface](adr/0004-one-portaled-surface.md), [releases from a tag](adr/0005-releases-from-a-tag.md), [the unbundled build](adr/0006-unbundled-build-with-a-client-boundary.md), [the site generated from the README](adr/0007-the-site-is-generated-from-the-readme.md) and [movable zone lines](adr/0008-movable-zone-lines.md).
+The reasons behind the larger choices are in [docs/adr](adr): [the split into core and React layer](adr/0001-core-and-react-split.md), [direct DOM writes during gestures](adr/0002-direct-dom-writes-during-gestures.md), [ESM only](adr/0003-esm-only.md), [one portaled surface](adr/0004-one-portaled-surface.md), [releases from a tag](adr/0005-releases-from-a-tag.md), [the unbundled build](adr/0006-unbundled-build-with-a-client-boundary.md), [the site generated from the README](adr/0007-the-site-is-generated-from-the-readme.md), [movable zone lines](adr/0008-movable-zone-lines.md) and [exit transitions in the React layer](adr/0009-exit-transitions-in-the-react-layer.md).

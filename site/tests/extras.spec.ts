@@ -9,6 +9,7 @@ const DOC_PATHS = [
   "docs/parts/",
   "docs/hooks/",
   "docs/styling/",
+  "docs/motion/",
   "docs/keyboard/",
   "docs/snapping/",
   "docs/layout/",
@@ -38,16 +39,16 @@ async function waitForIsland(mat: Locator) {
 }
 
 test.describe("the examples page", () => {
-  test("shows seven live mats, and each example moves from the keyboard", async ({
+  test("shows eight live mats, and each example moves from the keyboard", async ({
     page,
     baseURL,
   }) => {
     const messages = watch(page);
     await page.goto(`${baseURL}examples/`, { waitUntil: "load" });
     const mats = page.locator(".example-mat");
-    await expect(mats).toHaveCount(7);
+    await expect(mats).toHaveCount(8);
 
-    for (let index = 0; index < 7; index++) {
+    for (let index = 0; index < 8; index++) {
       const mat = mats.nth(index);
       await mat.scrollIntoViewIfNeeded();
       await waitForIsland(mat);
@@ -77,10 +78,10 @@ test.describe("the examples page", () => {
     baseURL,
   }) => {
     await page.goto(`${baseURL}examples/`, { waitUntil: "load" });
-    expect(await page.locator("main h2").count()).toBe(7);
+    expect(await page.locator("main h2").count()).toBe(8);
     const sources = page.locator("details.example__source");
-    await expect(sources).toHaveCount(7);
-    for (let index = 0; index < 7; index++) {
+    await expect(sources).toHaveCount(8);
+    for (let index = 0; index < 8; index++) {
       await expect(sources.nth(index)).not.toHaveAttribute("open", "");
     }
     await sources.first().locator("summary").click();
@@ -199,7 +200,7 @@ test.describe("the 404 page", () => {
 });
 
 test.describe("the text for language models", () => {
-  test("llms.txt is plain text with absolute addresses of the ten pages", async ({
+  test("llms.txt is plain text with absolute addresses of the eleven pages", async ({
     request,
     baseURL,
   }) => {
@@ -211,7 +212,7 @@ test.describe("the text for language models", () => {
     expect(lines[0]).toBe("# react-floating-windows");
     expect(lines[2]?.startsWith("> ")).toBe(true);
     const entries = lines.filter((line) => line.startsWith("- ["));
-    expect(entries).toHaveLength(10);
+    expect(entries).toHaveLength(11);
     for (const entry of entries) {
       expect(entry).toMatch(/^- \[[^\]]+\]\(https:\/\/[^)]+\): \S/);
     }
@@ -255,7 +256,7 @@ test.describe("the text for language models", () => {
   });
 });
 
-test("the site map lists the landing page, the ten pages and the examples, and nothing else", async ({
+test("the site map lists the landing page, the eleven pages and the examples, and nothing else", async ({
   request,
   baseURL,
 }) => {

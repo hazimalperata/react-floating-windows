@@ -3,12 +3,13 @@ import { expect, test } from "@playwright/test";
 
 const BASE_PATH = "/react-floating-windows/";
 
-// The ten pages, each with the file the generator wrote for it.
+// The eleven pages, each with the file the generator wrote for it.
 const PAGES = [
   ["docs/", "index"],
   ["docs/parts/", "parts"],
   ["docs/hooks/", "hooks"],
   ["docs/styling/", "styling"],
+  ["docs/motion/", "motion"],
   ["docs/keyboard/", "keyboard"],
   ["docs/snapping/", "snapping"],
   ["docs/layout/", "layout"],

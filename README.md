@@ -31,6 +31,7 @@ Floating windows for React: draggable, resizable, snappable and usable from the 
 - **Keyboard.** Arrow keys on the title bar move a window, Shift and the arrow keys resize it, F6 moves between windows. Moves, resizes and stage changes are announced to screen readers.
 - **Stages.** Minimize, maximize, restore and close. Windows stack, and a window can stay above all others.
 - **Snapping.** Snap to the edges of the area, to other windows, to a grid, or into a half or a quarter of the area, with a preview while you drag. Snapped windows resize together when the line between them is dragged.
+- **Motion.** Opening, closing, minimizing into a taskbar button and maximizing can be animated with your own CSS.
 - **Focus.** Focus moves into a window when it opens and comes back when it closes or minimizes.
 - **Layouts.** Save the arrangement to storage, or hold it in your own state and change it from code.
 - **Unstyled.** The parts are plain elements. They report their state as data attributes and CSS variables, and each one can render your own element through a `render` prop.
@@ -99,7 +100,7 @@ Every part that renders an element accepts the props of its element (`Window.Fra
 | `WindowManager.Viewport`    | A `div` fixed over the whole viewport, rendered into `document.body` once mounted. Use it instead of a boundary.                 |                                                                                                                                                                                                                                                                                                                   |
 | `WindowManager.SnapPreview` | A `div` that shows where a dragged window would land. Nothing is rendered while there is no drop target.                         |                                                                                                                                                                                                                                                                                                                   |
 | `Window.Root`               | No element of its own. Registers a window and owns its open state.                                                               | `id`, `title`, `open`, `defaultOpen`, `onOpenChange`, `defaultPosition`, `defaultSize`, `minSize`, `maxSize`, `aspectRatio`, `alwaysOnTop`, `snap`, `draggable`, `resizable`, `closeOnEscape`, `keepMounted`, `forgetOnUnmount`, `initialFocus`, `finalFocus`, `onRectChange`, `onRectChangeEnd`, `onStageChange` |
-| `Window.Trigger`            | A `button` that opens the window. It reports `aria-expanded`.                                                                    | `windowId` (outside a `Window.Root`), `action` (`"open"` or `"toggle"`)                                                                                                                                                                                                                                           |
+| `Window.Trigger`            | A `button` that opens the window. It reports `aria-expanded`.                                                                    | `windowId` (outside a `Window.Root`), `action` (`"open"` or `"toggle"`), `minimizeTarget`                                                                                                                                                                                                                         |
 | `Window.Frame`              | The window: a `div` with `role="dialog"`, rendered into the boundary.                                                            | `hideWhenMinimized`                                                                                                                                                                                                                                                                                               |
 | `Window.Title`              | A `div` with the window's visible title. It names the dialog.                                                                    |                                                                                                                                                                                                                                                                                                                   |
 | `Window.TitleBar`           | A focusable `div` that drags the window, moves and resizes it with the arrow keys, and maximizes or restores it on double click. | `keyboardStep`                                                                                                                                                                                                                                                                                                    |
@@ -126,7 +127,7 @@ Window ids must be unique within one manager. In development a second `Window.Ro
 
 `alwaysOnTop` keeps a window above all others without it. Such a window can cover the focused window completely, so consider where it sits.
 
-A closed window's frame is removed from the page. `keepMounted` keeps it there, hidden, so its content keeps its state, such as a form being filled in.
+A closed window's frame is removed from the page, after the animations on it finish (see [Motion](#motion)). `keepMounted` keeps it there, hidden, so its content keeps its state, such as a form being filled in.
 
 ### The `render` prop
 
@@ -260,26 +261,30 @@ The library ships no CSS. A window is placed with inline styles and a few CSS va
 
 **Data attributes.** Style with attribute selectors, as in `.window[data-active] { ... }`.
 
-| Attribute                        | On                                                          | Present when, or its value                                             |
-| -------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `data-window`                    | `Window.Frame`                                              | Always. The window's id.                                               |
-| `data-open`                      | Every part inside a window, and `Window.Trigger`            | The window is open.                                                    |
-| `data-active`                    | Every part inside a window, and `Window.Trigger`            | The window is open and is the active one.                              |
-| `data-topmost`                   | Every part inside a window                                  | The window is the last open one in the stacking order.                 |
-| `data-dragging`, `data-resizing` | Every part inside a window, and the boundary or viewport    | A drag or a resize of the window is running.                           |
-| `data-stage`                     | Every part inside a window                                  | `normal`, `minimized`, `maximized` or `snapped`.                       |
-| `data-zone`                      | Every part inside a window, and `WindowManager.SnapPreview` | The zone a snapped window is in, or the drop target the preview shows. |
-| `data-direction`                 | `Window.ResizeHandle`                                       | The handle's direction.                                                |
-| `data-no-drag`                   | `Window.Close`, `Minimize`, `Maximize` and `Snap`           | Always. Keeps a press on the button from starting a drag.              |
-| `data-window-surface`            | `WindowManager.Boundary` and `WindowManager.Viewport`       | Always.                                                                |
+| Attribute                        | On                                                          | Present when, or its value                                               |
+| -------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `data-window`                    | `Window.Frame`                                              | Always. The window's id.                                                 |
+| `data-open`                      | Every part inside a window, and `Window.Trigger`            | The window is open.                                                      |
+| `data-active`                    | Every part inside a window, and `Window.Trigger`            | The window is open and is the active one.                                |
+| `data-topmost`                   | Every part inside a window                                  | The window is the last open one in the stacking order.                   |
+| `data-dragging`, `data-resizing` | Every part inside a window, and the boundary or viewport    | A drag or a resize of the window is running.                             |
+| `data-stage`                     | Every part inside a window                                  | `normal`, `minimized`, `maximized` or `snapped`.                         |
+| `data-zone`                      | Every part inside a window, and `WindowManager.SnapPreview` | The zone a snapped window is in, or the drop target the preview shows.   |
+| `data-direction`                 | `Window.ResizeHandle`                                       | The handle's direction.                                                  |
+| `data-no-drag`                   | `Window.Close`, `Minimize`, `Maximize` and `Snap`           | Always. Keeps a press on the button from starting a drag.                |
+| `data-window-surface`            | `WindowManager.Boundary` and `WindowManager.Viewport`       | Always.                                                                  |
+| `data-starting-style`            | `Window.Frame`                                              | The first frame after the window is shown again.                         |
+| `data-enter`                     | `Window.Frame`                                              | With `data-starting-style`: `open` or `restore`.                         |
+| `data-ending-style`              | `Window.Frame`                                              | The frame is closing or minimizing and is kept until its animations end. |
+| `data-exit`                      | `Window.Frame`                                              | With `data-ending-style`: `close` or `minimize`.                         |
 
 A `data-*` attribute you set yourself with one of these names is replaced by the library's.
 
-**CSS variables.** The frame carries `--window-x`, `--window-y`, `--window-width` and `--window-height` (lengths in pixels) and `--window-z` (the stacking value). They change during a drag or a resize without a React render.
+**CSS variables.** The frame carries `--window-x`, `--window-y`, `--window-width` and `--window-height` (lengths in pixels) and `--window-z` (the stacking value). They change during a drag or a resize without a React render. With `minimizeTarget` on a `Window.Trigger` the frame also carries `--window-target-x` and `--window-target-y` (pixels) and `--window-target-scale-x` and `--window-target-scale-y` (unitless) while it exits by minimizing and in the starting style of a restore: the `translate` and `scale` that, with `transform-origin: 0 0`, put the window on its target (see [Motion](#motion)).
 
 **Inline styles.** The library sets some styles inline. A stylesheet rule cannot beat an inline style (short of `!important`). The ones listed here the library applies last, so a `style` prop cannot change them either:
 
-- On the frame: `position`, `top`, `left`, `transform`, `width`, `height` and `z-index`, `visibility: hidden` until the window is placed, and `display: none` while it is minimized (unless `hideWhenMinimized={false}`) or closed with `keepMounted`. Move and resize a window through the manager, not through CSS.
+- On the frame: `position`, `top`, `left`, `transform`, `width`, `height` and `z-index`, `visibility: hidden` until the window is placed, `display: none` while it is minimized (unless `hideWhenMinimized={false}`) or closed with `keepMounted`, and `pointer-events: none` while it exits. Move and resize a window through the manager, not through CSS.
 - On resize handles: `position`, `touch-action` and the offsets and sizes that put them on an edge or a corner. A corner handle covers 12 pixels inside the frame's corner and 12 outside, so content there needs its own space: the examples pad the title bar.
 - On the title bar and drag handles: `touch-action: none`.
 - On `WindowManager.SnapPreview`: its position and size, `pointer-events: none` and `z-index`.
@@ -424,6 +429,155 @@ This stylesheet styles the window from the quick start, with a variant for a dar
   }
 }
 ```
+
+## Motion
+
+The library animates nothing. It keeps a frame on the page while it leaves and marks it, and it marks the first frame of a window that is shown again, so that your CSS can do the animating.
+
+**Close and minimize.** A frame that closes or minimizes stays on the page with `data-ending-style` and `data-exit` (`close` or `minimize`) until the finite animations and transitions on the frame element itself have finished (not those of its content). At the latest it goes after the longest remaining time plus 50 ms. A frame with none goes at once, and so does every frame under `prefers-reduced-motion: reduce`, if your CSS animates only inside `no-preference`. Where the Web Animations API is missing (jsdom in unit tests, for example), an exit ends at once. While a frame exits it is `inert` and `aria-hidden="true"` and has `pointer-events: none`. Focus has already moved, and the store, `onOpenChange` and the layout already report the change. An exiting frame keeps the state it showed when it was last shown (its data attributes, its `className` and `style` callbacks, the parts inside it and its rectangle), and only `data-ending-style` and `data-exit` are added. Only the parts inside it see that frozen state; `useWindow()` called inside it still reads the live state. If the window is shown again during its exit, the frame stops exiting where it is and keeps its content, with no starting style. If it is closed while it minimizes, the exit becomes a close.
+
+**Open and restore.** The first frame of a window that is shown again while its frame is mounted (opened or restored) has `data-starting-style` and `data-enter` (`open` or `restore`). Both go after that frame has been placed. Nothing gets a starting style at first sight: not at page load, not for a layout applied before mount, not for a window that registers already open. Compared with `@starting-style`, it tells an open from a restore (`data-enter`), it waits until the frame is placed, and it works in browsers without `@starting-style`.
+
+**Maximize, restore and snap.** The frame's position and size are inline styles that change at once. Transition `transform`, `width` and `height` on the frame to animate them, and turn the transitions off while the surface has `data-dragging` or `data-resizing`, so that a drag or a resize follows the pointer, also for the snapped windows that follow a line.
+
+**Minimizing into a button.** Give the `Window.Trigger` that belongs to the window `minimizeTarget`. During a minimize exit, and in the starting style of a restore, the frame then carries `--window-target-x` and `--window-target-y` (pixels) and `--window-target-scale-x` and `--window-target-scale-y` (unitless numbers): the `translate` and `scale` that, with `transform-origin: 0 0`, put the window on its target. They are measured once per exit or entry. When several triggers have `minimizeTarget`, the one that mounted last wins. A trigger that is hidden or not connected is skipped. If no trigger is usable, the variables are not set, so give each `var()` a fallback. The frame is clipped by its boundary, so a target outside the boundary is reached out of sight: put the target inside the surface, as the example does, or use `WindowManager.Viewport`.
+
+Keep the motion inside `@media (prefers-reduced-motion: no-preference)`. This example fades a window in and out, shrinks it into its button in a row of buttons, and animates a maximize:
+
+<!-- example: examples/motion.tsx -->
+
+```tsx
+import { Window, WindowManager } from "react-floating-windows";
+import "./motion.css";
+
+function Panel({
+  id,
+  title,
+  x,
+  y,
+  size,
+}: {
+  id: string;
+  title: string;
+  x: number;
+  y: number;
+  size?: { width: number; height: number };
+}) {
+  return (
+    <Window.Root id={id} title={title} defaultOpen defaultPosition={{ x, y }} defaultSize={size}>
+      {/* The window minimizes into this button and comes back out of it. */}
+      <Window.Trigger minimizeTarget className="dock-button">
+        {title}
+      </Window.Trigger>
+      <Window.Frame className="motion-window">
+        <Window.TitleBar className="motion-titlebar">
+          <Window.Title className="motion-title">{title}</Window.Title>
+          <Window.Minimize>–</Window.Minimize>
+          <Window.Maximize>□</Window.Maximize>
+          <Window.Close>×</Window.Close>
+        </Window.TitleBar>
+        <p className="motion-content">Open, close, minimize and maximize this window.</p>
+      </Window.Frame>
+    </Window.Root>
+  );
+}
+
+export default function MotionDesk() {
+  return (
+    <WindowManager.Root snap={{ zones: true }}>
+      {/* The dock is inside the boundary, which clips the frames: a window shrinking into a
+          button outside it would be cut off on its way. */}
+      <WindowManager.Boundary className="motion-desk">
+        <nav aria-label="Dock" className="dock">
+          <Panel id="notes" title="Notes" x={24} y={24} />
+          <Panel id="files" title="Files" x={300} y={48} size={{ width: 240, height: 150 }} />
+        </nav>
+      </WindowManager.Boundary>
+    </WindowManager.Root>
+  );
+}
+```
+
+<!-- example: examples/motion.css -->
+
+```css
+.motion-desk {
+  height: 360px;
+  overflow: hidden;
+  background: #e9e9ec;
+  border-radius: 8px;
+}
+
+/* The buttons sit in the desk's bottom corner, above every window. */
+.dock {
+  position: absolute;
+  inset: auto auto 6px 6px;
+  z-index: 1000;
+  display: flex;
+  gap: 4px;
+}
+
+.dock-button {
+  padding: 2px 12px;
+  background: #fff;
+  border: 1px solid #c4c4c8;
+  border-radius: 6px;
+}
+
+.motion-window {
+  transform-origin: 0 0;
+  background: #fff;
+  border: 1px solid #c4c4c8;
+  border-radius: 8px;
+}
+
+.motion-titlebar {
+  display: flex;
+  padding: 4px 16px;
+}
+
+.motion-title {
+  flex: 1;
+}
+
+.motion-content {
+  margin: 0;
+  padding: 8px 16px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .motion-window {
+    transition:
+      transform 200ms ease,
+      width 200ms ease,
+      height 200ms ease,
+      translate 200ms ease,
+      scale 200ms ease,
+      opacity 200ms ease;
+  }
+
+  /* A drag or a resize follows the pointer, also for the snapped windows that follow a line. */
+  .motion-desk[data-dragging] .motion-window,
+  .motion-desk[data-resizing] .motion-window {
+    transition: none;
+  }
+
+  .motion-window[data-starting-style][data-enter="open"],
+  .motion-window[data-ending-style][data-exit="close"] {
+    opacity: 0;
+    translate: 0 12px;
+  }
+
+  .motion-window[data-starting-style][data-enter="restore"],
+  .motion-window[data-ending-style][data-exit="minimize"] {
+    opacity: 0;
+    translate: var(--window-target-x, 0px) var(--window-target-y, 48px);
+    scale: var(--window-target-scale-x, 1) var(--window-target-scale-y, 1);
+  }
+}
+```
+
+The `transform`, `width` and `height` transitions of this example also animate keyboard moves and resizes and the changes a resized boundary makes, and a `width` or `height` transition lays the content out again on every frame. Drop those properties from the transition if you do not want that.
 
 ## Keyboard and accessibility
 
@@ -662,11 +816,10 @@ How the two layers fit together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 - ESM only: there is no CommonJS build.
 - Node 22.18 or newer (the `engines` field of the package).
 - The tests run in Chromium, Firefox and WebKit.
-- Size, minified and gzipped, React not included: the React entry is 22.85 kB, and that includes the core; the core entry on its own is 11.09 kB. Measured at the time of writing.
+- Size, minified and gzipped, React not included: the React entry is 24.24 kB, and that includes the core; the core entry on its own is 11.09 kB. Measured at the time of writing.
 
 ## Known limits
 
-- A closing window has no exit transition yet: its frame is hidden at once.
 - A window does not move between managers.
 - Touch on iOS is tested through the WebKit engine in a browser, not on a device.
 

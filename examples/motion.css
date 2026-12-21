@@ -1,0 +1,74 @@
+.motion-desk {
+  height: 360px;
+  overflow: hidden;
+  background: #e9e9ec;
+  border-radius: 8px;
+}
+
+/* The buttons sit in the desk's bottom corner, above every window. */
+.dock {
+  position: absolute;
+  inset: auto auto 6px 6px;
+  z-index: 1000;
+  display: flex;
+  gap: 4px;
+}
+
+.dock-button {
+  padding: 2px 12px;
+  background: #fff;
+  border: 1px solid #c4c4c8;
+  border-radius: 6px;
+}
+
+.motion-window {
+  transform-origin: 0 0;
+  background: #fff;
+  border: 1px solid #c4c4c8;
+  border-radius: 8px;
+}
+
+.motion-titlebar {
+  display: flex;
+  padding: 4px 16px;
+}
+
+.motion-title {
+  flex: 1;
+}
+
+.motion-content {
+  margin: 0;
+  padding: 8px 16px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .motion-window {
+    transition:
+      transform 200ms ease,
+      width 200ms ease,
+      height 200ms ease,
+      translate 200ms ease,
+      scale 200ms ease,
+      opacity 200ms ease;
+  }
+
+  /* A drag or a resize follows the pointer, also for the snapped windows that follow a line. */
+  .motion-desk[data-dragging] .motion-window,
+  .motion-desk[data-resizing] .motion-window {
+    transition: none;
+  }
+
+  .motion-window[data-starting-style][data-enter="open"],
+  .motion-window[data-ending-style][data-exit="close"] {
+    opacity: 0;
+    translate: 0 12px;
+  }
+
+  .motion-window[data-starting-style][data-enter="restore"],
+  .motion-window[data-ending-style][data-exit="minimize"] {
+    opacity: 0;
+    translate: var(--window-target-x, 0px) var(--window-target-y, 48px);
+    scale: var(--window-target-scale-x, 1) var(--window-target-scale-y, 1);
+  }
+}

@@ -32,7 +32,7 @@ export const NUMBERS = {
   reactVersions: "React 18 and 19",
   engines: "Chromium, Firefox and WebKit",
   /** min + gzip, React and React DOM excluded, measured by the project's size check. */
-  reactEntryKb: 22.85,
+  reactEntryKb: 24.24,
   /** The framework-free core on its own, min + gzip. */
   coreEntryKb: 11.09,
   dragThresholdPx: 3,
@@ -65,6 +65,7 @@ export const CAPABILITIES = [
     group: "Window states",
     items: [
       "Minimize, maximize, restore and close, as parts or from code",
+      "Opening, closing, minimizing and maximizing can be animated with your own CSS, down into a taskbar button",
       "Always-on-top windows",
       "Tile and cascade every window with one call",
       "Controlled or uncontrolled open state",
