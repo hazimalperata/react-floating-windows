@@ -25,18 +25,18 @@
     "check": "pnpm generate && pnpm format:check && pnpm typecheck && pnpm test:unit && pnpm check:facts && pnpm build && pnpm check:links && node scripts/test-built.mjs"
   },
   "dependencies": {
-    "@astrojs/mdx": "8.2.0",
-    "@astrojs/react": "7.1.10",
+    "@astrojs/mdx": "8.2.1",
+    "@astrojs/react": "7.1.11",
     "@astrojs/sitemap": "3.7.8",
-    "@fontsource-variable/familjen-grotesk": "5.3.1",
-    "@fontsource-variable/fraunces": "5.3.2",
-    "@fontsource-variable/jetbrains-mono": "5.3.1",
-    "@fontsource-variable/unbounded": "5.3.1",
-    "astro": "7.5.2",
+    "@fontsource-variable/familjen-grotesk": "6.0.1",
+    "@fontsource-variable/fraunces": "6.0.2",
+    "@fontsource-variable/jetbrains-mono": "6.0.1",
+    "@fontsource-variable/unbounded": "6.0.1",
+    "astro": "7.5.4",
     "pagefind": "1.6.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "sugar-high": "2.8.0"
+    "sugar-high": "2.9.1"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
@@ -47,7 +47,7 @@
     "@types/react-dom": "19.3.0",
     "prettier": "3.10.3",
     "prettier-plugin-astro": "1.1.2",
-    "shiki": "4.6.1",
+    "shiki": "4.8.3",
     "typescript": "6.0.3"
   }
 }
